@@ -40,6 +40,10 @@ export default {
       const length = Number(request.headers.get("content-length") || 0);
       if (length > MAX_BODY_BYTES) return json({ error: "De upload is te groot. Kies een kleiner bestand." }, 413);
       if (!env.AI) return json({ error: "De AI-koppeling is nog niet actief. Probeer het later opnieuw." }, 503);
+      if (!env.RATE_LIMITER) return json({ error: "De beveiligde limietinstelling ontbreekt. Probeer het later opnieuw." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const rate = await env.RATE_LIMITER.limit({ key: clientIp });
+      if (!rate.success) return json({ error: "Je hebt net meerdere analyses gestart. Wacht een minuut en probeer het opnieuw." }, 429);
 
       let body;
       try { body = await request.json(); } catch { return json({ error: "De upload kon niet worden gelezen." }, 400); }
