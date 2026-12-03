@@ -136,7 +136,7 @@ function renderAnalysis(data){
     ['Stroomverbruik',quantity(data.electricity_kwh,'kWh')],
     ['Stroomtarief',data.electricity_rate_eur_kwh==null?'Niet gevonden':euro(data.electricity_rate_eur_kwh)+' / kWh'],
     ['Gasverbruik',quantity(data.gas_m3,'m³')],
-    ['Gast arief'.replace('t arief','tarief'),data.gas_rate_eur_m3==null?'Niet gevonden':euro(data.gas_rate_eur_m3)+' / m³'],
+    ['Gast arief',data.gas_rate_eur_m3==null?'Niet gevonden':euro(data.gas_rate_eur_m3)+' / m³'],
     ['Vaste kosten',euro(data.fixed_costs_eur)],
     ['Teruglevering',quantity(data.feed_in_kwh,'kWh')],
     ['Terugleverkosten',euro(data.feed_in_costs_eur)]
