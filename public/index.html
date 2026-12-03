@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Bespaarbaas AI helpt je rekeningen begrijpen en mogelijke besparingen ontdekken.">
+<title>Bespaarbaas AI — Betaal jij niet te veel?</title>
+<style>
+:root{--navy:#102b46;--blue:#183e60;--green:#20a66a;--mint:#eaf7f0;--ink:#172b3b;--muted:#607284;--line:#e4ebef;--bg:#f7fafb}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Arial,sans-serif;color:var(--ink);line-height:1.55}a{text-decoration:none;color:inherit}.wrap{width:min(1080px,calc(100% - 36px));margin:auto}
+.top{background:#0b2137;color:#d9e7ef;text-align:center;padding:8px;font-size:13px}.nav{height:72px;display:flex;align-items:center;justify-content:space-between}.brand{font-weight:850;font-size:21px;color:var(--navy)}.brand b{color:var(--green)}.btn{display:inline-block;padding:12px 18px;border-radius:11px;font-weight:750;border:0;cursor:pointer}.primary{background:var(--green);color:white}.light{background:white;color:var(--navy);border:1px solid var(--line)}
+.hero{background:linear-gradient(125deg,var(--navy),var(--blue));color:white}.hero-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;padding:68px 0}.eyebrow{font-size:12px;font-weight:800;color:#b9f1d2}h1{font-size:clamp(38px,5vw,58px);line-height:1.07;letter-spacing:-2px;margin:18px 0}.hero p{font-size:18px;color:#d5e1e9}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}.preview,.panel{background:white;color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 12px 35px #102b4610}.preview strong{font-size:30px;color:var(--navy)}.preview small{display:block;color:var(--muted)}
+.trust{text-align:center;padding:18px;color:var(--muted);font-size:13px;border-bottom:1px solid var(--line)}.section{padding:62px 0}.soft{background:var(--bg)}.heading{text-align:center;max-width:680px;margin:0 auto 30px}.heading h2{color:var(--navy);font-size:clamp(28px,3vw,38px);margin:8px 0}.heading p,.muted{color:var(--muted)}.kicker{color:var(--green);font-size:12px;font-weight:850;letter-spacing:1px;text-transform:uppercase}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.card{padding:20px;border:1px solid var(--line);border-radius:15px}.card h3{margin:8px 0;color:var(--navy)}.card p{margin:0;color:var(--muted);font-size:14px}
+.panel{max-width:740px;margin:auto}.panel h3{margin:0;color:var(--navy);font-size:22px}.drop{display:block;text-align:center;padding:30px 16px;border:2px dashed #b9cfc4;background:#f8fcf9;border-radius:14px;margin-top:18px;cursor:pointer}.drop:hover{background:var(--mint);border-color:var(--green)}.drop strong{display:block;color:var(--navy);margin:8px}.drop span{font-size:13px;color:var(--muted)}input[type=file]{position:absolute;width:1px;height:1px;opacity:0}.fileinfo,.status{display:none;margin-top:13px;padding:12px;background:#f1f6f3;border-radius:10px;font-size:13px}.privacy{background:#fff8e9;border:1px solid #f1dfb8;border-radius:10px;padding:13px;margin-top:15px;color:#74551b;font-size:12px}.buttons{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;text-align:center}.step{padding:16px}.num{margin:auto;background:var(--navy);color:white;border-radius:50%;width:40px;height:40px;display:grid;place-items:center;font-weight:800}.step h3{color:var(--navy)}.faq{max-width:740px;margin:auto}.faq details{border-bottom:1px solid var(--line);padding:16px}.faq summary{font-weight:750;color:var(--navy);cursor:pointer}.faq p{color:var(--muted);font-size:14px}.footer{background:#0b2137;color:#d2dee6;padding:28px 0;font-size:12px}
+@media(max-width:720px){.hero-grid{grid-template-columns:1fr;padding:48px 0}.cards{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr}.nav{height:62px}}@media(max-width:520px){.cards{grid-template-columns:1fr}.actions .btn{width:100%;text-align:center}.panel{padding:18px}}
+
+.analysis-consent{display:flex;gap:10px;align-items:flex-start;margin:16px 0;padding:13px;border:1px solid #dce8e1;border-radius:11px;background:#f8fcf9;font-size:13px;color:#405767}
+.analysis-consent input{margin-top:4px;accent-color:var(--green)}
+.analysis-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
+.analysis-actions button:disabled{opacity:.55;cursor:not-allowed}
+.analysis-result{display:none;margin-top:20px;padding:20px;border:1px solid #cfe7d8;border-radius:14px;background:#f7fcf8}
+.analysis-result h4{margin:0 0 12px;color:var(--navy);font-size:18px}
+.analysis-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.analysis-metric{background:white;border:1px solid #e1ece5;border-radius:10px;padding:12px}
+.analysis-metric small{display:block;color:var(--muted);font-size:12px}
+.analysis-metric strong{display:block;color:var(--navy);font-size:18px;margin-top:3px}
+.analysis-list{padding-left:20px;color:#355746;font-size:14px}
+.analysis-error{display:none;margin-top:14px;padding:12px;border-radius:10px;background:#fff3f1;color:#8d3026;font-size:13px}
+.analysis-note{font-size:12px;color:var(--muted);margin-top:12px}
+@media(max-width:520px){.analysis-grid{grid-template-columns:1fr}}
+
+</style>
+</head>
+<body>
+<div class="top">Slimmer omgaan met je vaste lasten begint met inzicht. <b>Gratis starten</b></div>
+<header class="wrap nav"><a class="brand" href="#">€ Bespaarbaas <b>AI</b></a><a class="btn primary" href="#upload">Rekening bekijken →</a></header>
+<main>
+<section class="hero"><div class="wrap hero-grid"><div><span class="eyebrow">JOUW SLIMME BESPaarASSISTENT</span><h1>Betaal jij niet <span style="color:#76e0a9">te veel?</span></h1><p>Upload straks je rekening en ontdek in begrijpelijke taal wat je betaalt, welke kosten opvallen en waar mogelijk besparingen liggen.</p><div class="actions"><a class="btn primary" href="#upload">Bekijk je rekening →</a><a class="btn light" href="#hoe">Zo werkt het</a></div><p style="font-size:12px">Geen bankkoppeling nodig · Jij houdt de controle over je gegevens</p></div><div class="preview"><h3>Jouw rekeningoverzicht</h3><small>Voorbeeldweergave</small><p><strong>€ 286,40</strong></p><small>Voorbeeldbedrag — geen echte analyse</small></div></div></section>
+<div class="trust">✓ Begrijpelijke uitleg　　✓ Jij bepaalt wat je deelt　　✓ Begin gratis</div>
+<section class="section" id="categorieen"><div class="wrap"><div class="heading"><div class="kicker">Eén plek voor je rekeningen</div><h2>Meer overzicht. Minder verrassingen.</h2><p>Van vaste lasten tot onverwachte facturen.</p></div><div class="cards">
+<div class="card"><div>⚡</div><h3>Energie</h3><p>Tarieven, verbruik, teruglevering en vaste kosten.</p></div><div class="card"><div>🛡️</div><h3>Verzekeringen</h3><p>Premies, eigen risico, dekking en voorwaarden.</p></div><div class="card"><div>📶</div><h3>Internet & telefoon</h3><p>Abonnementen, bundels en extra kosten.</p></div><div class="card"><div>🏠</div><h3>Wonen</h3><p>Woonlasten en terugkerende kosten.</p></div><div class="card"><div>🧾</div><h3>Overige facturen</h3><p>Lastige factuurregels begrijpelijk maken.</p></div><div class="card"><div>📅</div><h3>Contractmomenten</h3><p>Eind- en verlengdata bijhouden.</p></div>
+</div></div></section>
+<section class="section soft" id="hoe"><div class="wrap"><div class="heading"><div class="kicker">Eenvoudig beginnen</div><h2>Zo werkt Bespaarbaas AI</h2><p>Van een onduidelijke rekening naar een helder overzicht.</p></div><div class="steps"><div class="step"><div class="num">1</div><h3>Upload je rekening</h3><p class="muted">Upload een PDF, JPG of PNG en controleer daarna de uitgelezen gegevens.</p></div><div class="step"><div class="num">2</div><h3>Laat de rekening uitleggen</h3><p class="muted">De AI leest de rekening uit en zet de belangrijkste gegevens overzichtelijk op een rij.</p></div><div class="step"><div class="num">3</div><h3>Bekijk bespaarkansen</h3><p class="muted">Ontvang uitleg en mogelijke aandachtspunten.</p></div></div></div></section>
+
+<section class="section" id="upload"><div class="wrap"><div class="heading"><div class="kicker">Eerste werkende analyse</div><h2>Analyseer je energierekening</h2><p>Upload een energierekening als PDF, JPG of PNG. Bespaarbaas AI haalt de zichtbare gegevens eruit en legt ze uit.</p></div>
+<div class="panel"><h3>Upload je energierekening</h3><p class="muted">PDF, JPG of PNG · maximaal 10 MB · bij PDF worden maximaal 3 pagina's bekeken</p>
+<label class="drop" id="drop"><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><div style="font-size:32px">📄</div><strong>Klik om een bestand te kiezen</strong><span>Of sleep je PDF of foto hierheen</span></label>
+<div class="fileinfo" id="info"></div>
+<label class="analysis-consent"><input id="consent" type="checkbox"><span>Ik geef toestemming om de rekeningafbeelding(en) naar Cloudflare Workers AI te sturen voor analyse. De bestanden worden door deze website niet opgeslagen. Deel bij voorkeur geen BSN, bankrekeningnummer of andere gegevens die niet nodig zijn.</span></label>
+<div class="privacy"><b>Privacy:</b> je bestand wordt in je browser omgezet naar afbeeldingen en voor de analyse tijdelijk naar Cloudflare Workers AI verstuurd. Bespaarbaas slaat de factuur niet op. Controleer de uitkomst altijd met je originele rekening; AI kan bedragen verkeerd lezen.</div>
+<div class="analysis-actions"><button class="btn primary" id="analyze" type="button" disabled>Analyseer mijn rekening</button><button class="btn light" id="clear" type="button">Bestand wissen</button></div>
+<div class="status" id="status" role="status" aria-live="polite"></div><div class="analysis-error" id="error" role="alert"></div>
+<div class="analysis-result" id="result" aria-live="polite"><h4>Je energieoverzicht</h4><div id="metrics" class="analysis-grid"></div><div id="observations"></div><p class="analysis-note">Dit is een automatische uitlezing, geen offerte of persoonlijk financieel advies. Controleer de bedragen op je originele factuur. Bespaarbaas toont pas concrete overstapbesparingen wanneer actuele tarieven en contractvoorwaarden betrouwbaar kunnen worden vergeleken.</p></div>
+</div></div></section>
+
+<section class="section soft"><div class="wrap"><div class="heading"><div class="kicker">Goed om te weten</div><h2>Veelgestelde vragen</h2></div><div class="faq"><details><summary>Kan ik al een rekening laten analyseren?</summary><p>Ja, voor energierekeningen is de eerste analyse beschikbaar. De uitlezing kan fouten bevatten; controleer bedragen altijd met de originele factuur.</p></details><details><summary>Wordt mijn rekening opgeslagen?</summary><p>Bespaarbaas slaat je factuur niet op. Voor de analyse worden de geselecteerde pagina-afbeeldingen tijdelijk naar Cloudflare Workers AI verstuurd.</p></details><details><summary>Is een besparing gegarandeerd?</summary><p>Nee. Mogelijke besparingen moeten zorgvuldig worden onderbouwd en hangen af van je persoonlijke voorwaarden.</p></details></div></div></section>
+</main><footer class="footer"><div class="wrap"><b>Bespaarbaas AI</b> · In ontwikkeling<br><br>Eerste AI-prototype: controleer alle uitgelezen gegevens. Geen financieel advies en geen gegarandeerde besparing.</div></footer>
+
+<script>
+const input=document.getElementById('file');
+const info=document.getElementById('info');
+const statusBox=document.getElementById('status');
+const errorBox=document.getElementById('error');
+const drop=document.getElementById('drop');
+const consent=document.getElementById('consent');
+const analyzeButton=document.getElementById('analyze');
+const resultBox=document.getElementById('result');
+let selectedFile=null;
+
+function showError(message){errorBox.textContent=message;errorBox.style.display='block';}
+function hideError(){errorBox.textContent='';errorBox.style.display='none';}
+function refreshButton(){analyzeButton.disabled=!(selectedFile && consent.checked);}
+function selectFile(file){
+  hideError(); resultBox.style.display='none'; statusBox.style.display='none';
+  selectedFile=null;
+  if(!file){info.style.display='none';refreshButton();return;}
+  const ext=file.name.split('.').pop().toLowerCase();
+  if(!['pdf','jpg','jpeg','png'].includes(ext)){showError('Kies een PDF, JPG of PNG-bestand.');input.value='';info.style.display='none';refreshButton();return;}
+  if(file.size>10*1024*1024){showError('Dit bestand is groter dan 10 MB. Kies een kleiner bestand.');input.value='';info.style.display='none';refreshButton();return;}
+  selectedFile=file;
+  info.style.display='block';info.textContent='Geselecteerd: '+file.name+' ('+(file.size/1024/1024).toFixed(2).replace('.',',')+' MB)';
+  refreshButton();
+}
+input.addEventListener('change',()=>selectFile(input.files[0]));
+consent.addEventListener('change',refreshButton);
+document.getElementById('clear').addEventListener('click',()=>{
+  input.value='';selectedFile=null;consent.checked=false;selectFile(null);statusBox.style.display='none';resultBox.style.display='none';hideError();
+});
+['dragover','dragenter'].forEach(eventName=>drop.addEventListener(eventName,event=>{event.preventDefault();drop.style.borderColor='#20a66a';}));
+['dragleave','drop'].forEach(eventName=>drop.addEventListener(eventName,event=>{event.preventDefault();drop.style.borderColor='';}));
+drop.addEventListener('drop',event=>{const file=event.dataTransfer.files[0];if(file){input.files=event.dataTransfer.files;selectFile(file);}});
+
+async function imageToDataUrl(file){
+  const bitmap=await createImageBitmap(file);
+  const scale=Math.min(1,1600/bitmap.width,2200/bitmap.height);
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+  canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+  bitmap.close();
+  return canvas.toDataURL('image/jpeg',0.82);
+}
+async function pdfToDataUrls(file){
+  const pdfjs=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
+  const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
+  const pages=[];
+  for(let pageNumber=1;pageNumber<=Math.min(pdf.numPages,3);pageNumber++){
+    const page=await pdf.getPage(pageNumber);
+    const viewport=page.getViewport({scale:1.5});
+    const scale=Math.min(1,1600/viewport.width,2200/viewport.height);
+    const finalViewport=page.getViewport({scale:1.5*scale});
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.ceil(finalViewport.width);canvas.height=Math.ceil(finalViewport.height);
+    await page.render({canvasContext:canvas.getContext('2d'),viewport:finalViewport}).promise;
+    pages.push(canvas.toDataURL('image/jpeg',0.82));
+    canvas.width=0;canvas.height=0;
+  }
+  return {pages,total:pdf.numPages};
+}
+function euro(value){
+  if(value===null||value===undefined||value==="")return "Niet gevonden";
+  const n=Number(value);return Number.isFinite(n)?new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR'}).format(n):String(value);
+}
+function quantity(value,unit){
+  if(value===null||value===undefined||value==="")return "Niet gevonden";
+  const n=Number(value);return Number.isFinite(n)?new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}).format(n)+' '+unit:String(value);
+}
+function metric(label,value){const div=document.createElement('div');div.className='analysis-metric';const small=document.createElement('small');small.textContent=label;const strong=document.createElement('strong');strong.textContent=value;div.append(small,strong);return div;}
+function renderAnalysis(data){
+  const metrics=document.getElementById('metrics');metrics.replaceChildren();
+  const values=[
+    ['Leverancier',data.supplier||'Niet gevonden'],
+    ['Rekeningperiode',data.period||'Niet gevonden'],
+    ['Totaalbedrag',euro(data.total_eur)],
+    ['Maandelijks voorschot',euro(data.monthly_advance_eur)],
+    ['Stroomverbruik',quantity(data.electricity_kwh,'kWh')],
+    ['Stroomtarief',data.electricity_rate_eur_kwh==null?'Niet gevonden':euro(data.electricity_rate_eur_kwh)+' / kWh'],
+    ['Gasverbruik',quantity(data.gas_m3,'m³')],
+    ['Gast arief'.replace('t arief','tarief'),data.gas_rate_eur_m3==null?'Niet gevonden':euro(data.gas_rate_eur_m3)+' / m³'],
+    ['Vaste kosten',euro(data.fixed_costs_eur)],
+    ['Teruglevering',quantity(data.feed_in_kwh,'kWh')],
+    ['Terugleverkosten',euro(data.feed_in_costs_eur)]
+  ];
+  values.forEach(([label,value])=>metrics.append(metric(label,value)));
+  const observations=document.getElementById('observations');observations.replaceChildren();
+  const heading=document.createElement('h4');heading.textContent='Opvallende punten';observations.append(heading);
+  const list=document.createElement('ul');list.className='analysis-list';
+  const items=Array.isArray(data.observations)?data.observations:[];
+  if(items.length===0){const li=document.createElement('li');li.textContent='Geen specifieke aandachtspunten uit de uitlezing beschikbaar.';list.append(li);}
+  items.forEach(item=>{const li=document.createElement('li');li.textContent=String(item);list.append(li);});
+  observations.append(list);
+  if(Array.isArray(data.missing_data)&&data.missing_data.length){
+    const missing=document.createElement('p');missing.className='analysis-note';missing.textContent='Niet duidelijk op de rekening: '+data.missing_data.join(', ');observations.append(missing);
+  }
+  resultBox.style.display='block';
+}
+analyzeButton.addEventListener('click',async()=>{
+  if(!selectedFile||!consent.checked)return;
+  hideError();resultBox.style.display='none';analyzeButton.disabled=true;
+  statusBox.style.display='block';statusBox.textContent='Je rekening wordt voorbereid. Dit kan even duren…';
+  try{
+    let pages,totalPages=1;
+    if(selectedFile.type==='application/pdf'||selectedFile.name.toLowerCase().endsWith('.pdf')){
+      statusBox.textContent='PDF-pagina’s worden in je browser klaargemaakt…';
+      const converted=await pdfToDataUrls(selectedFile);pages=converted.pages;totalPages=converted.total;
+    }else{
+      statusBox.textContent='Afbeelding wordt in je browser klaargemaakt…';
+      pages=[await imageToDataUrl(selectedFile)];
+    }
+    statusBox.textContent='De AI analyseert '+pages.length+' pagina'+(pages.length===1?'':'’s')+'…';
+    const response=await fetch('/api/analyze-energy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pages})});
+    const payload=await response.json().catch(()=>({error:'De server gaf geen geldig antwoord.'}));
+    if(!response.ok)throw new Error(payload.error||'De analyse is niet gelukt.');
+    if(payload.analysis)renderAnalysis(payload.analysis);
+    else if(payload.analysisText){const pre=document.createElement('pre');pre.textContent=payload.analysisText;document.getElementById('observations').replaceChildren(pre);resultBox.style.display='block';}
+    else throw new Error('De analyse gaf geen leesbaar resultaat terug.');
+    statusBox.textContent='Analyse afgerond. '+(totalPages>3?'De eerste 3 van '+totalPages+' PDF-pagina’s zijn bekeken.':'Controleer de uitgelezen bedragen met je originele rekening.');
+  }catch(error){
+    showError(error.message||'Er ging iets mis tijdens de analyse. Probeer het later opnieuw.');
+    statusBox.textContent='De analyse kon niet worden afgerond.';
+  }finally{refreshButton();}
+});
+</script>
+</body></html>
