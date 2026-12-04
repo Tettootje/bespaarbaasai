@@ -170,7 +170,7 @@ function xmlParagraphText(source,kind){
  const nodes=[...doc.getElementsByTagName("*")].filter(n=>n.namespaceURI===ns&&wanted.has(n.localName));
  return nodes.map(n=>(n.textContent||"").replace(/\s+/g," ").trim()).filter(Boolean).join("\n");
 }
-async function zipText(buffer,kind){
+export async function zipText(buffer,kind){
  const JSZip=await library("zip"),zip=await JSZip.loadAsync(buffer,{checkCRC32:true});
  const entries=Object.values(zip.files).filter(f=>!f.dir);
  if(entries.length>2000)throw Error("Document bevat te veel onderdelen.");
