@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker,{mergeSourceFields,reconcileCostRows} from '../src/index.js';
+import {readPeriodCostTable,sumCoveredElectricityMeters} from '../src/period-cost-table.js';
+import {readFileSync} from 'node:fs';
+
+// Fictional numbers and dates. Only the column layout resembles a real invoice.
+const header='Omschrijving Aantal Prijs excl. BTW Prijs incl. BTW Bedrag excl. BTW Bedrag incl. BTW';
+function electricity(period, meters=['Normaal 1.000 1.500 500 kWh','Dal 0 0 0 kWh','Normaal (teruglevering) 100 200 -100 kWh','Dal (teruglevering) 0 0 -0 kWh']){
+ return ['Periode 1 '+period,'Meterstanden','Telwerk Beginstand Eindstand Verbruik',...meters,'Specificatie',header,'Levering elektriciteit','Enkel 400 kWh € 0,1000 € 0,1210 € 40,00 € 48,40','Vaste leveringskosten 100 dagen € 0,1000 € 0,1210 € 10,00 € 12,10','Vaste terugleveringskosten 100 dagen € 0,2000 € 0,2420 € 20,00 € 24,20','+ Totaal levering € 70,00 € 84,70','Teruglevering elektriciteit','Enkel (standaard tarief) 0 kWh € -0,1000 € -0,1210 € 0,00 € 0,00','+ Totaal teruglevering € 0,00 € 0,00','Energiebelasting 400 kWh € 0,1000 € 0,1210 € 40,00 € 48,40','Opslag Duurzame Energie en','Klimaattransitie 400 kWh € 0,0000 € 0,0000 € 0,00 € 0,00','Vermindering energiebelasting 100 dagen € -0,5000 € -0,6050 € -50,00 € -60,50','+ Totaal overheidsheffingen € -10,00 € -12,10','+ Netbeheerkosten 100 dagen € 0,3000 € 0,3630 € 30,00 € 36,30','= Totaal elektriciteit € 90,00 € 108,90','Waarvan BTW 21% € 90,00 € 18,90'].join('\n');
+}
+const gas=['Periode 1 1-1-2024 tot 1-1-2025',header,'Levering gas','Enkel 100 m³ € 0,4000 € 0,4840 € 40,00 € 48,40','Vaste leveringskosten 100 dagen € 0,1000 € 0,1210 € 10,00 € 12,10','CO₂ investeringsbijdrage 100 m³ € 0,0100 € 0,0121 € 1,00 € 1,21','Regiotoeslag 100 m³ € 0,0200 € 0,0242 € 2,00 € 2,42','+ Totaal levering € 53,00 € 64,13','Energiebelasting 100 m³ € 0,5000 € 0,6050 € 50,00 € 60,50','+ Totaal overheidsheffingen € 50,00 € 60,50','+ Netbeheerkosten 100 dagen € 0,1000 € 0,1210 € 10,00 € 12,10','= Totaal gas € 113,00 € 136,73'].join('\n');
+
+test('explicit inclusive cost columns exclude subtotal duplicates and recover gross meter readings',()=>{
+ const p=readPeriodCostTable(electricity('1-1-2024 tot 1-7-2024'));
+ assert.equal(p.pdf_cost_subtotal_eur,108.90);
+ assert.equal(p.period_meter.import_kwh,500);
+ assert.equal(p.period_meter.feed_kwh,100);
+ assert.equal(p.tariff_rows[0].supply,.121);
+ assert.equal(p.cost_rows.find(r=>r.kind==='feed_in').amount,24.20);
+ assert.equal(p.cost_rows.find(r=>r.kind==='feed_in_credit').amount,0);
+ assert.equal(p.cost_rows.find(r=>r.kind==='reduction').amount,-60.50);
+});
+test('gas supply includes separate surcharges without inventing a combined unit price',()=>{
+ const p=readPeriodCostTable(gas);
+ assert.equal(p.pdf_cost_subtotal_eur,136.73);
+ assert.equal(p.cost_rows.filter(r=>r.kind==='supply').length,3);
+ assert.equal(p.tariff_rows.length,2);
+ const a={gas_total_eur:136.73,observations:[]};
+ reconcileCostRows(a,[p]);
+ assert.equal(a.gas_supply_costs_eur,52.03);
+ assert.equal(a.gas_network_costs_eur,12.10);
+});
+test('unknown columns or mismatched subtotal do not qualify for fast path',()=>{
+ assert.equal(readPeriodCostTable(gas.replace('€ 136,73','€ 136,74')),null);
+ assert.equal(readPeriodCostTable(gas.replace('Bedrag incl. BTW','Bedrag excl. BTW')),null);
+ assert.equal(readPeriodCostTable(gas.replace('Regiotoeslag','Onbekende toeslag')),null);
+});
+test('meter data requires complete non-overlapping coverage and deduplicates identical pages',()=>{
+ const p=readPeriodCostTable(electricity('1-1-2024 tot 1-7-2024'));
+ const q=readPeriodCostTable(electricity('1-7-2024 tot 1-1-2025'));
+ const full='01-01-2024 tot 01-01-2025';
+ assert.deepEqual(sumCoveredElectricityMeters([p,p,q],full),{electricity_import_kwh:1000,electricity_feed_in_kwh:200,electricity_net_kwh:800});
+ assert.equal(sumCoveredElectricityMeters([p],full),null);
+ assert.equal(sumCoveredElectricityMeters([p,q,{...q,period_meter:{...q.period_meter,feed_kwh:101}}],full),null);
+ const overview={page_type:'summary',period_overview_verified:true,billing_period:full,electricity_total_eur:217.80,gas_total_eur:136.73,total_energy_costs_eur:354.53};
+ const merged=mergeSourceFields([overview,{page_type:'summary',electricity_import_kwh:800,electricity_net_kwh:800},p,q]);
+ assert.equal(merged.electricity_import_kwh,1000);
+ assert.equal(merged.electricity_feed_in_kwh,200);
+ reconcileCostRows(merged,[p,q]);
+ assert.equal(merged.feed_in_costs_eur,48.40);
+});
+test('verified page avoids AI invocation',async()=>{
+ const r=await worker.fetch(new Request('https://example.test/api/analyze-energy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:[gas]})}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>{throw Error('unexpected AI call')}}});
+ assert.equal(r.status,200);
+ assert.equal(JSON.parse((await r.json()).pageResult).pdf_cost_subtotal_eur,136.73);
+});
+test('digital text filtering preserves the evidence needed by the table parser',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ const p=readPeriodCostTable(filter(electricity('1-1-2024 tot 1-7-2024').split('\n')));
+ assert.equal(p?.pdf_cost_subtotal_eur,108.90);
+ assert.equal(p?.period_meter?.import_kwh,500);
+});
