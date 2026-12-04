@@ -332,7 +332,7 @@ analyzeButton.addEventListener('click',async()=>{
       const converted=await convertFile(file,remaining,{image:imageToDataUrl,pdf:pdfToDataUrls});
       pages.push(...converted.pages);pageTexts.push(...converted.pageTexts);
       conversionNotes.push(...(converted.notes||[]));
-      conversionNotes.push('Bronformaat '+(file.name.split('.').pop()||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,10)+', pagina’s '+converted.pages.length,...(converted.textDiagnostics||[]));
+      
     }
     const send=async(body)=>{
       const response=await fetch('/api/analyze-energy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -379,7 +379,7 @@ analyzeButton.addEventListener('click',async()=>{
     }
     statusBox.textContent='De paginaresultaten worden samengevoegd…';
     const payload=await send({mode:'merge',results});
-    if(payload.analysis && typeof payload.analysis==='object'){payload.analysis.observations=[...(payload.analysis.observations||[]),...new Set(conversionNotes), "Technische diagnose (versie 11):", ...diagnostics];renderAnalysis(payload.analysis);}
+    if(payload.analysis && typeof payload.analysis==='object'){payload.analysis.observations=[...(payload.analysis.observations||[]),...new Set(conversionNotes)];renderAnalysis(payload.analysis);}
     else if(typeof payload.analysisText==='string' && payload.analysisText.trim()){
       const pre=document.createElement('pre');pre.textContent=payload.analysisText;document.getElementById('observations').replaceChildren(pre);resultBox.style.display='block';
     } else {
