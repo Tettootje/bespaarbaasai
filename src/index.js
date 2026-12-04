@@ -639,11 +639,11 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         if (pageOnly && !retryCosts && Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string") {
           const pageEvidence=body.pageTexts[0];
           const budget=readBudgetPage(pageEvidence);
-          if(budget)return json({pageResult:JSON.stringify(applyPdfEvidence(budget))});
+          if(budget)return json({pageResult:JSON.stringify(applyPdfEvidence(budget)),revision:"diagnose-10"});
           const verified=extractVerifiedCostRows(pageEvidence);
-          if(verified) return json({pageResult:JSON.stringify(applyPdfEvidence(verified))});
+          if(verified) return json({pageResult:JSON.stringify(applyPdfEvidence(verified)),revision:"diagnose-10"});
           const meterRanges=extractMeterPeriodRanges(pageEvidence);
-          if(meterRanges.length && !/^\s*(?:Leveringskosten|Kosten)\b/im.test(pageEvidence)) return json({pageResult:JSON.stringify(applyPdfEvidence({page_type:"meter_readings",meter_period_ranges:meterRanges}))});
+          if(meterRanges.length && !/^\s*(?:Leveringskosten|Kosten)\b/im.test(pageEvidence)) return json({pageResult:JSON.stringify(applyPdfEvidence({page_type:"meter_readings",meter_period_ranges:meterRanges})),revision:"diagnose-10"});
         }
         const pageResults = mergeOnly ? [...body.results] : [];
         const analysePage = async index => {
@@ -685,7 +685,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           const pageText = Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string" ? body.pageTexts[0] : "";
           // Deterministic parser must run for EVERY page, not only the first-page fast path.
           const budgetPage=pageText?readBudgetPage(pageText):null;
-          if(budgetPage)return json({pageResult:JSON.stringify(applyPdfEvidence(budgetPage))});
+          if(budgetPage)return json({pageResult:JSON.stringify(applyPdfEvidence(budgetPage)),revision:"diagnose-10"});
           if(pageText){
             if(/Btw[- ]specificatie/i.test(pageText)){parsed.page_type="other";parsed.cost_rows=[];parsed.tariff_rows=[];}
             else {const costEvidence=extractCostPageEvidence(pageText);if(costEvidence){parsed.page_type=costEvidence.page_type;parsed.period=costEvidence.period;parsed.cost_period=costEvidence.period;if(Array.isArray(parsed.cost_rows))parsed.cost_rows=parsed.cost_rows.map(row=>({...row,period:costEvidence.period}));if(Array.isArray(parsed.tariff_rows))parsed.tariff_rows=parsed.tariff_rows.map(row=>({...row,period:costEvidence.period}));}}
@@ -695,7 +695,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           else if(pageText){const directTariffs=extractVerifiedCostRows(pageText,true)?.tariff_rows||[];if(directTariffs.length)parsed.tariff_rows=mergeTariffEvidence([...(Array.isArray(parsed.tariff_rows)?parsed.tariff_rows:[]),...directTariffs]);}
           if(!retryCosts){const meterRanges=extractMeterPeriodRanges(pageText);if(meterRanges.length){parsed.meter_period_ranges=meterRanges;if(!/^\s*(?:Leveringskosten|Kosten)\b/im.test(pageText))parsed.page_type="meter_readings";}}
           const finalPage=retryCosts?combineRetryRows(parseModelJson(body.original),parsed):applyPdfEvidence(parsed);
-          return json({pageResult:JSON.stringify(finalPage)});
+          return json({pageResult:JSON.stringify(finalPage),revision:"diagnose-10"});
         }
         if (pageResults.length === 1) {
           const analysis = parseModelJson(pageResults[0]);

@@ -337,6 +337,7 @@ analyzeButton.addEventListener('click',async()=>{
       return payload;
     };
     const results=[];
+    const diagnostics=[];
     for(let i=0;i<pages.length;i++){
       statusBox.textContent='Pagina '+(i+1)+' van '+pages.length+' wordt geanalyseerd…';
       const body={mode:'page',pages:[pages[i]],pageTexts:[pageTexts[i]||'']};
@@ -348,6 +349,8 @@ analyzeButton.addEventListener('click',async()=>{
       }
       if(typeof result.pageResult!=='string')throw new Error('Geen geldig resultaat voor pagina '+(i+1));
       results.push(result.pageResult);
+      const p=JSON.parse(result.pageResult),e=pageTexts[i]||'';
+      diagnostics.push('Pagina '+(i+1)+': tekstregels '+e.split('\n').filter(Boolean).length+', categorie '+(['summary','electricity_costs','gas_costs','meter_readings','advances','other'].includes(p.page_type)?p.page_type:'onbekend')+', kostenregels '+(Array.isArray(p.cost_rows)?p.cost_rows.length:0)+', PDF-controle '+(p.pdf_cost_rows_verified===true?'ja':'nee')+', leverancier '+(p.supplier?'ja':'nee')+', server '+(result.revision==='diagnose-10'?'diagnose-10':'onbekend'));
     }
     // Retry one electricity and one gas cost page even when the first pass
     // found some rows: partial tables were previously skipped and then nulled
@@ -372,7 +375,7 @@ analyzeButton.addEventListener('click',async()=>{
     }
     statusBox.textContent='De paginaresultaten worden samengevoegd…';
     const payload=await send({mode:'merge',results});
-    if(payload.analysis && typeof payload.analysis==='object'){payload.analysis.observations=[...(payload.analysis.observations||[]),...new Set(conversionNotes)];renderAnalysis(payload.analysis);}
+    if(payload.analysis && typeof payload.analysis==='object'){payload.analysis.observations=[...(payload.analysis.observations||[]),...new Set(conversionNotes), "Technische diagnose (versie 10):", ...diagnostics];renderAnalysis(payload.analysis);}
     else if(typeof payload.analysisText==='string' && payload.analysisText.trim()){
       const pre=document.createElement('pre');pre.textContent=payload.analysisText;document.getElementById('observations').replaceChildren(pre);resultBox.style.display='block';
     } else {
