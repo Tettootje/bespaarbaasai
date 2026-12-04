@@ -35,3 +35,16 @@ export function readPeriodOverview(text){
  const unique=[...new Map(found.map(x=>[JSON.stringify(x),x])).values()];
  return unique.length===1?unique[0]:null;
 }
+
+// Prefer the explicit annual overview only when it agrees with an independent
+// invoice-wide total if one exists. Unverified AI subtotal guesses never win.
+export function verifiedOverview(pages){
+ const entries=pages.filter(p=>p?.period_overview_verified===true&&normalizeInvoicePeriod(p.billing_period)&&Number.isFinite(p.electricity_total_eur)&&Number.isFinite(p.gas_total_eur)&&Number.isFinite(p.total_energy_costs_eur)&&Math.round(p.electricity_total_eur*100)+Math.round(p.gas_total_eur*100)===Math.round(p.total_energy_costs_eur*100));
+ if(!entries.length)return null;
+ const keys=new Set(entries.map(p=>JSON.stringify([normalizeInvoicePeriod(p.billing_period),p.electricity_total_eur,p.gas_total_eur,p.total_energy_costs_eur])));
+ if(keys.size!==1)return null;
+ const p=entries[0];
+ const other=pages.filter(x=>x?.period_overview_verified!==true&&(x?.page_type==='summary'||x?.annual_total_fields?.includes('total_energy_costs_eur'))&&Number.isFinite(x.total_energy_costs_eur));
+ if(other.some(x=>Math.round(x.total_energy_costs_eur*100)!==Math.round(p.total_energy_costs_eur*100)))return null;
+ return p;
+}
