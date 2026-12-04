@@ -194,6 +194,11 @@ test("page endpoint applies verified PDF evidence over erroneous AI cost rows",a
  assert.equal(response.status,200);const p=JSON.parse((await response.json()).pageResult);
  assert.equal(p.pdf_cost_rows_verified,true);assert.equal(p.cost_rows.length,6);
 });
+test("meter pages with explicit validated dates bypass vision AI",async()=>{
+ const response=await call({mode:"page",pages:["data:image/jpeg;base64,AA=="],pageTexts:["Specificatie Gas\\nStartdatum 01-03-2024 Einddatum 15-09-2024\\nStartdatum 15-09-2024 Einddatum 02-03-2025"]},async()=>{throw Error("AI should not run on verified meter page");});
+ assert.equal(response.status,200);const p=JSON.parse((await response.json()).pageResult);
+ assert.equal(p.page_type,"meter_readings");assert.equal(p.meter_period_ranges.length,2);
+});
 test("page endpoint classifies meter pages even when AI misclassifies them",async()=>{
  const response=await call({mode:"page",pages:["data:image/jpeg;base64,AA=="],pageTexts:["Specificatie Gas\nStartdatum 01-03-2024 Einddatum 15-09-2024\nStartdatum 15-09-2024 Einddatum 02-03-2025"]},async()=>({response:JSON.stringify({page_type:"gas_costs"})}));
  assert.equal(response.status,200);const p=JSON.parse((await response.json()).pageResult);
