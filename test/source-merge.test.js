@@ -49,3 +49,15 @@ test("diagnostic names unknown Dutch cost labels and page",()=>{
  reconcileCostRows(a,pages);
  assert.ok(a.cost_diagnostics.electricity.reasons.some(x=>x.includes("pagina 3")&&x.includes("Correctie onbekend")));
 });
+
+test("billing period comes only from the invoice summary, not tariff periods",()=>{
+ const summary={page_type:"summary",billing_period:"07-08-2025 tot 07-08-2026"};
+ const tariffs={page_type:"electricity_costs",billing_period:"01-01-2026 tot 31-12-2026"};
+ const merged=mergeSourceFields([summary,tariffs]);
+ assert.equal(merged.billing_period,summary.billing_period);
+});
+test("billing period stays unknown if only tariff validity periods exist",()=>{
+ const merged=mergeSourceFields([{page_type:"electricity_costs",billing_period:"01-01-2026 tot 31-12-2026"},{page_type:"gas_costs",billing_period:"01-01-2025 tot 31-12-2025"}]);
+ assert.equal(merged.billing_period,null);
+ assert.ok(merged.missing_data.includes("billing_period"));
+});
