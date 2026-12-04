@@ -56,17 +56,48 @@ function parseModelJson(text) {
   try { return JSON.parse(cleaned.slice(first, last + 1)); } catch { return null; }
 }
 
-function validateAnalysis(a) {
+export function validateAnalysis(a) {
   const numeric = v => typeof v === "number" && Number.isFinite(v);
-  const notes = Array.isArray(a.observations) ? a.observations : [];
-  if (numeric(a.electricity_import_kwh) && numeric(a.electricity_feed_in_kwh) && !numeric(a.electricity_net_kwh)) {
-    a.electricity_net_kwh = Math.round((a.electricity_import_kwh - a.electricity_feed_in_kwh)*1000)/1000;
-    notes.push("Netto stroomverbruik berekend uit afname min teruglevering.");
+  const notes = Array.isArray(a.observations) ? [...a.observations] : [];
+  const note = message => { if (!notes.includes(message)) notes.push(message); };
+
+  // Recalculate only derived net usage. Never overwrite amounts read from the invoice.
+  if (numeric(a.electricity_import_kwh) && numeric(a.electricity_feed_in_kwh)) {
+    const expected = Math.round((a.electricity_import_kwh - a.electricity_feed_in_kwh) * 1000) / 1000;
+    if (!numeric(a.electricity_net_kwh)) {
+      a.electricity_net_kwh = expected;
+      note("Netto stroomverbruik berekend uit afname min teruglevering.");
+    } else if (Math.abs(expected - a.electricity_net_kwh) > 1) {
+      note("Stroomverbruik sluit rekenkundig niet aan. Controleer afname, teruglevering en netto verbruik op de jaarafrekening.");
+    }
   }
-  if (numeric(a.electricity_import_kwh) && numeric(a.electricity_feed_in_kwh) && numeric(a.electricity_net_kwh) &&
-      Math.abs(a.electricity_import_kwh - a.electricity_feed_in_kwh - a.electricity_net_kwh) > 1) {
-    notes.push("Stroomverbruik sluit rekenkundig niet aan. Controleer afname, teruglevering en netto verbruik op de jaarafrekening.");
-    // Preserve the invoice values; report the discrepancy instead of erasing all readings.
+
+  if (numeric(a.electricity_total_eur) && numeric(a.gas_total_eur) && numeric(a.total_energy_costs_eur)) {
+    const sum = Number((a.electricity_total_eur + a.gas_total_eur).toFixed(2));
+    if (Math.abs(sum - a.total_energy_costs_eur) > 0.02) {
+      note("Elektriciteitskosten en gaskosten tellen niet op tot het vermelde totaal. Bronbedragen zijn behouden; controleer ontbrekende of dubbele posten.");
+    }
+  }
+
+  if (numeric(a.total_energy_costs_eur) && numeric(a.advances_paid_eur) &&
+      numeric(a.discount_eur) && numeric(a.refund_or_amount_due_eur) &&
+      ["refund", "due"].includes(a.settlement_direction)) {
+    const calculated = a.settlement_direction === "refund"
+      ? a.advances_paid_eur + a.discount_eur - a.total_energy_costs_eur
+      : a.total_energy_costs_eur - a.advances_paid_eur - a.discount_eur;
+    if (Math.abs(Math.abs(calculated) - Math.abs(a.refund_or_amount_due_eur)) > 0.02) {
+      note("De eindafrekening wijkt af van de berekening met energiekosten, voorschotten en korting. Controleer overige posten op de factuur.");
+    }
+  }
+
+  if (Array.isArray(a.tariff_rows)) {
+    a.tariff_rows = a.tariff_rows.filter(row =>
+      row && ["electricity", "gas"].includes(row.commodity) &&
+      typeof row.label === "string" && row.label.trim().length > 0 &&
+      (row.supply === null || (numeric(row.supply) && row.supply >= 0 && row.supply <= 5)) &&
+      (row.tax === null || (numeric(row.tax) && row.tax >= 0 && row.tax <= 5)) &&
+      (row.vat_included === null || typeof row.vat_included === "boolean")
+    );
   }
   a.observations = notes;
   return a;
