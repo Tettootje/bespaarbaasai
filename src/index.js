@@ -135,7 +135,7 @@ Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst,
   "observations": string[],
   "missing_data": string[]
 }
-Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurtotaal expliciet op deze pagina staat, niet met deelperioden. Noteer in tariff_rows alleen levering en energiebelasting per eenheid voor dezelfde periode en dezelfde btw-grondslag; bij onbekende grondslag gebruik null. Vul settlement_direction alleen bij expliciete terugbetaling of bijbetaling. Gebruik getallen zonder euroteken in de numerieke velden. Lees expliciete leveringstarieven per kWh en m³ met alle zichtbare decimalen. Noteer in tariff_details elk zichtbaar leveringstarief met eenheid, periode, normaal/dal indien van toepassing en btw-status indien bekend. Noteer expliciete all-in tarieven apart. Gebruik geen belastingtarief, meterstand of vaste kosten als leveringstarief. Vul de enkelvoudige tariefvelden alleen bij één ondubbelzinnig leveringstarief; bij meerdere tarieven behoud alle details in tariff_details. Vermeld in observations opvallende posten of onduidelijkheden, maar noem iets niet duur of goedkoop zonder vergelijking met een actuele aanbieding. Antwoord in het Nederlands.`;
+Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurtotaal expliciet op deze pagina staat, niet met deelperioden. Noteer in tariff_rows alleen levering en energiebelasting per eenheid voor dezelfde periode en dezelfde btw-grondslag; bij onbekende grondslag gebruik null. Vul settlement_direction alleen bij expliciete terugbetaling of bijbetaling. Gebruik getallen zonder euroteken in de numerieke velden. Lees expliciete leveringstarieven per kWh en m³ met alle zichtbare decimalen. Noteer in tariff_details elk zichtbaar leveringstarief met eenheid, periode, normaal/dal indien van toepassing en btw-status indien bekend. Noteer expliciete all-in tarieven apart. Vaste leveringskosten per maand moeten als €/maand worden genoteerd, nooit als €/m³. Gebruik geen maandbedrag als verbruikstarief. Gebruik geen belastingtarief, meterstand of vaste kosten als leveringstarief. Vul de enkelvoudige tariefvelden alleen bij één ondubbelzinnig leveringstarief; bij meerdere tarieven behoud alle details in tariff_details. Vermeld in observations opvallende posten of onduidelijkheden, maar noem iets niet duur of goedkoop zonder vergelijking met een actuele aanbieding. Antwoord in het Nederlands.`;
 
       try {
         const pageResults = [];
@@ -219,6 +219,20 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields")
             const startDate = ranges.reduce((a,b) => toDate(a.start) <= toDate(b.start) ? a : b).start;
             const endDate = ranges.reduce((a,b) => toDate(a.end) >= toDate(b.end) ? a : b).end;
             analysis.billing_period = startDate + " tot " + endDate;
+          }
+        }
+        // Reconcile advances against the explicit settlement amount on the invoice.
+        // For a refund: refund = advances + discount - energy costs.
+        // For an amount due: due = energy costs - advances - discount.
+        if (typeof analysis.total_energy_costs_eur === "number" &&
+            typeof analysis.discount_eur === "number" &&
+            typeof analysis.refund_or_amount_due_eur === "number") {
+          if (analysis.settlement_direction === "refund") {
+            const derivedAdvances = Number((analysis.total_energy_costs_eur + analysis.refund_or_amount_due_eur - analysis.discount_eur).toFixed(2));
+            if (derivedAdvances >= 0) analysis.advances_paid_eur = derivedAdvances;
+          } else if (analysis.settlement_direction === "due") {
+            const derivedAdvances = Number((analysis.total_energy_costs_eur - analysis.refund_or_amount_due_eur - analysis.discount_eur).toFixed(2));
+            if (derivedAdvances >= 0) analysis.advances_paid_eur = derivedAdvances;
           }
         }
         // If the summary explicitly gives the full invoice total and electricity subtotal,
