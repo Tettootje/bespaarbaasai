@@ -232,6 +232,70 @@ export function extractVerifiedCostRows(text, tariffsOnly=false) {
   return {page_type:commodity==="electricity"?"electricity_costs":"gas_costs",cost_rows:rows,tariff_rows:tariffRows,pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:subtotal};
 }
 
+
+export function readBudgetPage(text) {
+  if(typeof text!=="string"||text.length>30000)return null;
+  const results=[];
+  for(const layout of new Set(text.split("\n---PDF-LAYOUT---\n"))){
+    const lines=layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    if(!/\bBudget\s+Energie\b|budgetthuis\.nl\/energie/i.test(layout))continue;
+    const supplier="Budget Energie";
+    const money=line=>[...String(line||"").matchAll(/€\s*([−-]?\s*[\d.]+,\d{2,6})(?!\d)/g)].map(m=>Number(m[1].replace(/\s/g,"").replace(/−/g,"-").replace(/\./g,"").replace(",",".")));
+    const num=x=>Number(x.replace(/\./g,"").replace(",",".").replace(/−/g,"-"));
+    const find=regex=>lines.find(x=>regex.test(x));
+    const one=regex=>{const a=money(find(regex));return a.length===1?a[0]:null};
+    if(lines.some(x=>/^EINDNOTA$/i.test(x))){
+      const electricity=one(/^Leveringskosten elektriciteit\b/i),gas=one(/^Leveringskosten gas\b/i);
+      const de=one(/^Korting prijsplafond elektriciteit\b/i),dg=one(/^Korting prijsplafond gas\b/i);
+      const refund=one(/^Totaal door u te ontvangen\b/i),due=one(/^Totaal door u te betalen\b/i);
+      const advances=one(/^In mindering gebrachte termijnbedragen\b/i);
+      if(electricity===null||gas===null||advances===null||(refund===null)===(due===null))continue;
+      results.push({page_type:"summary",supplier,electricity_total_eur:electricity,gas_total_eur:gas,advances_paid_eur:Math.abs(advances),discount_eur:de!==null&&dg!==null?Math.abs(de)+Math.abs(dg):null,refund_or_amount_due_eur:Math.abs(refund??due),settlement_direction:refund!==null?"refund":"due"});continue;
+    }
+    const commodity=lines.some(x=>/^Verbruik Elektriciteit$/i.test(x))?"electricity":lines.some(x=>/^Verbruik Gas$/i.test(x))?"gas":null;
+    if(!commodity)continue;
+    if(lines.some(x=>/^Prijsplafond$/i.test(x))){results.push({page_type:"other",supplier,cost_rows:[],tariff_rows:[]});continue;}
+    const ranges=extractMeterPeriodRanges(layout);
+    const periods=[...new Set(ranges.map(x=>x.start+" tot "+x.end))];
+    if(periods.length!==1)continue;
+    const period=periods[0],unit=commodity==="gas"?"m³":"kWh";
+    const start=lines.findIndex(x=>/^Leveringskosten$/i.test(x));
+    if(start<0)continue;
+    const subtotalPattern=commodity==="gas"?/^Totaal gas\s*€/i:/^Totaal elektriciteit\s*€/i;
+    const subtotal=one(subtotalPattern);
+    if(subtotal===null)continue;
+    const patterns=[[/^Vermindering energiebelasting\b/i,"reduction"],[/^Terugleverkosten\b/i,"feed_in"],[/^Netbeheer\s*\(transport\)/i,"network"],[/^Energiebelasting\b/i,"tax"],[/^Vaste leveringskosten\b/i,"fixed"],[commodity==="gas"?/^Gastarief\b/i:/^Elektriciteit\s+(?:normaal\/enkel|normaal|enkel|dal)\s+tarief\b/i,"supply"]];
+    const cost_rows=[],tariff_rows=[];
+    for(const line of lines.slice(start+1)){
+      if(subtotalPattern.test(line))break;
+      const match=patterns.map(([p,kind])=>({label:line.match(p)?.[0],kind})).find(x=>x.label);
+      if(!match)continue;
+      const a=money(line);
+      if(a.length!==2||!a.every(Number.isFinite)){cost_rows.length=0;break;}
+      cost_rows.push({commodity,kind:match.kind,label:match.label,amount:a[1],period});
+      if(["supply","tax"].includes(match.kind)&&(commodity==="gas"?/\d\s*m(?:³|3|\^3)\s*€/i:/\d\s*kWh\s*€/i).test(line)&&a[0]>=0&&a[0]<=5)tariff_rows.push({commodity,period,label:match.label,supply:match.kind==="supply"?a[0]:null,tax:match.kind==="tax"?a[0]:null,vat_included:/tarief\s+incl\.?\s+btw/i.test(layout)?true:null,unit,basis:"per_unit"});
+    }
+    if(!cost_rows.length||cost_rows.reduce((a,x)=>a+Math.round(x.amount*100),0)!==Math.round(subtotal*100))continue;
+    const page={supplier,page_type:commodity+"_costs",period,meter_period_ranges:ranges,cost_rows,tariff_rows,pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:subtotal,annual_total_fields:[]};
+    const set=(key,value)=>{if(Number.isFinite(value)){page[key]=value;page.annual_total_fields.push(key)}};
+    const total=find(/^Totaal verbruik\s*\*?\s*[-−]?[\d.,]+$/i)?.match(/([-−]?[\d.,]+)$/);
+    if(commodity==="gas"){set("gas_total_eur",subtotal);if(total)set("gas_m3",num(total[1]));}
+    else{
+      set("electricity_total_eur",subtotal);
+      const meterRows=lines.slice(0,start).filter(x=>/^Meterstanden\s+(?:normaal|dal|teruglevering\s+(?:normaal|dal))\s/i.test(x));
+      const vals=meterRows.map(x=>({feed:/^Meterstanden teruglevering/i.test(x),m:x.match(/([-−]?[\d.,]+)$/)}));
+      if(vals.length&&vals.every(x=>x.m)){
+        const imp=vals.filter(x=>!x.feed).reduce((a,x)=>a+num(x.m[1]),0);
+        const feed=vals.filter(x=>x.feed).reduce((a,x)=>a+Math.abs(num(x.m[1])),0);
+        if(total&&vals.some(x=>!x.feed)&&Math.abs(imp-feed-num(total[1]))<0.001){set("electricity_import_kwh",imp);set("electricity_feed_in_kwh",feed);set("electricity_net_kwh",num(total[1]));}
+      }
+    }
+    results.push(page);
+  }
+  if(!results.length)return null;
+  return new Set(results.map(p=>JSON.stringify(p))).size===1?results[0]:null;
+}
+
 export function extractMeterPeriodRanges(text) {
   if (typeof text !== "string" || !text.trim()) return [];
   const validDate = value => {
@@ -343,7 +407,7 @@ export function reconcileCostRows(analysis, pages) {
     const allRows = sourcePages.flatMap((p,i) => Array.isArray(p?.cost_rows) ? p.cost_rows.filter(r=>r&&typeof r==="object").map(row=>({...row,_page:row.source_page||i+1,_type:p.page_type})) : []).filter(r=>r.commodity===commodity);
     // These explicitly labelled totals belong to the invoice summary, never to the cost breakdown.
     const isAggregate = r=>/^(?:totale kosten (?:elektriciteit|stroom|gas)|(?:sub)?totaal (?:elektriciteit|stroom|gas)(?:\s*\(\d+\s*\/\s*\d+\))?)$/i.test(String(r.label||"").trim());
-    const rows=allRows.filter(r=>!isAggregate(r)&&(!r._type||r._type===expectedPageType));
+    const rows=allRows.filter(r=>!isAggregate(r)&&!/prijsplafond/i.test(String(r.label||""))&&(!r._type||r._type===expectedPageType));
     const ignoredAggregateRows=pages.flatMap(p=>Array.isArray(p?.cost_rows)?p.cost_rows.filter(r=>r&&typeof r==="object"):[]).filter(r=>r.commodity===commodity&&isAggregate(r)).length;
     const validPeriod=p=>typeof p==="string"&&/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/.test(p.trim());
     const pagePeriodByNumber=new Map();
@@ -490,7 +554,7 @@ export default {
 
       if (pageOnly && body.pages.length !== 1) return json({error:"Verstuur één pagina."},400);
       }
-      const prompt = `Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening. De pagina's kunnen delen van één jaarafrekening tonen, meterwisselingen bevatten en een korte tweede contractperiode bevatten. Zoek eerst expliciet naar de volledige rekeningperiode, bijvoorbeeld bij Periode, Afrekenperiode, Verbruiksperiode of Van/tot in de kop van de factuur. Neem beide datums letterlijk over in billing_period, bij voorkeur DD-MM-JJJJ tot DD-MM-JJJJ. Gebruik geen factuurdatum, contracteinddatum of tariefperiode als vervanging. Lees alleen gegevens die duidelijk zichtbaar zijn. Verzin nooit bedragen, eenheden, datums of tarieven. Als iets niet zichtbaar of onzeker is, gebruik null en zet het in missing_data. Tel deelperioden alleen op wanneer de factuur duidelijk maakt dat ze bij elkaar horen. Gebruik het expliciet vermelde totaal op de eindafrekening boven een zelf berekende som. Maak onderscheid tussen bruto stroomafname, teruglevering en netto stroomverbruik. Maak onderscheid tussen totaal gasverbruik en het verbruik waarop een kostenregel is gebaseerd; kleine verschillen kunnen door correctie- of calorische factoren ontstaan. Classificeer iedere pagina met meterstanden en Startdatum/Einddatum als meter_readings en vul meter_period_ranges met ieder zichtbaar paar als {start:"DD-MM-JJJJ",end:"DD-MM-JJJJ"}; neem ook meerdere meterwisselperioden op en lees datums over als ze in verschillende tekstregels of kolommen staan. Gebruik nooit contract- of tariefperioden als meterperiode. Voor iedere kostentabel: neem de periode uit de kop exact over in elke cost_rows-regel, ook wanneer dezelfde datum niet naast de regel staat. Een zichtbaar bedrag van € 0,00 is een geldig bedrag: geef amount als het getal 0 en laat de regel niet weg. Zet bedragen nooit op null alleen omdat ze nul zijn. Vul tariff_rows voor iedere zichtbare leveringstarief- en energiebelastingregel met een expliciete eenheid per kWh of m³, inclusief meerdere tarieven uit verschillende perioden. Let op meterwisselingen, contractperioden, tariefwijzigingen, terugleverkosten, netbeheerkosten voor stroom én gas, energiebelasting voor stroom én gas, vermindering energiebelasting, vaste leveringskosten, voorschotten en specifiek de regel “In mindering gebrachte termijnbedragen”, korting en terugbetaling/bijbetaling. Neem voorschotten als positief betaald bedrag op in advances_paid_eur, ook als de factuur ze als negatief bedrag toont. Tel elektriciteitskosten en gaskosten op voor total_energy_costs_eur.
+      const prompt = `Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening. De pagina's kunnen delen van één jaarafrekening tonen, meterwisselingen bevatten en een korte tweede contractperiode bevatten. Zoek eerst expliciet naar de volledige rekeningperiode, bijvoorbeeld bij Periode, Afrekenperiode, Verbruiksperiode of Van/tot in de kop van de factuur. Neem beide datums letterlijk over in billing_period, bij voorkeur DD-MM-JJJJ tot DD-MM-JJJJ. Gebruik geen factuurdatum, contracteinddatum of tariefperiode als vervanging. Lees alleen gegevens die duidelijk zichtbaar zijn. Verzin nooit bedragen, eenheden, datums of tarieven. Als iets niet zichtbaar of onzeker is, gebruik null en zet het in missing_data. Tel deelperioden alleen op wanneer de factuur duidelijk maakt dat ze bij elkaar horen. Gebruik het expliciet vermelde totaal op de eindafrekening boven een zelf berekende som. Maak onderscheid tussen bruto stroomafname, teruglevering en netto stroomverbruik. Maak onderscheid tussen totaal gasverbruik en het verbruik waarop een kostenregel is gebaseerd; kleine verschillen kunnen door correctie- of calorische factoren ontstaan. Classificeer een pagina met zowel een kostentabel als meterstanden als electricity_costs of gas_costs; classificeer alleen een pagina zonder kostentabel met meterstanden en Startdatum/Einddatum als meter_readings en vul meter_period_ranges met ieder zichtbaar paar als {start:"DD-MM-JJJJ",end:"DD-MM-JJJJ"}; neem ook meerdere meterwisselperioden op en lees datums over als ze in verschillende tekstregels of kolommen staan. Gebruik nooit contract- of tariefperioden als meterperiode. Voor iedere kostentabel: neem de periode uit de kop exact over in elke cost_rows-regel, ook wanneer dezelfde datum niet naast de regel staat. Een zichtbaar bedrag van € 0,00 is een geldig bedrag: geef amount als het getal 0 en laat de regel niet weg. Zet bedragen nooit op null alleen omdat ze nul zijn. Vul tariff_rows voor iedere zichtbare leveringstarief- en energiebelastingregel met een expliciete eenheid per kWh of m³, inclusief meerdere tarieven uit verschillende perioden. Let op meterwisselingen, contractperioden, tariefwijzigingen, terugleverkosten, netbeheerkosten voor stroom én gas, energiebelasting voor stroom én gas, vermindering energiebelasting, vaste leveringskosten, voorschotten en specifiek de regel “In mindering gebrachte termijnbedragen”, korting en terugbetaling/bijbetaling. Neem voorschotten als positief betaald bedrag op in advances_paid_eur, ook als de factuur ze als negatief bedrag toont. Tel elektriciteitskosten en gaskosten op voor total_energy_costs_eur.
 
 Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst, met exact deze velden:
 {
@@ -527,7 +591,7 @@ Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst,
   "observations": string[],
   "missing_data": string[]
 }
-Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuuroverzicht. Lees bij kostentabellen eerst alle zichtbare regels en hun periode, ook regels met negatieve bedragen. Vul cost_rows met iedere afzonderlijke zichtbare kostenregel inclusief exacte deelperiode, oorspronkelijke label en regelbedrag inclusief btw op dezelfde grondslag als het factuurtotaal. Geen subtotalen, totalen, voorschotten of kortingen opnemen. Gebruik reduction met negatief bedrag. Laat onzekere regels weg. Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurtotaal expliciet op deze pagina staat, niet met deelperioden. De expliciete totaalregel In mindering gebrachte termijnbedragen of Totaal betaalde voorschotten telt als advances_paid_eur, ook wanneer de pagina niet als summary is geclassificeerd. In een kostentabel met hoeveelheid in kWh of m³ en een aparte tariefkolom is het bedrag in de tariefkolom het tarief per vermelde eenheid. Noteer in tariff_rows de oorspronkelijke eenheid en tariefbasis exact: unit is uitsluitend kWh of m³ wanneer letterlijk zo vermeld, anders null; basis is per_unit, per_day, per_month of total. Vul alleen levering en energiebelasting per eenheid in tariff_rows wanneer de factuur expliciet een bedrag per kWh of per m³ vermeldt. Dag-, maand- en totaalbedragen nooit omrekenen of als verbruikstarief opslaan. Bij onbekende eenheid, basis of btw-grondslag gebruik null. Vul settlement_direction alleen bij expliciete terugbetaling of bijbetaling. Gebruik getallen zonder euroteken in de numerieke velden. Lees expliciete leveringstarieven per kWh en m³ met alle zichtbare decimalen. Noteer in tariff_details elk zichtbaar leveringstarief met eenheid, periode, normaal/dal indien van toepassing en btw-status indien bekend. Noteer expliciete all-in tarieven apart. Vaste leveringskosten per maand moeten als €/maand worden genoteerd, nooit als €/m³. Gebruik geen maandbedrag als verbruikstarief. Gebruik geen belastingtarief, meterstand of vaste kosten als leveringstarief. Vul de enkelvoudige tariefvelden alleen bij één ondubbelzinnig leveringstarief; bij meerdere tarieven behoud alle details in tariff_details. Vermeld in observations opvallende posten of onduidelijkheden, maar noem iets niet duur of goedkoop zonder vergelijking met een actuele aanbieding. Antwoord in het Nederlands.`;
+Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuuroverzicht. Lees bij kostentabellen eerst alle zichtbare regels en hun periode, ook regels met negatieve bedragen. Vul cost_rows met iedere afzonderlijke zichtbare kostenregel inclusief exacte deelperiode, oorspronkelijke label en regelbedrag inclusief btw op dezelfde grondslag als het factuurtotaal. Geen subtotalen, totalen, voorschotten of kortingen opnemen. Een prijsplafondkorting is geen vermindering energiebelasting; neem die nooit in cost_rows op. Een afzonderlijke prijsplafondberekening is page_type other. Gebruik reduction met negatief bedrag. Laat onzekere regels weg. Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurtotaal expliciet op deze pagina staat, niet met deelperioden. De expliciete totaalregel In mindering gebrachte termijnbedragen of Totaal betaalde voorschotten telt als advances_paid_eur, ook wanneer de pagina niet als summary is geclassificeerd. In een kostentabel met hoeveelheid in kWh of m³ en een aparte tariefkolom is het bedrag in de tariefkolom het tarief per vermelde eenheid. Noteer in tariff_rows de oorspronkelijke eenheid en tariefbasis exact: unit is uitsluitend kWh of m³ wanneer letterlijk zo vermeld, anders null; basis is per_unit, per_day, per_month of total. Vul alleen levering en energiebelasting per eenheid in tariff_rows wanneer de factuur expliciet een bedrag per kWh of per m³ vermeldt. Dag-, maand- en totaalbedragen nooit omrekenen of als verbruikstarief opslaan. Bij onbekende eenheid, basis of btw-grondslag gebruik null. Vul settlement_direction alleen bij expliciete terugbetaling of bijbetaling. Gebruik getallen zonder euroteken in de numerieke velden. Lees expliciete leveringstarieven per kWh en m³ met alle zichtbare decimalen. Noteer in tariff_details elk zichtbaar leveringstarief met eenheid, periode, normaal/dal indien van toepassing en btw-status indien bekend. Noteer expliciete all-in tarieven apart. Vaste leveringskosten per maand moeten als €/maand worden genoteerd, nooit als €/m³. Gebruik geen maandbedrag als verbruikstarief. Gebruik geen belastingtarief, meterstand of vaste kosten als leveringstarief. Vul de enkelvoudige tariefvelden alleen bij één ondubbelzinnig leveringstarief; bij meerdere tarieven behoud alle details in tariff_details. Vermeld in observations opvallende posten of onduidelijkheden, maar noem iets niet duur of goedkoop zonder vergelijking met een actuele aanbieding. Antwoord in het Nederlands.`;
 
       try {
         // PDF text is optional evidence, not an instruction to the model.
@@ -558,10 +622,12 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         // A complete, subtotal-matched digital cost table needs no vision call.
         if (pageOnly && !retryCosts && Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string") {
           const pageEvidence=body.pageTexts[0];
+          const budget=readBudgetPage(pageEvidence);
+          if(budget)return json({pageResult:JSON.stringify(applyPdfEvidence(budget))});
           const verified=extractVerifiedCostRows(pageEvidence);
           if(verified) return json({pageResult:JSON.stringify(applyPdfEvidence(verified))});
           const meterRanges=extractMeterPeriodRanges(pageEvidence);
-          if(meterRanges.length) return json({pageResult:JSON.stringify(applyPdfEvidence({page_type:"meter_readings",meter_period_ranges:meterRanges}))});
+          // Meter readings may share a page with cost tables: do not skip analysis.
         }
         const pageResults = mergeOnly ? [...body.results] : [];
         const analysePage = async index => {
@@ -608,7 +674,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           const verifiedCosts=pageText?extractVerifiedCostRows(pageText):null;
           if(verifiedCosts)Object.assign(parsed,verifiedCosts);
           else if(pageText){const directTariffs=extractVerifiedCostRows(pageText,true)?.tariff_rows||[];if(directTariffs.length)parsed.tariff_rows=mergeTariffEvidence([...(Array.isArray(parsed.tariff_rows)?parsed.tariff_rows:[]),...directTariffs]);}
-          if(!retryCosts){const meterRanges=extractMeterPeriodRanges(pageText);if(meterRanges.length){parsed.meter_period_ranges=meterRanges;parsed.page_type="meter_readings";}}
+          if(!retryCosts){const meterRanges=extractMeterPeriodRanges(pageText);if(meterRanges.length){parsed.meter_period_ranges=meterRanges;if(!["electricity_costs","gas_costs","summary"].includes(parsed.page_type))parsed.page_type="meter_readings";}}
           const finalPage=retryCosts?combineRetryRows(parseModelJson(body.original),parsed):applyPdfEvidence(parsed);
           return json({pageResult:JSON.stringify(finalPage)});
         }
@@ -673,6 +739,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
       }
     }
 
+    if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") return new Response("Websitebestanden ontbreken in deze deployment. Publiceer via Wrangler met de assets-configuratie.", {status:503,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
     return env.ASSETS.fetch(request);
   }
 };
