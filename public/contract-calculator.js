@@ -3,7 +3,7 @@
 export function compareContracts(usage,current,offer){
  const number=(v,min=0)=>typeof v==="number"&&Number.isFinite(v)&&v>=min&&v<=1e7;
  for(const k of ["electricity","gas"])if(!number(usage[k]))throw new Error("Vul het jaarverbruik in.");
- if(!["incl","excl"].includes(current.vatBasis)||!["incl","excl"].includes(offer.vatBasis))throw new Error("Kies voor beide contracten of tarieven inclusief btw en energiebelasting, of exclusief.");
+ if(!["incl","excl"].includes(current.vatBasis)||!["incl","excl"].includes(offer.vatBasis))throw new Error("Kies voor beide contracten dezelfde prijsbasis: inclusief btw en energiebelasting, of exclusief.");
  if(current.vatBasis!==offer.vatBasis)throw new Error("De prijsbasis verschilt. Kies voor beide contracten dezelfde btw- en energiebelastingbasis.");
  const calculate=c=>{
   for(const k of ["electricityRate","gasRate","fixed","feedCosts","feedCredit","discount","exitFee"])if(!number(c[k]))throw new Error("Vul alle contractbedragen in, ook nul.");
