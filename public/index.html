@@ -153,6 +153,18 @@ function pdfEvidenceLines(items,tolerance=2){
   }
   return groups.sort((a,b)=>b.y-a.y).map(g=>g.cells.sort((a,b)=>a.x-b.x).map(c=>c.text).join(' ').replace(/\s+/g,' ').trim());
 }
+function filterOcrEvidence(lines){
+  const relevant=/budget|energie|elektriciteit|stroom|gas|verbruik|meterstand|teruglever|tarief|leveringskosten|netbeheer|transport|energiebelasting|belasting|vaste kosten|voorschot|termijnbedrag|korting|prijsplafond|eindnota|subtotaal|totaal|startdatum|einddatum|specificatie|kosten|normaal|dal|kwh|m³|m3|btw|ontvangen|betalen/i;
+  const amount=/€|(?:^|\s)[−-]?\d[\d. ]*,\d{2,6}(?:\s|$)/;
+  const date=/\d{2}[./-]\d{2}[./-]\d{4}/;
+  const kept=[];
+  for(const raw of lines){
+    const line=String(raw||"").replace(/\s+/g," ").trim();
+    if(!line)continue;
+    if(relevant.test(line)||amount.test(line)||date.test(line))kept.push(line);
+  }
+  return [...new Set(kept)].join("\n").slice(0,12000);
+}
 function filterPdfEvidence(lines){
   return lines.filter(x=>
     /^EINDNOTA\s*$/i.test(x) ||
@@ -352,7 +364,7 @@ analyzeButton.addEventListener('click',async()=>{
           try{
             const {data}=await worker.recognize(pages[i]);
             const lines=String(data.text||'').split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
-            pageTexts[i]=filterPdfEvidence(lines);
+            pageTexts[i]=filterOcrEvidence(lines);
             if(pageTexts[i].trim())ocrSuccess++;else ocrFailed++;
           }catch{ocrFailed++;}
         }
