@@ -273,7 +273,7 @@ test("page endpoint classifies meter pages from narrow PDF date evidence",async(
 
 test("public frontend inline scripts have valid JavaScript syntax",()=>{
  const html=readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
- const scripts=[...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)].map(match=>match[1]).filter(code=>code.trim());
+ const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(match=>match[1]).filter(code=>code.trim());
  assert.ok(scripts.length>0);
  for(const script of scripts) new vm.Script(script);
 });
