@@ -216,12 +216,9 @@ function renderAnalysis(data){
     const rows=document.createElement('ul');rows.className='analysis-list';
     for(const row of data.tariff_rows){if(!row||!['electricity','gas'].includes(row.commodity))continue;const unit=row.commodity==='gas'?'m³':'kWh';const li=document.createElement('li');const label=String(row.label||'');if(/teruglever|distributie|netbeheer|transport|vast|vermindering|per dag|per maand|\/dag|\/maand/i.test(label))continue;const isTax=/energiebelasting|belasting/i.test(label);if(!isTax&&!/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|variabel|levering/i.test(label))continue;const amount=isTax?num(row.tax)!==null?row.tax:row.supply:num(row.supply);if(num(amount)===null||amount<0||amount>5)continue;let value=(row.commodity==='gas'?'Gas':'Stroom')+' – '+(row.period||'periode onbekend')+' '+label+': '+(isTax?'energiebelasting ':'leveringstarief ')+tariff(amount,unit);if(typeof row.vat_included==='boolean')value+=row.vat_included?' (incl. btw)':' (excl. btw)';li.textContent=value;rows.append(li);}if(rows.childElementCount)observations.append(rows);else heading.remove();
   }
-  if(Array.isArray(data.tariff_details)&&data.tariff_details.length){
-    const heading=document.createElement('h4');heading.textContent='Tarieven per periode';observations.append(heading);
-    const tariffs=document.createElement('ul');tariffs.className='analysis-list';
-    data.tariff_details.forEach(item=>{if(typeof item==='string'&&/(?:\/|per\s*)(?:kwh|m³|m3)\b/i.test(item)&&!/(?:per\s*dag|\/dag|per\s*maand|\/maand)/i.test(item)){const li=document.createElement('li');li.textContent=item;tariffs.append(li);}});
-    if(tariffs.childElementCount)observations.append(tariffs);else heading.remove();
-  }
+  // Do not display free-text tariff_details: model-generated strings can attach
+  // an incorrect unit (for example per kWh instead of per day). Only structured,
+  // explicitly classified tariff_rows may be shown above.
   if(Array.isArray(data.missing_data)&&data.missing_data.length){
     const missing=document.createElement('p');missing.className='analysis-note';missing.textContent='Niet duidelijk op de rekening: '+[...new Set(data.missing_data.filter(k=>!Object.hasOwn(fieldLabels,k)||data[k]==null).map(k=>fieldLabels[k]||'overige factuurdetails'))].join(', ');observations.append(missing);
   }
