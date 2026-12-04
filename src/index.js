@@ -407,6 +407,7 @@ export function reconcileCostRows(analysis, pages) {
     if (/vermindering|heffingskorting|belastingvermindering/.test(label)) return "reduction";
     // Classify only invoice cost labels. A feed-in reimbursement is income,
     // not a cost, and must never be added to feed_in_costs_eur.
+    if (/terugleververgoeding|vergoeding\s+voor\s+teruglever/.test(label)) return null;
     if (/terugleverkosten|kosten\s+teruglevering|teruglevering\s+kosten/.test(label)) return commodity==="electricity" ? "feed_in" : null;
     if (/netbeheer|netwerkkosten|distributiesysteembeheer|transportkosten|transporttarief|systeembeheerkosten/.test(label)) return "network";
     if (/energiebelasting|overheidsheffing|belasting/.test(label)) return "tax";
