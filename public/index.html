@@ -133,6 +133,19 @@ function quantity(value,unit){
 }
 function metric(label,value){const div=document.createElement('div');div.className='analysis-metric';const small=document.createElement('small');small.textContent=label;const strong=document.createElement('strong');strong.textContent=value;div.append(small,strong);return div;}
 function renderAnalysis(data){
+  data={...data};
+  const num=value=>value===null||value===undefined||value===""?null:Number(value);
+  if(num(data.total_energy_costs_eur)===null && num(data.electricity_total_eur)!==null && num(data.gas_total_eur)!==null){
+    data.total_energy_costs_eur=Number((num(data.electricity_total_eur)+num(data.gas_total_eur)).toFixed(2));
+  }
+  if(num(data.network_costs_eur)!==null && num(data.gas_network_costs_eur)!==null){
+    data.network_costs_eur=Number((num(data.network_costs_eur)+num(data.gas_network_costs_eur)).toFixed(2));
+  }
+  if(num(data.advances_paid_eur)===null && Array.isArray(data.observations)){
+    const note=data.observations.find(item=>/termijnbedrag|termijnbedragen|voorschot/i.test(String(item)));
+    const match=String(note||"").match(/€\\s*([0-9.]+(?:,[0-9]{2})?)/);
+    if(match)data.advances_paid_eur=Number(match[1].replace(/\\./g,"").replace(",","."));
+  }
   const metrics=document.getElementById('metrics');metrics.replaceChildren();
   const values=[
     ['Leverancier',data.supplier||'Niet gevonden'],
@@ -148,7 +161,7 @@ function renderAnalysis(data){
     ['Totale energiekosten',euro(data.total_energy_costs_eur)],
     ['Terugleverkosten',euro(data.feed_in_costs_eur)],
     ['Netbeheerkosten',euro(data.network_costs_eur)],
-    ['Energiebelasting',euro(data.electricity_tax_eur)],
+    ['Energiebelasting stroom',euro(data.electricity_tax_eur)],\n    ['Energiebelasting gas',euro(data.gas_tax_eur)],\n    ['Netbeheerkosten gas',euro(data.gas_network_costs_eur)],
     ['Vermindering energiebelasting',euro(data.tax_reduction_eur)],
     ['Vaste leveringskosten stroom',euro(data.fixed_electricity_costs_eur)],
     ['Vaste leveringskosten gas',euro(data.fixed_gas_costs_eur)],
