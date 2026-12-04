@@ -42,8 +42,8 @@ test('monthly and annual costs use the exact invoice period',()=>{
  const result=project.costProjectionRows({billing_period:'05-09-2023 tot 07-08-2024',total_energy_costs_eur:676.91,electricity_total_eur:95.43,gas_total_eur:581.48,advances_paid_eur:2040});
  assert.equal(result.days,337);
  assert.equal(result.rows.find(x=>x.key==='total_energy_costs_eur').period,676.91);
- assert.ok(Math.abs(result.rows.find(x=>x.key==='total_energy_costs_eur').monthly-61.09)<0.02);
- assert.ok(Math.abs(result.rows.find(x=>x.key==='total_energy_costs_eur').annual-733.03)<0.1);
+ assert.ok(Math.abs(result.rows.find(x=>x.key==='total_energy_costs_eur').monthly-61.1366)<0.001);
+ assert.ok(Math.abs(result.rows.find(x=>x.key==='total_energy_costs_eur').annual-733.6389)<0.001);
  assert.equal(result.rows.some(x=>x.key==='advances_paid_eur'),false);
 });
 test('invalid or missing invoice period prevents projections',()=>{
