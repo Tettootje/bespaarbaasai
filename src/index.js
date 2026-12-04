@@ -109,6 +109,7 @@ export function reconcileCostRows(analysis, pages) {
     }
     const items=[...unique.values()];
     const sum=items.reduce((a,r)=>a+r.cents,0);
+    analysis.cost_diagnostics = {...analysis.cost_diagnostics, [commodity]: {rows:rows.length, unique_rows:items.length, invalid, difference_eur:typeof total==="number" ? (Math.round(total*100)-sum)/100 : null, pages:pages.map((p,i)=>({page:i+1,type:p?.page_type||"unknown",rows:Array.isArray(p?.cost_rows)?p.cost_rows.filter(r=>r?.commodity===commodity).length:0}))}};
     if (!invalid && items.length && typeof total==="number" && Number.isFinite(total) && sum===Math.round(total*100)) {
       for (const [kind,field] of Object.entries(mapping[commodity])) {
         const matching=items.filter(r=>r.kind===kind);
@@ -116,7 +117,7 @@ export function reconcileCostRows(analysis, pages) {
       }
     } else {
       for(const field of fields) analysis[field]=null;
-      notes.push("De detailkosten voor "+(commodity==="gas"?"gas":"stroom")+" konden niet volledig worden aangesloten op het factuurtotaal. Onzekere detailbedragen zijn niet getoond.");
+      notes.push("De detailkosten voor "+(commodity==="gas"?"gas":"stroom")+" konden niet volledig worden aangesloten op het factuurtotaal. Onzekere detailbedragen zijn niet getoond. Diagnose: "+rows.length+" regels, "+items.length+" uniek, "+(invalid?"ongeldige of conflicterende regels; ":"")+(typeof total==="number"?"verschil € "+((Math.round(total*100)-sum)/100).toFixed(2):"totaal onbekend")+".");
     }
   }
   analysis.observations=[...new Set(notes)];
@@ -317,7 +318,7 @@ Uitlezingen per pagina:
 ${pageResults.map((value, index) => "PAGINA " + (index + 1) + ":\\n" + value).join("\\n\\n")}
 
 Schema:
-${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul cost_rows") + 1)}`;
+${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nClassificeer de pagina") + 1)}`;
         const mergedResult = await env.AI.run(MODEL, {
           messages: [
             { role: "system", content: "Je combineert nauwkeurig uitlezingen van Nederlandse energierekeningen. Verzin geen gegevens en tel geen totalen dubbel." },
