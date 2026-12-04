@@ -154,7 +154,7 @@ Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurt
             ],
             max_tokens: 1800,
             temperature: 0
-          });
+          }, { gateway: { id: "bespaarbaasai", skipCache: true, collectLog: false } });
           const pageText = extractText(pageResult);
           if (!pageText) {
             const keys = pageResult && typeof pageResult === "object" ? Object.keys(pageResult).join(", ") : typeof pageResult;
@@ -183,7 +183,7 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields")
           ],
           max_tokens: 2200,
           temperature: 0
-        });
+        }, { gateway: { id: "bespaarbaasai", skipCache: true, collectLog: false } });
         const mergedText = extractText(mergedResult);
         if (!mergedText) return json({ error: "De afzonderlijke pagina's zijn gelezen, maar het samenvoegen van de resultaten is mislukt." }, 502);
         const analysis = parseModelJson(mergedText);
