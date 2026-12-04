@@ -2,6 +2,7 @@
 
 ## Huidige status
 - Websitevalidatie is geslaagd.
+- De media is oorspronkelijk aangemeld als type **Website**. Daisycon noemt **Web app & other tools** expliciet voor een webapp, calculator, selector, integratie of vergelijkingstool. Omdat Bespaarbaas AI een factuuranalyse en contractcalculator bevat, is dit mogelijk een beter passend mediatype. Laat de lopende beoordeling eerst afwachten; als Daisycon het mediatype afkeurt of om aanpassing vraagt, gebruik dan hun categorie Web app & other tools (ID 27).
 - De publisher/media-aanmelding wacht nog op Daisycon-goedkeuring.
 - Zolang de media niet is goedgekeurd, kunnen campagnes en promotiemateriaal niet worden gebruikt.
 
