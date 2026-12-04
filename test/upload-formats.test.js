@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
-import {extension,checkPageCount,checkZip,wrapText,convertFile} from "../public/invoice-formats.js";
+import {extension,checkPageCount,checkZip,wrapText,convertFile,rtfText,jsonText,zipText} from "../public/invoice-formats.js";
 
 const html=readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
 const start=html.indexOf("const MAX_UPLOAD_PAGES=");
@@ -80,4 +80,31 @@ test("HEIC converter fallback preserves multiple returned images and enforces pa
   assert.deepEqual(converted.pages,["jpeg","jpeg"]);
   await assert.rejects(convertFile(file("invoice.heic"),1,{image}),/meer dan 9/);
  }finally{if(original===undefined)delete globalThis.heic2any;else globalThis.heic2any=original;if(oldFile===undefined)delete globalThis.File;else globalThis.File=oldFile;}
+});
+
+test("recognizes RTF ODT PPTX HTML JSON and Markdown in upload control",()=>{
+ for(const ext of ["rtf","odt","pptx","html","htm","json","md"])
+  assert.equal(helpers.uploadKind(file("invoice."+ext)),"document");
+});
+test("extracts RTF paragraphs and Unicode without executing embedded objects",()=>{
+ const value=rtfText(String.raw`{\rtf1\ansi Invoice\par Totaal: \u8364? 125,50\par {\pict\bin4 xxxx}Einde}`);
+ assert.match(value,/Invoice/);assert.match(value,/€ 125,50/);assert.match(value,/Einde/);assert.doesNotMatch(value,/xxxx/);
+});
+test("flattens structured JSON invoice data and rejects malformed JSON",()=>{
+ assert.match(jsonText('{"invoice":{"total":123.45,"currency":"EUR"},"lines":[{"name":"Gas","amount":50}]}'),/invoice \/ total: 123.45/);
+ assert.throws(()=>jsonText("{bad json"),/Ongeldig JSON/);
+});
+test("extracts ODT and PPTX text from safe XML ZIP entries",async()=>{
+ const oldZip=globalThis.JSZip,oldParser=globalThis.DOMParser;
+ const files={
+  "content.xml":"odt",
+  "ppt/slides/slide2.xml":"two",
+  "ppt/slides/slide1.xml":"one"
+ };
+ globalThis.JSZip={loadAsync:async()=>({files:Object.fromEntries(Object.keys(files).map(name=>[name,{dir:false,_data:{uncompressedSize:100}}])),file:name=>({async:async()=>files[name]})})};
+ globalThis.DOMParser=class{parseFromString(xml){return {documentElement:{},getElementsByTagName:name=>name==="parsererror"?[]:[],getElementsByTagNameNS:()=>[],...{getElementsByTagName: name=>name==="parsererror"?[]:name==="*"?[{namespaceURI:"urn:oasis:names:tc:opendocument:xmlns:text:1.0",localName:"p",textContent:xml==="odt"?"ODT factuur":"Slide "+xml}]:[]}}}};
+ try{
+  assert.equal(await zipText(new ArrayBuffer(1),"odt"),"ODT factuur");
+  assert.equal(await zipText(new ArrayBuffer(1),"pptx"),"Slide one\n\nSlide two");
+ }finally{if(oldZip===undefined)delete globalThis.JSZip;else globalThis.JSZip=oldZip;if(oldParser===undefined)delete globalThis.DOMParser;else globalThis.DOMParser=oldParser;}
 });
