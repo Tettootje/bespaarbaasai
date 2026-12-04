@@ -243,3 +243,28 @@ test("does not merge AI retry rows into PDF-subtotal-verified rows",()=>{
  const retry={page_type:"gas_costs",cost_rows:[row("gas","supply",51)]};
  assert.deepEqual(combineRetryRows(original,retry),original);
 });
+
+test("page endpoint applies verified PDF cost evidence over AI extraction",async()=>{
+ const pageText=`Specificatie Elektriciteit
+Kosten (1/2) 07-08-2025 tot 07-08-2026
+Elektriciteit normaal/enkel tarief 765 kWh € 0,07924 € 60,62
+Terugleverkosten 365 dagen € 0,95 € 348,04
+Distributiesysteembeheer (transport) 365 dagen € 1,28512 € 469,07
+Energiebelasting 765 kWh € 0,11620 € 88,89
+Vermindering energiebelasting 365 dagen € -1,73005 € -631,47
+Vaste leveringskosten aug 2025 t/m jul 2026 € 8,99 € 107,88
+Subtotaal elektriciteit (1/2) € 443,03`;
+ const response=await worker.fetch(new Request("https://example.test/api/analyze-energy",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({mode:"page",pages:["data:image/jpeg;base64,AA=="],pageTexts:[pageText]})}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>({response:JSON.stringify({page_type:"other",cost_rows:[]})})}});
+ assert.equal(response.status,200);
+ const payload=await response.json();const page=JSON.parse(payload.pageResult);
+ assert.equal(page.page_type,"electricity_costs");assert.equal(page.pdf_cost_rows_verified,true);
+ assert.equal(page.pdf_cost_subtotal_eur,443.03);assert.equal(page.cost_rows.length,6);
+});
+test("page endpoint classifies meter pages from narrow PDF date evidence",async()=>{
+ const pageText="Specificatie Gas\\nStartdatum 07-08-2025 Einddatum 10-04-2026\\nStartdatum 10-04-2026 Einddatum 08-08-2026";
+ const response=await worker.fetch(new Request("https://example.test/api/analyze-energy",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({mode:"page",pages:["data:image/jpeg;base64,AA=="],pageTexts:[pageText]})}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>({response:JSON.stringify({page_type:"other"})})}});
+ assert.equal(response.status,200);
+ const payload=await response.json();const page=JSON.parse(payload.pageResult);
+ assert.equal(page.page_type,"meter_readings");
+ assert.equal(page.meter_period_ranges.length,2);
+});
