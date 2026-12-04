@@ -258,6 +258,17 @@ analyzeButton.addEventListener('click',async()=>{
       if(typeof result.pageResult!=='string')throw new Error('Geen geldig resultaat voor pagina '+(i+1));
       results.push(result.pageResult);
     }
+    // Retry at most two cost pages with no extracted rows. Do not retry failed retries.
+    const candidates=results.map((value,i)=>({i,data:JSON.parse(value)}))
+      .filter(({data})=>['electricity_costs','gas_costs'].includes(data.page_type)&&(!Array.isArray(data.cost_rows)||data.cost_rows.length===0))
+      .slice(0,2);
+    for(const {i} of candidates){
+      statusBox.textContent='Kostenregels op pagina '+(i+1)+' worden gericht opnieuw bekeken…';
+      try{
+        const retry=await send({mode:'retry_costs',pages:[pages[i]],original:results[i]});
+        if(typeof retry.pageResult==='string')results[i]=retry.pageResult;
+      }catch(error){if(error.status===429)break;}
+    }
     statusBox.textContent='De paginaresultaten worden samengevoegd…';
     const payload=await send({mode:'merge',results});
     if(payload.analysis && typeof payload.analysis==='object')renderAnalysis(payload.analysis);
