@@ -241,7 +241,7 @@ analyzeButton.addEventListener('click',async()=>{
     statusBox.textContent='De AI analyseert '+pages.length+' pagina'+(pages.length===1?'':'’s')+'…';
     const response=await fetch('/api/analyze-energy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pages})});
     const payload=await response.json().catch(()=>({error:'De server gaf geen geldig antwoord.'}));
-    if(!response.ok)throw new Error(payload.error||'De analyse is niet gelukt.');
+    if(!response.ok)throw new Error((payload.error||'De analyse is niet gelukt.')+(payload.diagnostic?' Technische melding: '+payload.diagnostic:''));
     if(payload.analysis && typeof payload.analysis==='object')renderAnalysis(payload.analysis);
     else if(typeof payload.analysisText==='string' && payload.analysisText.trim()){
       const pre=document.createElement('pre');pre.textContent=payload.analysisText;document.getElementById('observations').replaceChildren(pre);resultBox.style.display='block';
