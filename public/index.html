@@ -337,7 +337,7 @@ analyzeButton.addEventListener('click',async()=>{
     // Only use OCR for pages without existing digital evidence.
     // Tesseract runs locally in a browser worker; only filtered invoice rows leave the browser.
     if(pages.some((_,i)=>!pageTexts[i]?.trim())){
-      let worker;
+      let worker,ocrSuccess=0,ocrFailed=0;
       try{
         statusBox.textContent='Tekstherkenning wordt geladen…';
         const {createWorker}=await import('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/+esm');
@@ -353,9 +353,11 @@ analyzeButton.addEventListener('click',async()=>{
             const {data}=await worker.recognize(pages[i]);
             const lines=String(data.text||'').split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
             pageTexts[i]=filterPdfEvidence(lines);
-          }catch{}
+            if(pageTexts[i].trim())ocrSuccess++;else ocrFailed++;
+          }catch{ocrFailed++;}
         }
-        conversionNotes.push('Afbeeldingen zijn ook met lokale tekstherkenning gecontroleerd. Controleer onzekere bedragen op de originele rekening.');
+        if(ocrSuccess)conversionNotes.push('Lokale tekstherkenning vond bruikbare regels op '+ocrSuccess+' pagina’s. Controleer de bedragen op de originele rekening.');
+        if(ocrFailed)conversionNotes.push('Op '+ocrFailed+' pagina’s leverde lokale tekstherkenning geen bruikbare regels op. De beeldanalyse blijft beschikbaar.');
       }catch{
         conversionNotes.push('Lokale tekstherkenning was niet beschikbaar. De analyse gebruikt beeldherkenning.');
       }finally{if(worker)try{await worker.terminate();}catch{}}
