@@ -2,7 +2,7 @@ import test from "node:test";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
-import worker,{mergeSourceFields,combineRetryRows,reconcileCostRows,extractMeterPeriodRanges,extractVerifiedCostRows,readAdvanceEvidence,mergeTariffEvidence} from "../src/index.js";
+import worker,{mergeSourceFields,combineRetryRows,reconcileCostRows,extractMeterPeriodRanges,extractVerifiedCostRows,readAdvanceEvidence,mergeTariffEvidence,extractCostPageEvidence} from "../src/index.js";
 const summary={page_type:"summary",supplier:"Voorbeeld Energie",electricity_total_eur:120,gas_total_eur:80,advances_paid_eur:250,discount_eur:10,refund_or_amount_due_eur:60,settlement_direction:"refund"};
 const row=(commodity,kind,amount,label=kind,period="01-01-2025 tot 31-12-2025")=>({commodity,kind,amount,period,label});
 test("summary can be last; partial totals do not override it",()=>{const a=mergeSourceFields([{page_type:"gas_costs",gas_total_eur:30},summary]);assert.equal(a.gas_total_eur,80);assert.equal(a.total_energy_costs_eur,200);});
@@ -344,4 +344,49 @@ test("full PDF evidence merge recovers two gas periods and independent advances"
  assertCosts(analysis);assert.equal(analysis.advances_paid_eur,1300);
  assert.equal(analysis.gas_rate_eur_m3_status,"multiple");
  assert.equal(analysis.tariff_rows.filter(r=>r.commodity==="gas"&&r.supply!==null).length,2);
+});
+
+test("PDF table heading and date override a wrong AI page type and row periods",async()=>{
+ const evidence="Specificatie Gas\nKosten (2/2)\n07-08-2026 tot 08-08-2026\nGastarief 1,03 m³ € 0,69004 € 0,71\nSubtotaal gas (2/2) € 9,97";
+ assert.deepEqual(extractCostPageEvidence(evidence),{page_type:"gas_costs",period:"07-08-2026 tot 08-08-2026"});
+ const response=await call({mode:"page",pages:["data:image/jpeg;base64,AA=="],pageTexts:[evidence]},async()=>({response:JSON.stringify({
+  page_type:"other",period:"07-08-2025 tot 07-08-2026",
+  cost_rows:[{commodity:"gas",kind:"supply",label:"Gastarief",amount:0.71,period:"07-08-2025 tot 07-08-2026"}],
+  tariff_rows:[{commodity:"gas",label:"Gastarief",supply:0.69004,tax:null,unit:"m³",basis:"per_unit",period:"07-08-2025 tot 07-08-2026"}]
+ })}));
+ assert.equal(response.status,200);const parsed=JSON.parse((await response.json()).pageResult);
+ assert.equal(parsed.page_type,"gas_costs");
+ assert.equal(parsed.cost_rows[0].period,"07-08-2026 tot 08-08-2026");
+ assert.equal(parsed.tariff_rows[0].period,"07-08-2026 tot 08-08-2026");
+});
+test("VAT specification page cannot contribute detail cost rows",async()=>{
+ const response=await call({mode:"page",pages:["data:image/jpeg;base64,AA=="],pageTexts:["Btw-specificatie voor ondernemers\nBelaste leveringskosten € 1.045,28"]},async()=>({response:JSON.stringify({page_type:"gas_costs",cost_rows:[row("gas","fixed",107.88)]})}));
+ const parsed=JSON.parse((await response.json()).pageResult);
+ assert.equal(parsed.page_type,"other");assert.deepEqual(parsed.cost_rows,[]);
+});
+test("reconciliation ignores non-cost pages and normalizes fixed charge aliases",()=>{
+ const a={gas_total_eur:813.48,observations:[]};
+ const first="07-08-2025 tot 07-08-2026",second="07-08-2026 tot 08-08-2026";
+ const p1={page_type:"gas_costs",cost_rows:[
+  row("gas","supply",199.44,"Gastarief",first),row("gas","network",185,"Distributiesysteembeheer (transport)",first),
+  row("gas","tax",311.19,"Energiebelasting",first),row("gas","fixed",107.88,"Vaste leveringskosten aug 2025 t/m jul 2026",first)
+ ]};
+ const p2={page_type:"gas_costs",cost_rows:[
+  row("gas","supply",0.71,"Gastarief",second),row("gas","network",0.52,"Distributiesysteembeheer (transport)",second),
+  row("gas","tax",0.75,"Energiebelasting",second),row("gas","fixed",7.99,"Vaste leveringskosten aug 2026",second)
+ ]};
+ const duplicate={page_type:"gas_costs",cost_rows:[row("gas","fixed",107.88,"Vaste leveringskosten",first)]};
+ const unrelated={page_type:"other",cost_rows:[row("gas","fixed",107.88,"Vaste leveringskosten",first)]};
+ reconcileCostRows(a,[p1,p2,duplicate,unrelated]);
+ assert.equal(a.cost_diagnostics.gas.difference_eur,0);
+ assert.equal(a.cost_diagnostics.gas.rows,9);
+ assert.equal(a.cost_diagnostics.gas.unique_rows,8);
+ assert.equal(a.fixed_gas_costs_eur,115.87);
+});
+test("retry chooses one coherent row set instead of appending the second read",()=>{
+ const period="01-01-2025 tot 31-12-2025";
+ const first={page_type:"gas_costs",cost_rows:[row("gas","supply",199.44,"Gastarief",period),row("gas","fixed",107.88,"Vaste leveringskosten aug 2025",period)]};
+ const retry={page_type:"gas_costs",cost_rows:[row("gas","supply",199.44,"Gastarief",period),row("gas","fixed",107.88,"Vaste leveringskosten",period)]};
+ const merged=combineRetryRows(first,retry);
+ assert.equal(merged.cost_rows.length,2);
 });
