@@ -238,7 +238,8 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields")
         if (typeof analysis.total_energy_costs_eur === "number" &&
             typeof analysis.advances_paid_eur === "number" &&
             typeof analysis.discount_eur === "number" &&
-            typeof analysis.refund_or_amount_due_eur === "number") {
+            typeof analysis.refund_or_amount_due_eur === "number" &&
+            (analysis.settlement_direction === "refund" || analysis.settlement_direction === "due")) {
           const calculated = analysis.settlement_direction === "due"
             ? Number((analysis.total_energy_costs_eur - analysis.advances_paid_eur - analysis.discount_eur).toFixed(2))
             : Number((analysis.advances_paid_eur + analysis.discount_eur - analysis.total_energy_costs_eur).toFixed(2));
