@@ -85,7 +85,7 @@ export default {
         }
       }
 
-      const prompt = `Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening. De pagina's kunnen delen van één jaarafrekening tonen, meterwisselingen bevatten en een korte tweede contractperiode bevatten. Lees alleen gegevens die duidelijk zichtbaar zijn. Verzin nooit bedragen, eenheden, datums of tarieven. Als iets niet zichtbaar of onzeker is, gebruik null en zet het in missing_data. Tel deelperioden alleen op wanneer de factuur duidelijk maakt dat ze bij elkaar horen. Gebruik het expliciet vermelde totaal op de eindafrekening boven een zelf berekende som. Maak onderscheid tussen bruto stroomafname, teruglevering en netto stroomverbruik. Maak onderscheid tussen totaal gasverbruik en het verbruik waarop een kostenregel is gebaseerd; kleine verschillen kunnen door correctie- of calorische factoren ontstaan. Let op meterwisselingen, contractperioden, tariefwijzigingen, terugleverkosten, netbeheerkosten, energiebelasting, vermindering energiebelasting, vaste leveringskosten, voorschotten, korting, btw en terugbetaling/bijbetaling.
+      const prompt = `Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening. De pagina's kunnen delen van één jaarafrekening tonen, meterwisselingen bevatten en een korte tweede contractperiode bevatten. Lees alleen gegevens die duidelijk zichtbaar zijn. Verzin nooit bedragen, eenheden, datums of tarieven. Als iets niet zichtbaar of onzeker is, gebruik null en zet het in missing_data. Tel deelperioden alleen op wanneer de factuur duidelijk maakt dat ze bij elkaar horen. Gebruik het expliciet vermelde totaal op de eindafrekening boven een zelf berekende som. Maak onderscheid tussen bruto stroomafname, teruglevering en netto stroomverbruik. Maak onderscheid tussen totaal gasverbruik en het verbruik waarop een kostenregel is gebaseerd; kleine verschillen kunnen door correctie- of calorische factoren ontstaan. Let op meterwisselingen, contractperioden, tariefwijzigingen, terugleverkosten, netbeheerkosten voor stroom én gas, energiebelasting voor stroom én gas, vermindering energiebelasting, vaste leveringskosten, voorschotten en specifiek de regel “In mindering gebrachte termijnbedragen”, korting en terugbetaling/bijbetaling. Neem voorschotten als positief betaald bedrag op in advances_paid_eur, ook als de factuur ze als negatief bedrag toont. Tel elektriciteitskosten en gaskosten op voor total_energy_costs_eur.
 
 Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst, met exact deze velden:
 {
@@ -104,6 +104,8 @@ Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst,
   "feed_in_costs_eur": number|null,
   "network_costs_eur": number|null,
   "electricity_tax_eur": number|null,
+  "gas_tax_eur": number|null,
+  "gas_network_costs_eur": number|null,
   "tax_reduction_eur": number|null,
   "fixed_electricity_costs_eur": number|null,
   "fixed_gas_costs_eur": number|null,
@@ -147,7 +149,7 @@ Gebruik getallen zonder euroteken in de numerieke velden. Als een tarief uit mee
           return json({ analysisText: pageResults[0] });
         }
 
-        const mergePrompt = `Je krijgt hieronder de afzonderlijke uitlezingen van alle pagina's van één Nederlandse energierekening. Combineer ze tot één resultaat. Gebruik uitsluitend gegevens uit deze uitlezingen. Herken dat deelperioden, meterwisselingen en dagtarieven bij dezelfde factuur kunnen horen. Tel alleen bedragen op als duidelijk is dat het afzonderlijke deelperioden zijn. Tel nooit een subtotaal en het bijbehorende totaal dubbel. Geef voorkeur aan expliciet vermelde eindtotalen. Houd bruto afname, teruglevering en netto verbruik uit elkaar. Als waarden elkaar tegenspreken, kies niet zelf: zet de tegenstrijdigheid in observations en gebruik null voor het onzekere veld. Geef uitsluitend één geldig JSON-object terug met exact het schema uit de opdracht. Antwoord in het Nederlands.
+        const mergePrompt = `Je krijgt hieronder de afzonderlijke uitlezingen van alle pagina's van één Nederlandse energierekening. Combineer ze tot één resultaat. Gebruik uitsluitend gegevens uit deze uitlezingen. Vul advances_paid_eur uit de regel “In mindering gebrachte termijnbedragen” (als positief bedrag) en discount_eur uit “Budget korting” of vergelijkbare kortingsregel. Tel electricity_total_eur en gas_total_eur op tot total_energy_costs_eur. Tel netbeheerkosten van stroom en gas samen in network_costs_eur, en vermeld gasnetbeheerkosten apart in gas_network_costs_eur. Tel energiebelasting stroom en gas niet samen: gebruik electricity_tax_eur en gas_tax_eur afzonderlijk. Herken dat deelperioden, meterwisselingen en dagtarieven bij dezelfde factuur kunnen horen. Tel alleen bedragen op als duidelijk is dat het afzonderlijke deelperioden zijn. Tel nooit een subtotaal en het bijbehorende totaal dubbel. Geef voorkeur aan expliciet vermelde eindtotalen. Houd bruto afname, teruglevering en netto verbruik uit elkaar. Als waarden elkaar tegenspreken, kies niet zelf: zet de tegenstrijdigheid in observations en gebruik null voor het onzekere veld. Geef uitsluitend één geldig JSON-object terug met exact het schema uit de opdracht. Antwoord in het Nederlands.
 
 Uitlezingen per pagina:
 ${pageResults.map((value, index) => "PAGINA " + (index + 1) + ":\\n" + value).join("\\n\\n")}
