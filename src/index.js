@@ -97,6 +97,36 @@ function canonicalTariff(row){
   return {...row,unit,supply:row.supply??null,tax:row.tax??null,vat_included:row.vat_included??null};
 }
 
+// Coalesce repeated readings of a rate, preferring an explicit VAT status
+// over unknown. Conflicting rates or VAT statuses for the same labelled period
+// are withheld rather than presented as two different contract rates.
+export function mergeTariffEvidence(rows){
+  const groups=new Map();
+  for(const raw of rows){
+    const r=canonicalTariff(raw);
+    if(!r||!["gas","electricity"].includes(r.commodity)||r.basis!=="per_unit"||
+       r.unit!==(r.commodity==="gas"?"m³":"kWh")||
+       typeof r.period!=="string"||!/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/.test(r.period.trim()))continue;
+    const label=String(r.label||"").trim().replace(/\s+/g," ");
+    if(!label||/teruglever|distributie|netbeheer|transport|vaste|vermindering/i.test(label))continue;
+    const tax=/belasting/i.test(label);
+    if(!tax&&!/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering/i.test(label))continue;
+    const amount=tax?r.tax:r.supply;
+    if(typeof amount!=="number"||!Number.isFinite(amount)||amount<0||amount>5)continue;
+    const key=JSON.stringify([r.commodity,r.period.trim(),label.toLowerCase(),tax]);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push({...r,label,period:r.period.trim(),supply:tax?null:amount,tax:tax?amount:null});
+  }
+  const result=[];
+  for(const entries of groups.values()){
+    const amounts=new Set(entries.map(r=>r.tax??r.supply));
+    const vats=new Set(entries.map(r=>r.vat_included).filter(v=>typeof v==="boolean"));
+    if(amounts.size!==1||vats.size>1)continue;
+    result.push({...entries[0],vat_included:vats.size?[...vats][0]:null});
+  }
+  return result;
+}
+
 export function combineRetryRows(original, retry) {
   if (original?.pdf_cost_rows_verified) return original;
   if (!original || !retry || !["electricity_costs","gas_costs"].includes(retry.page_type) ||
@@ -105,16 +135,41 @@ export function combineRetryRows(original, retry) {
   const after = Array.isArray(retry.cost_rows) ? retry.cost_rows : [];
   const commodity = retry.page_type === "gas_costs" ? "gas" : "electricity";
   // Preserve competing evidence rather than choosing an amount to force a balance.
-  const key = r => JSON.stringify([r?.commodity,r?.kind,r?.period,r?.label,r?.amount]);
-  const rows = new Map(before.map(r=>[key(r),r]));
-  for (const row of after) if(row?.commodity===commodity) rows.set(key(row),row);
+  const key = r => {
+    let label=String(r?.label||"").toLowerCase().trim().replace(/\s+/g," ");
+    if(r?.kind==="fixed"&&/^(?:vaste leveringskosten(?: (?:stroom|elektriciteit|gas))?|vastrecht(?: (?:stroom|elektriciteit|gas))?|vaste kosten levering(?: (?:stroom|elektriciteit|gas))?)$/.test(label))label="vaste leveringskosten";
+    return JSON.stringify([r?.commodity,r?.kind,String(r?.period||"").trim().replace(/\s+/g," "),label,r?.amount]);
+  };
+  // Preserve all rows in the original reading. Only suppress a one-to-one
+  // match in the second reading; repeated lines in a single reading may be real.
+  const rows=[...before], matched=new Map();
+  for(const row of before)matched.set(key(row),(matched.get(key(row))||0)+1);
+  for(const row of after)if(row?.commodity===commodity){
+    const k=key(row),n=matched.get(k)||0;
+    if(n)matched.set(k,n-1);else rows.push(row);
+  }
   const tariffRows=[...(Array.isArray(original.tariff_rows)?original.tariff_rows:[]),...(Array.isArray(retry.tariff_rows)?retry.tariff_rows:[])].map(canonicalTariff);
-  return {...original,page_type:retry.page_type,cost_rows:[...rows.values()],tariff_rows:tariffRows};
+  return {...original,page_type:retry.page_type,cost_rows:rows,tariff_rows:tariffRows};
 }
 
 export function extractVerifiedCostRows(text, tariffsOnly=false) {
   tariffsOnly=tariffsOnly===true;
   if (typeof text !== "string" || !text.trim() || text.length>30000) return null;
+  if(text.includes("\n---PDF-LAYOUT---\n")){
+    const layouts=[...new Set(text.split("\n---PDF-LAYOUT---\n"))].slice(0,4);
+    const complete=layouts.map(v=>extractVerifiedCostRows(v,false)).filter(Boolean);
+    if(complete.length){
+      const fingerprint=v=>JSON.stringify([v.page_type,v.cost_rows,v.pdf_cost_subtotal_eur]);
+      if(new Set(complete.map(fingerprint)).size!==1)return null;
+      const best=complete.slice().sort((a,b)=>b.tariff_rows.length-a.tariff_rows.length)[0];
+      // Never choose between conflicting rates, even if the cost subtotals agree.
+      const rates=complete.flatMap(v=>v.tariff_rows);
+      best.tariff_rows=mergeTariffEvidence(rates);
+      return tariffsOnly?{tariff_rows:best.tariff_rows}:best;
+    }
+    if(tariffsOnly)return {tariff_rows:mergeTariffEvidence(layouts.flatMap(v=>extractVerifiedCostRows(v,true)?.tariff_rows||[]))};
+    return null;
+  }
   const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   const commodity=lines.some(x=>/^Specificatie\s+elektriciteit\b/i.test(x))?"electricity":
     lines.some(x=>/^Specificatie\s+gas\b/i.test(x))?"gas":null;
@@ -237,7 +292,7 @@ export function mergeSourceFields(pages) {
     const supplyLabel=/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering/i;
     const usable=r=>r?.commodity===commodity&&r.unit===unit&&r.basis==="per_unit"&&typeof r.period==="string"&&/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/.test(r.period.trim())&&supplyLabel.test(String(r.label||""))&&!/belasting|teruglever|distributie|netbeheer|transport|vaste/i.test(String(r.label||""))&&typeof r.supply==="number"&&r.supply>=0&&r.supply<=5;
     const costPages=pages.filter(p=>p?.page_type===(commodity==="gas"?"gas_costs":"electricity_costs"));
-    const tariffs=costPages.flatMap(p=>Array.isArray(p.tariff_rows)?p.tariff_rows.map(canonicalTariff).filter(usable):[]);
+    const tariffs=mergeTariffEvidence(costPages.flatMap(p=>Array.isArray(p.tariff_rows)?p.tariff_rows:[])).filter(usable);
     const values=[...new Set(tariffs.map(r=>r.supply))];
     const incomplete=costPages.some(p=>{
       if(!Array.isArray(p.cost_rows)||!p.cost_rows.length)return true;
@@ -559,11 +614,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         const merged = mergeSourceFields(extracted);
         Object.assign(analysis, merged);
         // Preserve period tariffs from the individual pages, not the AI summary.
-        analysis.tariff_rows = [...new Map(extracted.flatMap(p => Array.isArray(p?.tariff_rows) ? p.tariff_rows : []).map(canonicalTariff)
-          .filter(row => row && row.basis === "per_unit" &&
-            ((row.commodity === "gas" && row.unit === "m³") || (row.commodity === "electricity" && row.unit === "kWh")) &&
-            typeof row.period === "string" && /\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}/i.test(row.period))
-          .map(row => [JSON.stringify([row.commodity,row.period,row.label,row.supply,row.tax,row.vat_included]),row])).values()];
+        analysis.tariff_rows=mergeTariffEvidence(extracted.flatMap(p=>Array.isArray(p?.tariff_rows)?p.tariff_rows:[]));
         if (!analysis.tariff_rows.length) {
           analysis.observations = [...(Array.isArray(analysis.observations) ? analysis.observations : []),
             "Geen leveringstarieven met een duidelijk uitgelezen contractperiode gevonden."];

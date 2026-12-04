@@ -141,13 +141,13 @@ async function imageToDataUrl(file){
 }
 // PDF.js may emit each table cell as a separate item. Rebuild physical rows
 // before filtering evidence; do not send the complete text layer.
-function pdfEvidenceLines(items){
+function pdfEvidenceLines(items,tolerance=2){
   const groups=[];
   for(const item of items||[]){
     if(typeof item.str!=='string'||!item.str.trim()||!Array.isArray(item.transform))continue;
     const x=item.transform[4],y=item.transform[5];
     if(!Number.isFinite(x)||!Number.isFinite(y))continue;
-    let group=groups.find(g=>Math.abs(g.y-y)<=2);
+    let group=groups.find(g=>Math.abs(g.y-y)<=tolerance);
     if(!group){group={y,cells:[]};groups.push(group);}
     group.cells.push({x,text:item.str.trim()});
   }
@@ -178,15 +178,12 @@ async function pdfToDataUrls(file,remaining=MAX_UPLOAD_PAGES){
     let evidence='';
     try {
       const content=await page.getTextContent();
-      const physical=pdfEvidenceLines(content.items);
-      evidence=filterPdfEvidence(physical);
-      // Preserve a fallback for PDFs without usable item coordinates.
-      if(!evidence){
-        let line='';const lines=[];
-        for(const item of content.items){if(typeof item.str!=='string')continue;line+=item.str+' ';if(item.hasEOL){lines.push(line.trim());line='';}}
-        if(line.trim())lines.push(line.trim());
-        evidence=filterPdfEvidence(lines);
-      }
+      const layouts=[1,2,3.5].map(t=>filterPdfEvidence(pdfEvidenceLines(content.items,t)));
+      let line='';const lines=[];
+      for(const item of content.items){if(typeof item.str!=='string')continue;line+=item.str+' ';if(item.hasEOL){lines.push(line.trim());line='';}}
+      if(line.trim())lines.push(line.trim());
+      layouts.push(filterPdfEvidence(lines));
+      evidence=[...new Set(layouts.filter(Boolean))].join('\n---PDF-LAYOUT---\n');
     } catch {}
     pageTexts.push(evidence);
     const viewport=page.getViewport({scale:1.5});
@@ -342,8 +339,11 @@ analyzeButton.addEventListener('click',async()=>{
     const parsedPages=results.map((value,i)=>({i,data:JSON.parse(value)}));
     const costPageCandidates=type=>parsedPages
       .filter(({data})=>data.page_type===type&&data.pdf_cost_rows_verified!==true)
-      .sort((a,b)=>(Array.isArray(b.data.cost_rows)?b.data.cost_rows.length:0)-
-                   (Array.isArray(a.data.cost_rows)?a.data.cost_rows.length:0)||a.i-b.i);
+      .sort((a,b)=>{
+        const missingRate=x=>Array.isArray(x.data.cost_rows)&&x.data.cost_rows.some(r=>r?.kind==='supply'&&r.amount!==0)&&!(Array.isArray(x.data.tariff_rows)&&x.data.tariff_rows.some(r=>typeof r?.supply==='number'&&r.basis==='per_unit'));
+        return Number(missingRate(b))-Number(missingRate(a))||
+          (Array.isArray(a.data.cost_rows)?a.data.cost_rows.length:0)-(Array.isArray(b.data.cost_rows)?b.data.cost_rows.length:0)||a.i-b.i;
+      });
     const candidates=[];
     for(const type of ['electricity_costs','gas_costs']){
       const candidate=costPageCandidates(type)[0];
@@ -351,6 +351,7 @@ analyzeButton.addEventListener('click',async()=>{
     }
     const emptyOtherPages=parsedPages.filter(({data})=>
       !['summary','meter_readings','advances','electricity_costs','gas_costs'].includes(data.page_type)&&
+      /(?:^|\n)Kosten\s*\(\s*\d+\s*\/\s*\d+\s*\)/i.test(pageTexts[parsedPages.find(p=>p.data===data)?.i]||'')&&
       (!Array.isArray(data.cost_rows)||data.cost_rows.length===0));
     for(const candidate of emptyOtherPages){
       if(candidates.length>=2)break;

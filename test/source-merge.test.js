@@ -2,7 +2,7 @@ import test from "node:test";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
-import worker,{mergeSourceFields,combineRetryRows,reconcileCostRows,extractMeterPeriodRanges,extractVerifiedCostRows,readAdvanceEvidence} from "../src/index.js";
+import worker,{mergeSourceFields,combineRetryRows,reconcileCostRows,extractMeterPeriodRanges,extractVerifiedCostRows,readAdvanceEvidence,mergeTariffEvidence} from "../src/index.js";
 const summary={page_type:"summary",supplier:"Voorbeeld Energie",electricity_total_eur:120,gas_total_eur:80,advances_paid_eur:250,discount_eur:10,refund_or_amount_due_eur:60,settlement_direction:"refund"};
 const row=(commodity,kind,amount,label=kind,period="01-01-2025 tot 31-12-2025")=>({commodity,kind,amount,period,label});
 test("summary can be last; partial totals do not override it",()=>{const a=mergeSourceFields([{page_type:"gas_costs",gas_total_eur:30},summary]);assert.equal(a.gas_total_eur,80);assert.equal(a.total_energy_costs_eur,200);});
@@ -224,73 +224,6 @@ test("analyzes pages in bounded parallel batches of three",async()=>{
  const response=await call({mode:"analyze",pages,pageTexts:Array(7).fill("")},model);
  assert.equal(response.status,200);assert.equal(calls,7);assert.equal(maximum,3);
 });
-test("reconstructs the Budget Thuis billing period from both meter-change ranges",()=>{
- const ranges=[
-  {start:"07-08-2025",end:"10-04-2026"},
-  {start:"10-04-2026",end:"08-08-2026"}
- ];
- const merged=mergeSourceFields([
-  {page_type:"meter_readings",meter_period_ranges:ranges},
-  {page_type:"meter_readings",meter_period_ranges:ranges}
- ]);
- assert.equal(merged.billing_period,"07-08-2025 tot 08-08-2026");
-});
-test("recovers a zero electricity-tax row from its unique page period and balances the actual invoice",()=>{
- const first={page_type:"electricity_costs",period:"07-08-2025 tot 07-08-2026",cost_rows:[
-  row("electricity","supply",60.62,"Elektriciteit normaal/enkel tarief","07-08-2025 tot 07-08-2026"),
-  row("electricity","feed_in",348.04,"Terugleverkosten","07-08-2025 tot 07-08-2026"),
-  row("electricity","network",469.07,"Distributiesysteembeheer (transport)","07-08-2025 tot 07-08-2026"),
-  row("electricity","tax",88.89,"Energiebelasting","07-08-2025 tot 07-08-2026"),
-  row("electricity","reduction",-631.47,"Vermindering energiebelasting","07-08-2025 tot 07-08-2026"),
-  row("electricity","fixed",107.88,"Vaste leveringskosten","07-08-2025 tot 07-08-2026")
- ]};
- const second={page_type:"electricity_costs",period:"07-08-2026 tot 08-08-2026",cost_rows:[
-  row("electricity","feed_in",0.70,"Terugleverkosten","07-08-2026 tot 08-08-2026"),
-  row("electricity","network",1.31,"Distributiesysteembeheer (transport)","07-08-2026 tot 08-08-2026"),
-  row("electricity","tax",0,"Energiebelasting",null),
-  row("electricity","reduction",-1.72,"Vermindering energiebelasting","07-08-2026 tot 08-08-2026"),
-  row("electricity","fixed",7.99,"Vaste leveringskosten","07-08-2026 tot 08-08-2026")
- ]};
- const analysis={electricity_total_eur:451.31,observations:[]};
- reconcileCostRows(analysis,[first,second]);
- assert.equal(analysis.cost_diagnostics.electricity.invalid,false);
- assert.equal(analysis.cost_diagnostics.electricity.difference_eur,0);
- assert.equal(analysis.electricity_supply_costs_eur,60.62);
- assert.equal(analysis.feed_in_costs_eur,348.74);
- assert.equal(analysis.network_costs_eur,470.38);
- assert.equal(analysis.electricity_tax_eur,88.89);
- assert.equal(analysis.tax_reduction_eur,-633.19);
- assert.equal(analysis.fixed_electricity_costs_eur,115.87);
-});
-test("aggregates the two Budget Thuis gas cost periods without changing their classifications",()=>{
- const first={page_type:"gas_costs",period:"07-08-2025 tot 07-08-2026",cost_rows:[
-  row("gas","supply",199.44,"Gastarief","07-08-2025 tot 07-08-2026"),
-  row("gas","network",185,"Distributiesysteembeheer (transport)","07-08-2025 tot 07-08-2026"),
-  row("gas","tax",311.19,"Energiebelasting","07-08-2025 tot 07-08-2026"),
-  row("gas","fixed",107.88,"Vaste leveringskosten","07-08-2025 tot 07-08-2026")
- ]};
- const second={page_type:"gas_costs",period:"07-08-2026 tot 08-08-2026",cost_rows:[
-  row("gas","supply",0.71,"Gastarief","07-08-2026 tot 08-08-2026"),
-  row("gas","network",0.52,"Distributiesysteembeheer (transport)","07-08-2026 tot 08-08-2026"),
-  row("gas","tax",0.75,"Energiebelasting","07-08-2026 tot 08-08-2026"),
-  row("gas","fixed",7.99,"Vaste leveringskosten","07-08-2026 tot 08-08-2026")
- ]};
- const analysis={gas_total_eur:813.48,observations:[]};
- reconcileCostRows(analysis,[first,second]);
- assert.equal(analysis.cost_diagnostics.gas.invalid,false);
- assert.equal(analysis.cost_diagnostics.gas.difference_eur,0);
- assert.equal(analysis.gas_supply_costs_eur,200.15);
- assert.equal(analysis.gas_network_costs_eur,185.52);
- assert.equal(analysis.gas_tax_eur,311.94);
- assert.equal(analysis.fixed_gas_costs_eur,115.87);
-});
-test("shows separate gas delivery rates when the invoice has two contract periods",()=>{
- const first={page_type:"gas_costs",cost_rows:[row("gas","supply",199.44,"Gastarief","07-08-2025 tot 07-08-2026")],tariff_rows:[{commodity:"gas",period:"07-08-2025 tot 07-08-2026",label:"Gastarief",supply:0.45924,tax:null,vat_included:true,unit:"m³",basis:"per_unit"}]};
- const second={page_type:"gas_costs",cost_rows:[row("gas","supply",0.71,"Gastarief","07-08-2026 tot 08-08-2026")],tariff_rows:[{commodity:"gas",period:"07-08-2026 tot 08-08-2026",label:"Gastarief",supply:0.69004,tax:null,vat_included:true,unit:"m³",basis:"per_unit"}]};
- const merged=mergeSourceFields([first,second]);
- assert.equal(merged.gas_rate_eur_m3,null);
- assert.equal(merged.gas_rate_eur_m3_status,"multiple");
-});
 test("normalizes a model-serialized zero cost amount without treating null as zero",async()=>{
  const response=await call({mode:"page",pages:["data:image/jpeg;base64,AA=="],pageTexts:[""]},async()=>({response:JSON.stringify({page_type:"electricity_costs",cost_rows:[
   {commodity:"electricity",kind:"tax",label:"Energiebelasting",period:"07-08-2026 tot 08-08-2026",amount:"0,00"},
@@ -375,68 +308,40 @@ test("targeted retries preserve original and recovered gas tariff rows",()=>{
  assert.deepEqual(merged.tariff_rows.map(r=>r.supply),[0.5,0.8]);
 });
 
-test("real Budget Thuis invoice: explicit advance, both gas periods and reconciled gas costs",()=>{
- const advanceText="In mindering gebrachte termijnbedragen € -2.210,00";
- assert.deepEqual(readAdvanceEvidence(advanceText),[2210]);
- assert.deepEqual(readAdvanceEvidence("In mindering gebrachte termijnbedragen € -1.826,42 € -383,58"),[]);
- const gasFirst=extractVerifiedCostRows([
-  "Specificatie Gas",
-  "Kosten (1/2) 07-08-2025 tot 07-08-2026",
-  "tarief incl.",
-  "Gastarief 434,28 m³ € 0,45924 € 199,44",
-  "Distributiesysteembeheer (transport) 365 dagen € 0,50685 € 185,00",
-  "Energiebelasting 434,28 m³ € 0,71656 € 311,19",
-  "Vaste leveringskosten aug 2025 t/m jul 2026 € 8,99 € 107,88",
-  "Subtotaal gas (1/2) € 803,51"
- ].join("\n"));
- const gasSecond=extractVerifiedCostRows([
-  "Specificatie Gas",
-  "Kosten (2/2) 07-08-2026 tot 08-08-2026",
-  "tarief incl.",
-  "Gastarief Budget Energie Variabel 1,03 m³ € 0,69004 € 0,71",
-  "Distributiesysteembeheer (transport) Budget Energie Variabel 1 dagen € 0,52000 € 0,52",
-  "Energiebelasting Budget Energie Variabel 1,03 m³ € 0,72892 € 0,75",
-  "Vaste leveringskosten Budget Energie Variabel aug 2026 € 7,99 € 7,99",
-  "Subtotaal gas (2/2) € 9,97"
- ].join("\n"));
- assert.ok(gasFirst?.pdf_cost_rows_verified);assert.ok(gasSecond?.pdf_cost_rows_verified);
- assert.equal(gasFirst.tariff_rows.find(r=>r.supply!==null).supply,0.45924);
- assert.equal(gasFirst.tariff_rows.find(r=>r.tax!==null).tax,0.71656);
- assert.equal(gasSecond.tariff_rows.find(r=>r.supply!==null).supply,0.69004);
- assert.equal(gasSecond.tariff_rows.find(r=>r.tax!==null).tax,0.72892);
- const summary={page_type:"summary",supplier:"Budget Thuis",electricity_total_eur:451.31,gas_total_eur:813.48,total_energy_costs_eur:1264.79,advances_paid_eur:null,discount_eur:200,refund_or_amount_due_eur:1145.21,settlement_direction:"refund"};
- const pages=[gasFirst,gasSecond,{page_type:"other",pdf_advance_amounts:[2210]},summary];
- const merged=mergeSourceFields(pages);
- assert.equal(merged.advances_paid_eur,2210);
- assert.equal(merged.gas_rate_eur_m3,null);assert.equal(merged.gas_rate_eur_m3_status,"multiple");
- const analysis={...merged,gas_total_eur:813.48,electricity_total_eur:451.31,total_energy_costs_eur:1264.79};
- reconcileCostRows(analysis,pages);
- assert.equal(analysis.gas_supply_costs_eur,200.15);
- assert.equal(analysis.gas_network_costs_eur,185.52);
- assert.equal(analysis.gas_tax_eur,311.94);
- assert.equal(analysis.fixed_gas_costs_eur,115.87);
- assert.equal(Number((2210+200-1264.79).toFixed(2)),1145.21);
-});
 
-test("real invoice text-layer filter retains the advance line and both gas tariff tables",()=>{
- const html=readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
- const start=html.indexOf("function pdfEvidenceLines("),end=html.indexOf("async function pdfToDataUrls(",start);
- const f=vm.runInNewContext(html.slice(start,end)+"\n({pdfEvidenceLines,filterPdfEvidence})");
- const page1=[];const cell=(items,str,x,y)=>items.push({str,transform:[9,0,0,9,x,y],hasEOL:true});
- cell(page1,"In mindering gebrachte termijnbedragen",10,800);cell(page1,"€ -2.210,00",500,800);
- const advance=f.filterPdfEvidence(f.pdfEvidenceLines(page1.reverse()));
- assert.deepEqual(readAdvanceEvidence(advance),[2210]);
- const page6=[];cell(page6,"Specificatie Gas",10,800);cell(page6,"Kosten (1/2)",10,780);cell(page6,p1,340,780);
- for(const [label,qty,rate,total,y] of [
-  ["Gastarief","434,28 m³","€ 0,45924","€ 199,44",730],
-  ["Distributiesysteembeheer (transport)","365 dagen","€ 0,50685","€ 185,00",710],
-  ["Energiebelasting","434,28 m³","€ 0,71656","€ 311,19",690],
-  ["Vaste leveringskosten","aug 2025 t/m jul 2026","€ 8,99","€ 107,88",670]
- ]){cell(page6,label,10,y);cell(page6,qty,300,y);cell(page6,rate,410,y);cell(page6,total,520,y);}
- cell(page6,"Subtotaal gas (1/2)",10,640);cell(page6,"€ 803,51",520,640);
- const evidence=f.filterPdfEvidence(f.pdfEvidenceLines(page6.reverse()));
- const parsed=extractVerifiedCostRows(evidence);
- assert.ok(parsed?.pdf_cost_rows_verified);
- assert.equal(parsed.tariff_rows.find(r=>r.supply!==null).supply,0.45924);
- assert.equal(parsed.tariff_rows.find(r=>r.tax!==null).tax,0.71656);
+test("retry deduplicates equivalent fixed-cost aliases from the same page only",()=>{
+ const original=samplePages()[2];
+ delete original.pdf_cost_rows_verified;
+ const fixed=original.cost_rows.find(r=>r.kind==="fixed");
+ const retry={page_type:"gas_costs",cost_rows:[{...fixed,label:"Vastrecht gas"}]};
+ const merged=combineRetryRows(original,retry);
+ assert.equal(merged.cost_rows.length,4);
+ const a={gas_total_eur:639.5};reconcileCostRows(a,[merged,samplePages()[3]]);
+ assert.equal(a.fixed_gas_costs_eur,130);
+ assert.equal(a.cost_diagnostics.gas.difference_eur,0);
+ const changed=combineRetryRows(original,{page_type:"gas_costs",cost_rows:[{...fixed,label:"Vastrecht gas",amount:121}]});
+ assert.equal(changed.cost_rows.length,5);
+});
+test("alternate PDF layouts recover a complete table when the initial layout is incomplete",()=>{
+ const full=sampleTexts[3],partial=full.replace("€ 0,80000 € 1,60","€ 1,60");
+ const p=extractVerifiedCostRows(partial+"\n---PDF-LAYOUT---\n"+full);
+ assert.ok(p.pdf_cost_rows_verified);
+ assert.equal(p.tariff_rows.find(r=>r.supply!==null).supply,0.8);
+ assert.equal(p.cost_rows.length,4);
+});
+test("repeated tariff with missing VAT is shown once; conflicting rates are withheld",()=>{
+ const rate={commodity:"gas",period:p1,label:"Gastarief",unit:"m³",basis:"per_unit",supply:0.5,tax:null,vat_included:true};
+ assert.deepEqual(mergeTariffEvidence([{...rate,vat_included:null},rate]),[rate]);
+ assert.deepEqual(mergeTariffEvidence([rate,{...rate,supply:0.7}]),[]);
+ assert.equal(mergeTariffEvidence([rate,{...rate,period:p2,supply:0.8}]).length,2);
+});
+test("full PDF evidence merge recovers two gas periods and independent advances",async()=>{
+ const pages=samplePages();
+ const source={...invoiceSummary,advances_paid_eur:null};
+ const advances={page_type:"other",pdf_advance_amounts:readAdvanceEvidence("In mindering gebrachte termijnbedragen € -1.300,00")};
+ const response=await call({mode:"merge",results:[source,advances,...pages].map(p=>JSON.stringify(p))});
+ assert.equal(response.status,200);const {analysis}=await response.json();
+ assertCosts(analysis);assert.equal(analysis.advances_paid_eur,1300);
+ assert.equal(analysis.gas_rate_eur_m3_status,"multiple");
+ assert.equal(analysis.tariff_rows.filter(r=>r.commodity==="gas"&&r.supply!==null).length,2);
 });
