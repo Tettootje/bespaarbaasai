@@ -112,9 +112,22 @@ async function pdfToDataUrls(file){
   const pages=[],pageTexts=[];
   for(let pageNumber=1;pageNumber<=Math.min(pdf.numPages,9);pageNumber++){
     const page=await pdf.getPage(pageNumber);
-    // Only send matching settlement lines, never the entire PDF text layer.
+    // Send only narrowly relevant evidence lines, never the full PDF text layer or personal details.
     let evidence='';
-    try { const content=await page.getTextContent(); let line=''; const lines=[]; for(const item of content.items){if(typeof item.str!=='string')continue;line+=item.str+' ';if(item.hasEOL){lines.push(line.trim());line='';}}if(line.trim())lines.push(line.trim());evidence=lines.filter(x=>/^In mindering gebrachte termijnbedragen\s*[:]?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:\.\d{3})*|\d+),\d{2}\s*[-−]?\s*$/i.test(x)).join('\n').slice(0,1000); } catch {} 
+    try {
+      const content=await page.getTextContent(); let line=''; const lines=[];
+      for(const item of content.items){if(typeof item.str!=='string')continue;line+=item.str+' ';if(item.hasEOL){lines.push(line.trim());line='';}}
+      if(line.trim())lines.push(line.trim());
+      const relevant=lines.filter(x=>
+        /^In mindering gebrachte termijnbedragen\s*[:]?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})\s*[-−]?\s*$/i.test(x) ||
+        /^Specificatie\s+(?:Elektriciteit|Gas)\b/i.test(x) ||
+        /Startdatum\s+\d{2}-\d{2}-\d{4}\s+Einddatum\s+\d{2}-\d{2}-\d{4}/i.test(x) ||
+        /\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}/i.test(x) ||
+        /^(?:Elektriciteit normaal\/enkel tarief|Gastarief|Terugleverkosten|Distributiesysteembeheer(?:\s*\(transport\))?|Vermindering energiebelasting|Energiebelasting|Vaste leveringskosten)\b.*€/i.test(x) ||
+        /^Subtotaal\s+(?:elektriciteit|gas)\s*\(\s*\d+\s*\/\s*\d+\s*\).*€/i.test(x)
+      );
+      evidence=relevant.join('\n').slice(0,6000);
+    } catch {}
     pageTexts.push(evidence);
     const viewport=page.getViewport({scale:1.5});
     const scale=Math.min(1,1400/viewport.width,1900/viewport.height);
