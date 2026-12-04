@@ -156,7 +156,7 @@ function pdfEvidenceLines(items,tolerance=2){
 function filterOcrEvidence(lines){
   const relevant=/budget|energie|elektriciteit|stroom|gas|verbruik|meterstand|teruglever|tarief|leveringskosten|netbeheer|transport|energiebelasting|belasting|vaste kosten|voorschot|termijnbedrag|korting|prijsplafond|eindnota|eindafrekening|meetperiodes|subtotaal|totaal|startdatum|einddatum|specificatie|kosten|normaal|dal|kwh|m³|m3|btw|ontvangen|betalen/i;
   const amount=/€|(?:^|\s)[−-]?\d[\d. ]*,\d{2,6}(?:\s|$)/;
-  const date=/\d{2}[./-]\d{2}[./-]\d{4}/;
+  const date=/\d{1,2}[./-]\d{1,2}[./-]\d{4}/;
   const kept=[];
   for(const raw of lines){
     const line=String(raw||"").replace(/\s+/g," ").trim();
@@ -169,6 +169,11 @@ function filterPdfEvidence(lines){
   return lines.filter(x=>
     /^EINDNOTA\s*$/i.test(x) ||
     /^Meetperiodes elektriciteit en gas\s*$/i.test(x) ||
+    /^Periode\s+\d+\s+\d{1,2}-\d{1,2}-\d{4}\s+tot\s+\d{1,2}-\d{1,2}-\d{4}$/i.test(x) ||
+    /^Omschrijving\s+Aantal\s+Prijs\s*excl\.?\s*btw\s+Prijs\s*incl\.?\s*btw\s+Bedrag\s*excl\.?\s*btw\s+Bedrag\s*incl\.?\s*btw$/i.test(x) ||
+    /^(?:Levering (?:elektriciteit|gas)|Teruglevering elektriciteit|Telwerk\s+Beginstand\s+Eindstand\s+Verbruik|Opslag Duurzame Energie en)$/i.test(x) ||
+    /^(?:Normaal|Dal)(?:\s*\(teruglevering\))?\s+[\d.]+\s+[\d.]+\s+[−-]?[\d.]+\s*kWh$/i.test(x) ||
+    /^(?:Enkel|Vaste terugleverings?kosten|CO[₂2]\s+investeringsbijdrage|Regiotoeslag|Opslag Duurzame Energie en Klimaattransitie|Klimaattransitie|\+?\s*(?:Netbeheerkosten|Totaal (?:levering|teruglevering|overheidsheffingen))|=?\s*Totaal (?:elektriciteit|gas))\b.*€/i.test(x) ||
     /^Eindafrekening periode\s+\d{1,2}(?:[-./]\d{1,2}[-./]|\s+[a-z]+\s+)\d{4}\s+tot\s+\d{1,2}(?:[-./]\d{1,2}[-./]|\s+[a-z]+\s+)\d{4}\s*$/i.test(x) ||
     /^Periode Datum Reden Totaal\s*incl\.?\s*btw\s*$/i.test(x) ||
     /^=?\s*Totaal\s+(?:elektriciteit|gas)\s+€?\s*[−-]?[\d.]+,\d{2}\s*$/i.test(x) ||
@@ -426,7 +431,7 @@ function renderAnalysis(data){
   }
   const combined=combinedVariableTariffs(data.tariff_rows);
   if(combined.length){
-    const combinedHeading=document.createElement('h4');combinedHeading.textContent='Variabel tarief inclusief energiebelasting';observations.append(combinedHeading);
+    const combinedHeading=document.createElement('h4');combinedHeading.textContent='Leveringstarief plus energiebelasting (exclusief eventuele overige toeslagen)';observations.append(combinedHeading);
     const combinedList=document.createElement('ul');combinedList.className='analysis-list';
     for(const row of combined){const li=document.createElement('li');li.textContent=(row.commodity==='gas'?'Gas':'Stroom')+' – '+row.period+': levering '+tariff(row.supply,row.unit)+' + energiebelasting '+tariff(row.tax,row.unit)+' = '+tariff(row.total,row.unit)+(row.vat?' (incl. btw)':' (excl. btw)');combinedList.append(li);}
     observations.append(combinedList);
