@@ -344,7 +344,7 @@ export function reconcileCostRows(analysis, pages) {
     // These explicitly labelled totals belong to the invoice summary, never to the cost breakdown.
     const isAggregate = r=>/^(?:totale kosten (?:elektriciteit|stroom|gas)|(?:sub)?totaal (?:elektriciteit|stroom|gas)(?:\s*\(\d+\s*\/\s*\d+\))?)$/i.test(String(r.label||"").trim());
     const rows=allRows.filter(r=>!isAggregate(r)&&(!r._type||r._type===expectedPageType));
-    const ignoredAggregateRows=allRows.filter(isAggregate).length;
+    const ignoredAggregateRows=pages.flatMap(p=>Array.isArray(p?.cost_rows)?p.cost_rows.filter(r=>r&&typeof r==="object"):[]).filter(r=>r.commodity===commodity&&isAggregate(r)).length;
     const validPeriod=p=>typeof p==="string"&&/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/.test(p.trim());
     const pagePeriodByNumber=new Map();
     pages.forEach((page,index)=>{
