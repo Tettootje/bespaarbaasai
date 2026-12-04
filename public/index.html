@@ -127,6 +127,10 @@ function euro(value){
   if(value===null||value===undefined||value==="")return "Niet gevonden";
   const n=Number(value);return Number.isFinite(n)?new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR'}).format(n):String(value);
 }
+function tariff(value,unit){
+  if(typeof value!=='number'||!Number.isFinite(value))return 'Niet eenduidig gevonden';
+  return new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:6}).format(value)+' / '+unit;
+}
 function quantity(value,unit){
   if(value===null||value===undefined||value==="")return "Niet gevonden";
   const n=Number(value);return Number.isFinite(n)?new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}).format(n)+' '+unit:String(value);
@@ -150,9 +154,9 @@ function renderAnalysis(data){
     ['Stroom afgenomen',quantity(data.electricity_import_kwh,'kWh')],
     ['Stroom teruggeleverd',quantity(data.electricity_feed_in_kwh,'kWh')],
     ['Netto stroomverbruik',quantity(data.electricity_net_kwh,'kWh')],
-    ['Stroomtarief',data.electricity_rate_eur_kwh==null?'Niet gevonden':euro(data.electricity_rate_eur_kwh)+' / kWh'],
+    ['Stroomtarief',tariff(data.electricity_rate_eur_kwh,'kWh')],
     ['Gasverbruik',quantity(data.gas_m3,'m³')],
-    ['Gastarief',data.gas_rate_eur_m3==null?'Niet gevonden':euro(data.gas_rate_eur_m3)+' / m³'],
+    ['Gastarief',tariff(data.gas_rate_eur_m3,'m³')],
     ['Elektriciteitskosten',euro(data.electricity_total_eur)],
     ['Gaskosten',euro(data.gas_total_eur)],
     ['Totale energiekosten',euro(data.total_energy_costs_eur)],
@@ -177,6 +181,12 @@ function renderAnalysis(data){
   if(items.length===0){const li=document.createElement('li');li.textContent='Geen specifieke aandachtspunten uit de uitlezing beschikbaar.';list.append(li);}
   items.forEach(item=>{const li=document.createElement('li');li.textContent=String(item);list.append(li);});
   observations.append(list);
+  if(Array.isArray(data.tariff_details)&&data.tariff_details.length){
+    const heading=document.createElement('h4');heading.textContent='Tarieven per periode';observations.append(heading);
+    const tariffs=document.createElement('ul');tariffs.className='analysis-list';
+    data.tariff_details.forEach(item=>{if(typeof item==='string'){const li=document.createElement('li');li.textContent=item;tariffs.append(li);}});
+    observations.append(tariffs);
+  }
   if(Array.isArray(data.missing_data)&&data.missing_data.length){
     const missing=document.createElement('p');missing.className='analysis-note';missing.textContent='Niet duidelijk op de rekening: '+data.missing_data.join(', ');observations.append(missing);
   }
