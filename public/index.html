@@ -155,6 +155,19 @@ function pdfEvidenceLines(items,tolerance=2){
 }
 function filterPdfEvidence(lines){
   return lines.filter(x=>
+    /^EINDNOTA\s*$/i.test(x) ||
+    /^Budget Energie\s*$/i.test(x) ||
+    /^Budget Energie\s+Reguliersdwarsstraat\b/i.test(x) ||
+    /^www\.budgetthuis\.nl\/energie\b/i.test(x) ||
+    /^Verbruik\s+(?:Elektriciteit|Gas)\s*$/i.test(x) ||
+    /^(?:Leveringskosten|Prijsplafond)\s*$/i.test(x) ||
+    /^(?:Leveringskosten|Korting prijsplafond)\s+(?:elektriciteit|gas)\s*€\s*[−-]?\s*[\d.]+,\d{2}\s*$/i.test(x) ||
+    /^Totaal door u te (?:ontvangen|betalen)\s*€\s*[−-]?\s*[\d.]+,\d{2}\s*$/i.test(x) ||
+    /^Meterstanden(?:\s+(?:teruglevering\s+)?(?:normaal|dal))?\s+[\d.]+\s*\([KMNSC]\)\s+[\d.]+\s*\([KMNSC]\)\s+[-−]?[\d.,]+\s*$/i.test(x) ||
+    /^Totaal verbruik\s*\*?\s*[-−]?[\d.,]+\s*$/i.test(x) ||
+    /^Netbeheer\s*\(transport\)\s+[\d.,]+\s+dagen\s*€\s*[−-]?[\d.,]+\s*€\s*[−-]?[\d.,]+\s*$/i.test(x) ||
+    /^Totaal\s+(?:elektriciteit|gas)\s*€\s*[−-]?[\d.,]+\s*$/i.test(x) ||
+    /^Hoeveelheid\s+\(Gemiddeld\)\s+tarief incl\.?\s+btw\s+Bedrag\s*$/i.test(x) ||
     /^Btw-specificatie(?:\s+voor ondernemers)?\s*$/i.test(x) ||
     /^(?:In mindering gebrachte termijnbedragen|Totaal betaalde voorschotten|Totaal betaalde termijnbedragen)\s*:?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:[.\u00a0 ]\d{3})+|\d+),(\d{2})\s*[-−]?\s*$/i.test(x) ||
     /^Specificatie\s+(?:Elektriciteit|Gas)\s*$/i.test(x) ||
@@ -164,7 +177,7 @@ function filterPdfEvidence(lines){
     /^(?:Elektriciteit\s+(?:normaal\/enkel|normaal|enkel|dal)\s+tarief|Gastarief|Terugleverkosten|Distributiesysteembeheer(?:\s*\(transport\))?|Vermindering energiebelasting|Energiebelasting|Vaste leveringskosten)\b.*€/i.test(x) ||
     /^Subtotaal\s+(?:elektriciteit|gas)\s*\(\s*\d+\s*\/\s*\d+\s*\).*€/i.test(x) ||
     /^(?:\(Gemiddeld\)|tarief incl\.?|tarief excl\.?|btw|Type contract\s+Hoeveelheid\s+btw\s+Bedrag)$/i.test(x)
-  ).join('\n').slice(0,6000);
+  ).map(x=>/^Budget Energie\s+Reguliersdwarsstraat\b/i.test(x)||/^www\.budgetthuis\.nl\/energie\b/i.test(x)?'Budget Energie':x).join('\n').slice(0,6000);
 }
 async function pdfToDataUrls(file,remaining=MAX_UPLOAD_PAGES){
   const pdfjs=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs');
