@@ -455,7 +455,9 @@ function renderAnalysis(data){
   const labels={electricityRate:'Stroomprijs (€/kWh)',gasRate:'Gasprijs (€/m³)',fixed:'Vaste leveringskosten per jaar (€)',feedCosts:'Terugleverkosten per jaar (€)',feedCredit:'Terugleververgoeding per jaar (€ positief)',discount:'Eenmalige korting (€)',exitFee:'Eenmalige kosten in dit scenario (€; bij overstap: opzegkosten oud contract bij nieuw)'};
   const contracts=['Huidig contract','Nieuw contract'].map(title=>{
     const group=document.createElement('fieldset');const legend=document.createElement('legend');legend.textContent=title;group.append(legend);compare.append(group);
-    return Object.fromEntries(Object.entries(labels).map(([k,label])=>[k,field(group,label)]));
+    const fields=Object.fromEntries(Object.entries(labels).map(([k,label])=>[k,field(group,label)]));
+    const basisLabel=document.createElement('label');basisLabel.style.display='block';basisLabel.style.margin='8px 0';basisLabel.textContent='Prijsbasis ';
+    const basis=document.createElement('select');basis.innerHTML='<option value="">Kies prijsbasis</option><option value="incl">Inclusief btw en energiebelasting</option><option value="excl">Exclusief btw en energiebelasting</option>';basis.style.maxWidth='100%';basisLabel.append(basis);group.append(basisLabel);fields.vatBasis=basis;return fields;
   });
   const button=document.createElement('button');button.type='button';button.className='btn primary';button.textContent='Bereken het verschil';compare.append(button);
   const output=document.createElement('p');output.setAttribute('role','status');compare.append(output);
@@ -467,8 +469,10 @@ function renderAnalysis(data){
         return [k,Number(value.replace(',','.'))];
       }));
       const {compareContracts}=await import('/contract-calculator.js');
-      const result=compareContracts(read(usageFields),read(contracts[0]),read(contracts[1]));
-      output.textContent='Vergelijkbare jaarlijkse kosten: huidig '+euro(result.current.recurring)+'; nieuw '+euro(result.offer.recurring)+'. Verschil per jaar: '+euro(result.annualSavings)+'. Verschil eerste jaar inclusief eenmalige posten: '+euro(result.firstYearSavings)+'. Positief betekent goedkoper, negatief betekent duurder. Geen volledig factuurtotaal of gegarandeerde besparing.';
+      const readContract=fields=>{const values=read(Object.fromEntries(Object.entries(fields).filter(([k])=>k!=='vatBasis')));values.vatBasis=fields.vatBasis.value;return values;};
+      const result=compareContracts(read(usageFields),readContract(contracts[0]),readContract(contracts[1]));
+      const breakdown=c=> 'stroom '+euro(c.electricity)+', gas '+euro(c.gas)+', vast '+euro(c.fixed)+', terugleverkosten '+euro(c.feedCosts)+', terugleververgoeding −'+euro(c.feedCredit);
+      output.textContent='Prijsbasis: '+(result.current.vatBasis==='incl'?'inclusief btw en energiebelasting':'exclusief btw en energiebelasting')+'. Jaarlijkse uitsplitsing huidig: '+breakdown(result.current)+'. Nieuw: '+breakdown(result.offer)+'. Vergelijkbare jaarlijkse kosten: huidig '+euro(result.current.recurring)+'; nieuw '+euro(result.offer.recurring)+'. Verschil per jaar: '+euro(result.annualSavings)+'. Eenmalige korting en kosten: huidig '+euro(result.current.discount)+' korting en '+euro(result.current.exitFee)+' kosten; nieuw '+euro(result.offer.discount)+' korting en '+euro(result.offer.exitFee)+' kosten. Verschil eerste jaar: '+euro(result.firstYearSavings)+'. Positief betekent goedkoper, negatief betekent duurder. Geen volledig factuurtotaal of gegarandeerde besparing.';
     }catch(error){output.textContent=error.message||'Berekening niet beschikbaar.';}
   });
   observations.append(compare);
