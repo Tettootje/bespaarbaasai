@@ -63,10 +63,10 @@ function normalizeCredits(a) {
   // Normalize only unambiguous numeric strings; never convert null or blanks to zero.
   if (Array.isArray(a.cost_rows)) for (const row of a.cost_rows) {
     if (!row || typeof row.amount !== "string") continue;
-    const raw = row.amount.trim().replace(/^€\\s*/i, "").replace(/\\s/g, "").replace(/−/g, "-");
+    const raw = row.amount.trim().replace(/^€\s*/i, "").replace(/\s/g, "").replace(/−/g, "-");
     let parsed = null;
-    if (/^-?\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,6})?$/.test(raw)) parsed = Number(raw.replace(/\\./g, "").replace(",", "."));
-    else if (/^-?\\d+(?:[,.]\\d{1,6})?$/.test(raw)) parsed = Number(raw.replace(",", "."));
+    if (/^-?\d{1,3}(?:\.\d{3})+(?:,\d{1,6})?$/.test(raw)) parsed = Number(raw.replace(/\./g, "").replace(",", "."));
+    else if (/^-?\d+(?:[,.]\d{1,6})?$/.test(raw)) parsed = Number(raw.replace(",", "."));
     if (Number.isFinite(parsed)) row.amount = parsed;
   }
   return a;
@@ -184,12 +184,12 @@ export function mergeSourceFields(pages) {
     const ranges=meterPages.flatMap(p=>[
       ...(Array.isArray(p.meter_period_ranges)?p.meter_period_ranges:[]),
       ...[p.billing_period,p.period].filter(v=>typeof v==="string").flatMap(v=>{
-        const match=v.match(/(\\d{2}-\\d{2}-\\d{4})\\s+(?:tot|to)\\s+(\\d{2}-\\d{2}-\\d{4})/i);
+        const match=v.match(/(\d{2}-\d{2}-\d{4})\s+(?:tot|to)\s+(\d{2}-\d{2}-\d{4})/i);
         return match?[{start:match[1],end:match[2]}]:[];
       })
     ]);
     const toDate=value=>{
-      if(typeof value!=="string"||!/^\\d{2}-\\d{2}-\\d{4}$/.test(value))return NaN;
+      if(typeof value!=="string"||!^\d{2}-\d{2}-\d{4}$/.test(value))return NaN;
       const [d,m,y]=value.split("-").map(Number);
       const timestamp=Date.UTC(y,m-1,d),check=new Date(timestamp);
       return check.getUTCFullYear()===y&&check.getUTCMonth()===m-1&&check.getUTCDate()===d?timestamp:NaN;
@@ -248,7 +248,7 @@ export function reconcileCostRows(analysis, pages) {
     pages.forEach((page,index)=>{
       const values=[page?.period,page?.cost_period].filter(v=>typeof v==="string");
       const periods=[...new Set(values.flatMap(value=>{
-        const match=value.match(/(\\d{2}-\\d{2}-\\d{4})\\s+(?:tot|to)\\s+(\\d{2}-\\d{2}-\\d{4})/i);
+        const match=value.match(/(\d{2}-\d{2}-\d{4})\s+(?:tot|to)\s+(\d{2}-\d{2}-\d{4})/i);
         return match?[match[1]+" tot "+match[2]]:[];
       }))];
       if(periods.length===1)pagePeriodByNumber.set(index+1,periods[0]);
@@ -395,6 +395,7 @@ Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst,
   "supplier": string|null,
   "period": string|null,
   "billing_period": string|null,
+  "meter_period_ranges": [{"start":string,"end":string}],
   "electricity_import_kwh": number|null,
   "electricity_feed_in_kwh": number|null,
   "electricity_net_kwh": number|null,
