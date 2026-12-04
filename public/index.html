@@ -336,6 +336,16 @@ function renderAnalysis(data){
     const input=document.createElement('input');input.type='text';input.inputMode='decimal';input.style.maxWidth='100%';wrap.append(input);parent.append(wrap);return input;
   };
   const usageFields={electricity:field(compare,'Verwacht jaarlijks afgerekend stroomverbruik (kWh)'),gas:field(compare,'Verwacht jaarlijks gasverbruik (m³)')};
+  const prefill=document.createElement('button');prefill.type='button';prefill.className='btn light';prefill.textContent='Neem jaarverbruik over uit je rekening';compare.append(prefill);
+  const prefillNote=document.createElement('p');prefillNote.setAttribute('role','status');compare.append(prefillNote);
+  prefill.addEventListener('click',async()=>{
+    try{
+      const {suggestAnnualUsage}=await import('/contract-calculator.js');
+      const suggestion=suggestAnnualUsage(data);
+      for(const [key,value] of Object.entries(suggestion))if(value!==null)usageFields[key].value=String(value).replace('.',',');
+      prefillNote.textContent=suggestion.electricity===null||suggestion.gas===null?'Niet alle verbruiksgegevens konden veilig worden overgenomen. Controleer de rekeningperiode, teruglevering en ontbrekende velden.':'Jaarverbruik overgenomen. Controleer of dit nog representatief is voor het komende jaar.';
+    }catch{prefillNote.textContent='Overnemen niet beschikbaar; vul het verbruik zelf in.';}
+  });
   const labels={electricityRate:'Stroomprijs (€/kWh)',gasRate:'Gasprijs (€/m³)',fixed:'Vaste leveringskosten per jaar (€)',feedCosts:'Terugleverkosten per jaar (€)',feedCredit:'Terugleververgoeding per jaar (€ positief)',discount:'Eenmalige korting (€)',exitFee:'Eenmalige opzegkosten (€)'};
   const contracts=['Huidig contract','Nieuw contract'].map(title=>{
     const group=document.createElement('fieldset');const legend=document.createElement('legend');legend.textContent=title;group.append(legend);compare.append(group);
