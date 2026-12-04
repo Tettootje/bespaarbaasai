@@ -108,6 +108,7 @@ export function mergeSourceFields(pages) {
     if(values.length>1) result.observations.push("Tegenstrijdige bronwaarden voor "+field+".");
     if(result[field]===null) result.missing_data.push(field);
   }
+  result.billing_period=null;
   const summaryPeriods=[...new Set(pages.filter(p=>p?.page_type==="summary" && typeof p.billing_period==="string" && p.billing_period.trim()).map(p=>p.billing_period.trim()))];
   if(summaryPeriods.length===1) {
     result.billing_period=summaryPeriods[0];
