@@ -15,9 +15,36 @@ function json(data, status = 200) {
 
 function extractText(result) {
   if (typeof result === "string") return result;
-  if (typeof result?.response === "string") return result.response;
-  if (typeof result?.result === "string") return result.result;
-  if (typeof result?.output_text === "string") return result.output_text;
+  if (!result || typeof result !== "object") return "";
+  const direct = [
+    result.response,
+    result.output_text,
+    result.result,
+    result.text,
+    result.content
+  ];
+  for (const value of direct) {
+    if (typeof value === "string" && value.trim()) return value;
+    if (Array.isArray(value)) {
+      const joined = value.map(item => {
+        if (typeof item === "string") return item;
+        if (typeof item?.text === "string") return item.text;
+        if (typeof item?.content === "string") return item.content;
+        return "";
+      }).filter(Boolean).join("\\n");
+      if (joined.trim()) return joined;
+    }
+    if (value && typeof value === "object") {
+      const nested = extractText(value);
+      if (nested) return nested;
+    }
+  }
+  if (Array.isArray(result.choices)) {
+    for (const choice of result.choices) {
+      const nested = extractText(choice?.message || choice?.delta || choice);
+      if (nested) return nested;
+    }
+  }
   return "";
 }
 
@@ -101,7 +128,10 @@ Gebruik getallen zonder euroteken in de numerieke velden. Als een tarief uit mee
           temperature: 0.1
         });
         const text = extractText(result);
-        if (!text) return json({ error: "De AI gaf geen leesbaar resultaat terug. Probeer een scherpere foto of PDF." }, 502);
+        if (!text) {
+          const keys = result && typeof result === "object" ? Object.keys(result).join(", ") : typeof result;
+          return json({ error: "Cloudflare heeft geen tekstveld teruggegeven dat Bespaarbaas kan uitlezen. Ontvangen antwoordtype: " + keys + ". Dit is geen aanwijzing dat je foto onscherp is." }, 502);
+        }
         const analysis = parseModelJson(text);
         if (!analysis) return json({ analysisText: text });
         return json({ analysis });
