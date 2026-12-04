@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker,{mergeSourceFields,combineRetryRows,reconcileCostRows} from "../src/index.js";
+import worker,{mergeSourceFields,combineRetryRows,reconcileCostRows,extractMeterPeriodRanges} from "../src/index.js";
 const summary={page_type:"summary",supplier:"Voorbeeld Energie",electricity_total_eur:120,gas_total_eur:80,advances_paid_eur:250,discount_eur:10,refund_or_amount_due_eur:60,settlement_direction:"refund"};
 const row=(commodity,kind,amount)=>({commodity,kind,amount,period:"01-01-2025 tot 31-12-2025",label:kind});
 test("summary can be last; partial totals do not override it",()=>{const a=mergeSourceFields([{page_type:"gas_costs",gas_total_eur:30},summary]);assert.equal(a.gas_total_eur,80);assert.equal(a.total_energy_costs_eur,200);});
@@ -105,4 +105,24 @@ test("does not accept consumption or meter-reading rows as monetary costs",()=>{
  assert.equal(a.cost_diagnostics.gas.invalid,true);
  assert.equal(a.network_costs_eur,null);
  assert.equal(a.gas_network_costs_eur,null);
+});
+
+test("extracts valid start and end dates from meter reading PDF text",()=>{
+ const text="Verbruik vorige meter\\nStartdatum 07-08-2025 Einddatum 10-04-2026\\nVerbruik nieuwe meter\\nStartdatum 10-04-2026 Einddatum 08-08-2026";
+ assert.deepEqual(extractMeterPeriodRanges(text),[
+  {start:"07-08-2025",end:"10-04-2026"},
+  {start:"10-04-2026",end:"08-08-2026"}
+ ]);
+ assert.deepEqual(extractMeterPeriodRanges("Startdatum 31-02-2025 Einddatum 01-03-2025"),[]);
+});
+test("derives full invoice period from meter pages, ignoring contract tariff periods",()=>{
+ const merged=mergeSourceFields([
+  {page_type:"meter_readings",meter_period_ranges:[{start:"07-08-2025",end:"10-04-2026"}]},
+  {page_type:"meter_readings",meter_period_ranges:[{start:"10-04-2026",end:"08-08-2026"}]},
+  {page_type:"electricity_costs",billing_period:"07-08-2025 tot 07-08-2026"},
+  {page_type:"gas_costs",billing_period:"07-08-2026 tot 08-08-2026"}
+ ]);
+ assert.equal(merged.billing_period,"07-08-2025 tot 08-08-2026");
+ assert.ok(!merged.observations.some(x=>x.includes("billing_period")));
+ assert.ok(!merged.missing_data.includes("billing_period"));
 });
