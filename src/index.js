@@ -236,12 +236,18 @@ export function extractVerifiedCostRows(text, tariffsOnly=false) {
 export function readBudgetPage(text) {
   if(typeof text!=="string"||text.length>30000)return null;
   const results=[];
-  for(const layout of new Set(text.split("\n---PDF-LAYOUT---\n"))){
-    const lines=layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  // PDF.js can split one physical table into different rows at different
+  // coordinate tolerances. The browser sends several filtered layouts for
+  // the same page; combine their evidence before parsing instead of requiring
+  // one imperfect layout to contain every required field.
+  const layouts=[...new Set(text.split("\n---PDF-LAYOUT---\n"))];
+  const lines=[...new Set(layouts.flatMap(layout=>layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)))];
+  const layout=lines.join("\n");
+  {
     const hasBudgetBrand=/\bBudget\s+Energie\b|budgetthuis\.nl\/energie/i.test(layout);
     const hasBudgetLayout=/^Netbeheer\s*\(transport\)/im.test(layout)&&/^Vaste leveringskosten\b/im.test(layout)&&/^Totaal\s+(?:elektriciteit|gas)\s*€/im.test(layout);
     const hasBudgetSummary=/^EINDNOTA$/im.test(layout)&&/^In mindering gebrachte termijnbedragen\b/im.test(layout);
-    if(!hasBudgetBrand&&!hasBudgetLayout&&!hasBudgetSummary)continue;
+    if(!hasBudgetBrand&&!hasBudgetLayout&&!hasBudgetSummary)return null;
     const supplier=hasBudgetBrand?"Budget Energie":null;
     const money=line=>[...String(line||"").matchAll(/€\s*([−-]?\s*[\d.]+,\d{2,6})(?!\d)/g)].map(m=>Number(m[1].replace(/\s/g,"").replace(/−/g,"-").replace(/\./g,"").replace(",",".")));
     const num=x=>Number(x.replace(/\./g,"").replace(",",".").replace(/−/g,"-"));
@@ -296,8 +302,6 @@ export function readBudgetPage(text) {
     results.push(page);
   }
   if(!results.length)return null;
-  const core=p=>JSON.stringify([p.page_type,p.cost_rows,p.pdf_cost_subtotal_eur,p.electricity_total_eur,p.gas_total_eur,p.advances_paid_eur,p.discount_eur,p.refund_or_amount_due_eur,p.settlement_direction,p.period]);
-  if(new Set(results.map(core)).size!==1)return null;
   const best={...results[0]};
   for(const key of ["electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3"]){
     const values=[...new Set(results.map(p=>p[key]).filter(Number.isFinite))];
@@ -306,6 +310,7 @@ export function readBudgetPage(text) {
   }
   if(best.tariff_rows)best.tariff_rows=mergeTariffEvidence(results.flatMap(p=>p.tariff_rows||[]));
   return best;
+  }
 }
 
 export function extractMeterPeriodRanges(text) {
