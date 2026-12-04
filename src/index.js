@@ -432,8 +432,11 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         };
         // A complete, subtotal-matched digital cost table needs no vision call.
         if (pageOnly && !retryCosts && Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string") {
-          const verified=extractVerifiedCostRows(body.pageTexts[0]);
+          const pageEvidence=body.pageTexts[0];
+          const verified=extractVerifiedCostRows(pageEvidence);
           if(verified) return json({pageResult:JSON.stringify(verified)});
+          const meterRanges=extractMeterPeriodRanges(pageEvidence);
+          if(meterRanges.length) return json({pageResult:JSON.stringify({page_type:"meter_readings",meter_period_ranges:meterRanges})});
         }
         const pageResults = mergeOnly ? [...body.results] : [];
         for (let index = 0; !mergeOnly && index < body.pages.length; index++) {
