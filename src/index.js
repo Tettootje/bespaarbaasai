@@ -307,7 +307,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
             messages: [
               { role: "system", content: "Je bent een nauwkeurige uitlezer van Nederlandse energierekeningen. Je bent voorzichtig met onzekerheid en geeft nooit verzonnen cijfers." },
               { role: "user", content: [
-                { type: "text", text: retryCosts ? pagePrompt + "\nDit is een gerichte tweede uitlezing van een pagina waarvan de kostentabel bij de eerste uitlezing niet is herkend. Bepaal opnieuw of dit een electricity_costs- of gas_costs-pagina is. Lees alle afzonderlijke regelbedragen, exacte labels en deelperiodes. Neem geen subtotalen op. Geef cost_rows ook terug als er maar één geldige regel zichtbaar is." : pagePrompt },
+                { type: "text", text: retryCosts ? "Lees uitsluitend de zichtbare kostentabel op deze Nederlandse energiefactuur. Negeer meterstanden en voorschotten. Geef alleen geldig JSON: {\"page_type\":\"electricity_costs of gas_costs of other\",\"cost_rows\":[{\"commodity\":\"electricity of gas\",\"kind\":\"supply of feed_in of network of tax of reduction of fixed\",\"period\":\"DD-MM-JJJJ tot DD-MM-JJJJ\",\"label\":\"letterlijk label\",\"amount\":0}]}. Kies voor elk veld één waarde, geen opsomming van opties. Lees de laatste geldkolom per kostenregel, niet het eenheidstarief. Neem alle deelperioden mee. Neem negatieve belastingvermindering met minteken over. Geen subtotalen of eindtotalen. Gebruik alleen zichtbare bedragen en periodes." : pagePrompt },
                 { type: "image_url", image_url: { url: body.pages[index] } }
               ] }
             ],
