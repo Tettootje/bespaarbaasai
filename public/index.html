@@ -185,22 +185,25 @@ async function pdfToDataUrls(file,remaining=MAX_UPLOAD_PAGES){
   const pdfjs=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs');
   pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
   const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
-  const pages=[],pageTexts=[];
+  const pages=[],pageTexts=[],textDiagnostics=[];
   try{
   if(pdf.numPages>remaining)throw new Error('De geselecteerde bestanden bevatten samen meer dan 9 pagina’s. Kies maximaal 9 pagina’s van dezelfde rekening. Er is nog geen AI-analyse gestart.');
   for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
     const page=await pdf.getPage(pageNumber);
     // Send only narrowly relevant evidence lines, never the full PDF text layer or personal details.
-    let evidence='';
+    let evidence='',rawCount=0,rawChars=0,extractionStatus='ok';
     try {
       const content=await page.getTextContent();
+      rawCount=content.items.filter(item=>typeof item.str==='string'&&item.str.trim()).length;
+      rawChars=content.items.reduce((n,item)=>n+(typeof item.str==='string'?item.str.length:0),0);
       const layouts=[1,2,3.5].map(t=>filterPdfEvidence(pdfEvidenceLines(content.items,t)));
       let line='';const lines=[];
       for(const item of content.items){if(typeof item.str!=='string')continue;line+=item.str+' ';if(item.hasEOL){lines.push(line.trim());line='';}}
       if(line.trim())lines.push(line.trim());
       layouts.push(filterPdfEvidence(lines));
       evidence=[...new Set(layouts.filter(Boolean))].join('\n---PDF-LAYOUT---\n');
-    } catch {}
+    } catch {extractionStatus='fout';}
+    textDiagnostics.push('PDF-pagina '+pageNumber+': tekstitems '+rawCount+', tekens '+rawChars+', extractie '+extractionStatus+', bewijsregels '+evidence.split('\n').filter(Boolean).length);
     pageTexts.push(evidence);
     const viewport=page.getViewport({scale:1.5});
     const scale=Math.min(1,1400/viewport.width,1900/viewport.height);
@@ -211,7 +214,7 @@ async function pdfToDataUrls(file,remaining=MAX_UPLOAD_PAGES){
     pages.push(canvas.toDataURL('image/jpeg',0.72));
     canvas.width=0;canvas.height=0;
   }
-  return {pages,pageTexts,total:pdf.numPages};
+  return {pages,pageTexts,total:pdf.numPages,textDiagnostics};
   }finally{await pdf.destroy();}
 }
 function euro(value){
@@ -329,6 +332,7 @@ analyzeButton.addEventListener('click',async()=>{
       const converted=await convertFile(file,remaining,{image:imageToDataUrl,pdf:pdfToDataUrls});
       pages.push(...converted.pages);pageTexts.push(...converted.pageTexts);
       conversionNotes.push(...(converted.notes||[]));
+      conversionNotes.push('Bronformaat '+(file.name.split('.').pop()||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,10)+', pagina’s '+converted.pages.length,...(converted.textDiagnostics||[]));
     }
     const send=async(body)=>{
       const response=await fetch('/api/analyze-energy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -375,7 +379,7 @@ analyzeButton.addEventListener('click',async()=>{
     }
     statusBox.textContent='De paginaresultaten worden samengevoegd…';
     const payload=await send({mode:'merge',results});
-    if(payload.analysis && typeof payload.analysis==='object'){payload.analysis.observations=[...(payload.analysis.observations||[]),...new Set(conversionNotes), "Technische diagnose (versie 10):", ...diagnostics];renderAnalysis(payload.analysis);}
+    if(payload.analysis && typeof payload.analysis==='object'){payload.analysis.observations=[...(payload.analysis.observations||[]),...new Set(conversionNotes), "Technische diagnose (versie 11):", ...diagnostics];renderAnalysis(payload.analysis);}
     else if(typeof payload.analysisText==='string' && payload.analysisText.trim()){
       const pre=document.createElement('pre');pre.textContent=payload.analysisText;document.getElementById('observations').replaceChildren(pre);resultBox.style.display='block';
     } else {
