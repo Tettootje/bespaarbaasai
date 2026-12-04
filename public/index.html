@@ -130,16 +130,25 @@ function renderAnalysis(data){
   const metrics=document.getElementById('metrics');metrics.replaceChildren();
   const values=[
     ['Leverancier',data.supplier||'Niet gevonden'],
-    ['Rekeningperiode',data.period||'Niet gevonden'],
-    ['Totaalbedrag',euro(data.total_eur)],
-    ['Maandelijks voorschot',euro(data.monthly_advance_eur)],
-    ['Stroomverbruik',quantity(data.electricity_kwh,'kWh')],
+    ['Rekeningperiode',data.billing_period||data.period||'Niet gevonden'],
+    ['Stroom afgenomen',quantity(data.electricity_import_kwh,'kWh')],
+    ['Stroom teruggeleverd',quantity(data.electricity_feed_in_kwh,'kWh')],
+    ['Netto stroomverbruik',quantity(data.electricity_net_kwh,'kWh')],
     ['Stroomtarief',data.electricity_rate_eur_kwh==null?'Niet gevonden':euro(data.electricity_rate_eur_kwh)+' / kWh'],
     ['Gasverbruik',quantity(data.gas_m3,'m³')],
-    ['Gast arief',data.gas_rate_eur_m3==null?'Niet gevonden':euro(data.gas_rate_eur_m3)+' / m³'],
-    ['Vaste kosten',euro(data.fixed_costs_eur)],
-    ['Teruglevering',quantity(data.feed_in_kwh,'kWh')],
-    ['Terugleverkosten',euro(data.feed_in_costs_eur)]
+    ['Gastarief',data.gas_rate_eur_m3==null?'Niet gevonden':euro(data.gas_rate_eur_m3)+' / m³'],
+    ['Elektriciteitskosten',euro(data.electricity_total_eur)],
+    ['Gaskosten',euro(data.gas_total_eur)],
+    ['Totale energiekosten',euro(data.total_energy_costs_eur)],
+    ['Terugleverkosten',euro(data.feed_in_costs_eur)],
+    ['Netbeheerkosten',euro(data.network_costs_eur)],
+    ['Energiebelasting',euro(data.electricity_tax_eur)],
+    ['Vermindering energiebelasting',euro(data.tax_reduction_eur)],
+    ['Vaste leveringskosten stroom',euro(data.fixed_electricity_costs_eur)],
+    ['Vaste leveringskosten gas',euro(data.fixed_gas_costs_eur)],
+    ['Betaalde voorschotten',euro(data.advances_paid_eur)],
+    ['Korting',euro(data.discount_eur)],
+    ['Terugbetaling / bijbetaling',euro(data.refund_or_amount_due_eur)]
   ];
   values.forEach(([label,value])=>metrics.append(metric(label,value)));
   const observations=document.getElementById('observations');observations.replaceChildren();
