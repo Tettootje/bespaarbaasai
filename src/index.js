@@ -83,19 +83,57 @@ export function combineRetryRows(original, retry) {
   return {...original,page_type:retry.page_type,cost_rows:[...rows.values()]};
 }
 
+export function extractMeterPeriodRanges(text) {
+  if (typeof text !== "string" || !text.trim()) return [];
+  const validDate = value => {
+    const [day,month,year] = value.split("-").map(Number);
+    const date = new Date(Date.UTC(year,month-1,day));
+    return date.getUTCFullYear()===year && date.getUTCMonth()===month-1 && date.getUTCDate()===day;
+  };
+  return [...text.matchAll(/Startdatum\\s+(\\d{2}-\\d{2}-\\d{4})\\s+Einddatum\\s+(\\d{2}-\\d{2}-\\d{4})/gi)]
+    .map(match=>({start:match[1],end:match[2]}))
+    .filter(range=>validDate(range.start)&&validDate(range.end));
+}
+
 export function mergeSourceFields(pages) {
   const result = {observations: [], missing_data: []};
   const fields = ["supplier","billing_period","electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3","electricity_total_eur","gas_total_eur","total_energy_costs_eur","advances_paid_eur","discount_eur","refund_or_amount_due_eur","settlement_direction"];
   for (const field of fields) {
-    const valid = v => ["supplier","billing_period","settlement_direction"].includes(field) ? typeof v === "string" && v.trim() !== "" : typeof v === "number" && Number.isFinite(v);
+    if (field==="billing_period") continue;
+    const valid = v => ["supplier","settlement_direction"].includes(field) ? typeof v === "string" && v.trim() !== "" : typeof v === "number" && Number.isFinite(v);
     const explicit = pages.filter(p=>p && (p.page_type==="summary" || (Array.isArray(p.annual_total_fields) && p.annual_total_fields.includes(field))) && valid(p[field]));
-    const summaryValues = explicit.filter(p=>p.page_type==="summary");
-    const candidates = field==="billing_period" ? summaryValues : explicit.length ? explicit : field==="supplier" ? pages.filter(p=>p && valid(p[field])) : [];
+    const candidates = explicit.length ? explicit : field==="supplier" ? pages.filter(p=>p && valid(p[field])) : [];
     const values = [...new Set(candidates.map(p=>p[field]))];
     result[field] = values.length===1 ? values[0] : null;
     if(values.length>1) result.observations.push("Tegenstrijdige bronwaarden voor "+field+".");
     if(result[field]===null) result.missing_data.push(field);
   }
+  const summaryPeriods=[...new Set(pages.filter(p=>p?.page_type==="summary" && typeof p.billing_period==="string" && p.billing_period.trim()).map(p=>p.billing_period.trim()))];
+  if(summaryPeriods.length===1) {
+    result.billing_period=summaryPeriods[0];
+  } else if(summaryPeriods.length>1) {
+    result.billing_period=null;
+    result.observations.push("Tegenstrijdige bronwaarden voor billing_period.");
+  } else {
+    const meterPages=pages.filter(p=>p?.page_type==="meter_readings");
+    const ranges=meterPages.flatMap(p=>[
+      ...(Array.isArray(p.meter_period_ranges)?p.meter_period_ranges:[]),
+      ...[p.billing_period,p.period].filter(v=>typeof v==="string").flatMap(v=>{
+        const match=v.match(/(\\d{2}-\\d{2}-\\d{4})\\s+tot\\s+(\\d{2}-\\d{2}-\\d{4})/i);
+        return match?[{start:match[1],end:match[2]}]:[];
+      })
+    ]);
+    const toDate=value=>{const [d,m,y]=value.split("-").map(Number);return Date.UTC(y,m-1,d);};
+    if(ranges.length) {
+      const starts=ranges.filter(r=>r&&typeof r.start==="string"&&typeof r.end==="string");
+      if(starts.length) {
+        const first=starts.reduce((a,b)=>toDate(a.start)<=toDate(b.start)?a:b).start;
+        const last=starts.reduce((a,b)=>toDate(a.end)>=toDate(b.end)?a:b).end;
+        result.billing_period=first+" tot "+last;
+      }
+    }
+  }
+  if(!result.billing_period) result.missing_data.push("billing_period");
   if(result.total_energy_costs_eur===null && !result.observations.some(x=>x.includes("total_energy_costs_eur")) && Number.isFinite(result.electricity_total_eur) && Number.isFinite(result.gas_total_eur)) result.total_energy_costs_eur=Math.round((result.electricity_total_eur+result.gas_total_eur)*100)/100;
   for(const [commodity,field,unit] of [["electricity","electricity_rate_eur_kwh","kWh"],["gas","gas_rate_eur_m3","m³"]]){
     const values=[...new Set(pages.flatMap(p=>Array.isArray(p?.tariff_rows)?p.tariff_rows:[]).filter(r=>r?.commodity===commodity && r.unit===unit && r.basis==="per_unit" && typeof r.supply==="number" && r.supply>=0 && r.supply<=5).map(r=>r.supply))];
@@ -344,6 +382,14 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         if (pageOnly) {
           const parsed = parseModelJson(pageResults[0]);
           if (!parsed) return json({error:"Pagina gaf geen geldig resultaat."},502);
+          if (!retryCosts) {
+            const pageText = Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string" ? body.pageTexts[0] : "";
+            const meterRanges = extractMeterPeriodRanges(pageText);
+            if (meterRanges.length) {
+              parsed.meter_period_ranges = meterRanges;
+              if (parsed.page_type==="other" || !parsed.page_type) parsed.page_type="meter_readings";
+            }
+          }
           return json({pageResult:JSON.stringify(retryCosts ? combineRetryRows(parseModelJson(body.original), parsed) : applyPdfEvidence(parsed))});
         }
         if (pageResults.length === 1) {
