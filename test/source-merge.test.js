@@ -222,10 +222,18 @@ test("PDF.js split table columns are joined by physical coordinates and filtered
  const f=vm.runInNewContext(html.slice(start,end)+"\n({pdfEvidenceLines,filterPdfEvidence})");
  const items=[];
  const cell=(str,x,y)=>items.push({str,transform:[9,0,0,9,x,y],hasEOL:true});
- cell("Specificatie Gas",10,800);cell("Kosten (1/2)",10,780);cell(p1,340,780);
+ cell("Specificatie Gas",10,800);cell("Kosten (1/2)",10,780);cell(p1,340,783);
  cell("Gastarief",10,730);cell("300 m³",300,730);cell("€ 0,50000",400,730);cell("€ 150,00",500,730);
  cell("Subtotaal gas (1/2)",10,700);cell("€ 150,00",500,700);cell("Klantnummer: fictief",10,760);
  const evidence=f.filterPdfEvidence(f.pdfEvidenceLines(items.reverse()));
  assert.ok(!evidence.includes("Klantnummer"));
  assert.equal(extractVerifiedCostRows(evidence).cost_rows[0].amount,150);
+});
+
+test("split date heading and VAT column heading retain exact rates",()=>{
+ const text=["Specificatie Gas",p1,"Kosten (1/2)","(Gemiddeld)","tarief incl.","Type contract Hoeveelheid btw Bedrag","Gastarief 100 m³ € 0,50000 € 50,00","Subtotaal gas (1/2) € 50,00"].join("\n");
+ const p=extractVerifiedCostRows(text);
+ assert.equal(p.cost_rows[0].period,p1);assert.equal(p.tariff_rows[0].vat_included,true);
+ assert.equal(p.tariff_rows[0].supply,0.5);
+ assert.equal(extractVerifiedCostRows(text.replace("Kosten (1/2)","Kosten (1/2)\n"+p2)),null);
 });

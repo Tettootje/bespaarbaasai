@@ -157,7 +157,8 @@ function filterPdfEvidence(lines){
     /^In mindering gebrachte termijnbedragen\s*[:]?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})\s*[-−]?\s*$/i.test(x) ||
     /^Specificatie\s+(?:Elektriciteit|Gas)\s*$/i.test(x) ||
     /^Startdatum\s+\d{2}-\d{2}-\d{4}\s+Einddatum\s+\d{2}-\d{2}-\d{4}/i.test(x) ||
-    /^Kosten\b.*\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}/i.test(x) ||
+    /^Kosten\s*\(\s*\d+\s*\/\s*\d+\s*\)(?:\s+\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4})?$/i.test(x) ||
+    /^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/i.test(x) ||
     /^(?:Elektriciteit\s+(?:normaal\/enkel|normaal|enkel|dal)\s+tarief|Gastarief|Terugleverkosten|Distributiesysteembeheer(?:\s*\(transport\))?|Vermindering energiebelasting|Energiebelasting|Vaste leveringskosten)\b.*€/i.test(x) ||
     /^Subtotaal\s+(?:elektriciteit|gas)\s*\(\s*\d+\s*\/\s*\d+\s*\).*€/i.test(x) ||
     /^(?:\(Gemiddeld\)|tarief incl\.?|tarief excl\.?|btw|Type contract\s+Hoeveelheid\s+btw\s+Bedrag)$/i.test(x)

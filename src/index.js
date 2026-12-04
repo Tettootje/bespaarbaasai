@@ -90,10 +90,17 @@ export function extractVerifiedCostRows(text) {
   const commodity=lines.some(x=>/^Specificatie\s+elektriciteit\b/i.test(x))?"electricity":
     lines.some(x=>/^Specificatie\s+gas\b/i.test(x))?"gas":null;
   if (!commodity) return null;
-  const header=lines.find(x=>/^Kosten\b/i.test(x)&&/\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}/i.test(x));
-  const periodMatch=header?.match(/(\d{2}-\d{2}-\d{4})\s+tot\s+(\d{2}-\d{2}-\d{4})/i);
-  if (!periodMatch) return null;
-  const period=periodMatch[1]+" tot "+periodMatch[2];
+  const headers=lines.map((x,i)=>({x,i})).filter(o=>/^Kosten\b/i.test(o.x));
+  if(headers.length!==1)return null;
+  const {x:header,i:tableStart}=headers[0];
+  const dateRange=/(\d{2}-\d{2}-\d{4})\s+tot\s+(\d{2}-\d{2}-\d{4})/i;
+  // A larger heading and a smaller adjacent date cell can have different baselines.
+  const standalone=/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/i;
+  const nearby=[lines[tableStart-1],lines[tableStart+1]].filter(x=>typeof x==="string"&&standalone.test(x));
+  const candidates=[header,...nearby].map(x=>x.match(dateRange)).filter(Boolean);
+  const periods=[...new Set(candidates.map(m=>m[1]+" tot "+m[2]))];
+  if(periods.length!==1)return null;
+  const period=periods[0];
   const patterns=[
     [/^Vermindering energiebelasting\b/i,"reduction"],
     [/^Terugleverkosten\b/i,"feed_in"],
@@ -103,11 +110,11 @@ export function extractVerifiedCostRows(text) {
     [commodity==="gas"?/^Gastarief\b/i:/^Elektriciteit\s+(?:normaal\/enkel|normaal|enkel|dal)\s+tarief\b/i,"supply"]
   ];
   const currency=line=>[...line.matchAll(/€\s*([−-]?\s*(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2,6})(?!\d)/g)].map(m=>({raw:m[1],value:Number(m[1].replace(/\s/g,"").replace(/−/g,"-").replace(/\./g,"").replace(",","."))}));
-  const vat=/tarief\s+incl\.?\s+btw/i.test(lines.join(" "))?true:/tarief\s+excl\.?\s+btw/i.test(lines.join(" "))?false:null;
+  const columnHeader=lines.some(x=>/^Type contract\s+Hoeveelheid\s+btw\s+Bedrag$/i.test(x));
+  const vat=/tarief\s+incl\.?\s+btw/i.test(lines.join(" "))||(columnHeader&&lines.some(x=>/^tarief incl\.?$/i.test(x)))?true:/tarief\s+excl\.?\s+btw/i.test(lines.join(" "))||(columnHeader&&lines.some(x=>/^tarief excl\.?$/i.test(x)))?false:null;
   const rows=[],tariffRows=[];
   const unit=commodity==="gas"?"m³":"kWh";
   const unitPattern=commodity==="gas"?/\d[\d.,]*\s*m(?:³|3)\s*€/i:/\d[\d.,]*\s*kWh\s*€/i;
-  const tableStart=lines.indexOf(header);
   for (const line of lines.slice(tableStart+1)) {
     if(/^Subtotaal\b/i.test(line))break;
     const match=patterns.map(([pattern,kind])=>({label:line.match(pattern)?.[0],kind})).find(x=>x.label);
