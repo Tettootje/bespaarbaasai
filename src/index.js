@@ -293,7 +293,16 @@ export function readBudgetPage(text) {
     results.push(page);
   }
   if(!results.length)return null;
-  return new Set(results.map(p=>JSON.stringify(p))).size===1?results[0]:null;
+  const core=p=>JSON.stringify([p.page_type,p.cost_rows,p.pdf_cost_subtotal_eur,p.electricity_total_eur,p.gas_total_eur,p.advances_paid_eur,p.discount_eur,p.refund_or_amount_due_eur,p.settlement_direction,p.period]);
+  if(new Set(results.map(core)).size!==1)return null;
+  const best={...results[0]};
+  for(const key of ["electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3"]){
+    const values=[...new Set(results.map(p=>p[key]).filter(Number.isFinite))];
+    if(values.length===1){best[key]=values[0];best.annual_total_fields=[...new Set([...(best.annual_total_fields||[]),key])];}
+    else if(values.length>1){delete best[key];best.annual_total_fields=(best.annual_total_fields||[]).filter(k=>k!==key);}
+  }
+  if(best.tariff_rows)best.tariff_rows=mergeTariffEvidence(results.flatMap(p=>p.tariff_rows||[]));
+  return best;
 }
 
 export function extractMeterPeriodRanges(text) {
