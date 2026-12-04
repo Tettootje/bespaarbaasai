@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {readBudgetPage,mergeSourceFields,reconcileCostRows} from '../src/index.js';
 const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
 const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+const ocrFilter=Function(html.slice(html.indexOf('function filterOcrEvidence('),html.indexOf('function filterPdfEvidence('))+';return filterOcrEvidence;')();
 const page=(s)=>readBudgetPage(filter(s.trim().split('\n')));
 test('older Budget combined pages retain allowlisted evidence and reconcile',()=>{
 const summary=page('EINDNOTA\nBudget Energie\nLeveringskosten elektriciteit € 95,43\nLeveringskosten gas € 581,48\nKorting prijsplafond elektriciteit € 0,00\nKorting prijsplafond gas € 0,00\nIn mindering gebrachte termijnbedragen € -2.040,00\nTotaal door u te ontvangen € 1.363,09');
@@ -86,4 +87,27 @@ assert.equal(gas.gas_m3,407.47);
 });
 test('supplier footer evidence excludes remaining footer text',()=>{
 assert.equal(filter(['Budget Energie Reguliersdwarsstraat 58A IBAN example','www.budgetthuis.nl/energie 1017 BM Amsterdam']), 'Budget Energie\nBudget Energie');
+});
+
+test('OCR evidence filter preserves common invoice data despite OCR line variations',()=>{
+const kept=ocrFilter([
+'BUD6ET ENERGIE',
+'Verbruik Gas',
+'Startdatum 05-09-2023',
+'Einddatum 07-08-2024',
+'Meterstanden 67.896 (K) 68.304 (K) 408',
+'Totaal verbruik 407,47 m3',
+'Gastarief 407,47 m3 EUR 0,20330 EUR 82,84',
+'Energiebelasting 407,47 m3 € 0,66215 € 269,81',
+'Netbeheer (transport) 337 dagen € 0,47427 € 159,83',
+'Vaste leveringskosten € 69,00',
+'Pagina 4 van 6'
+]);
+assert.match(kept,/Startdatum 05-09-2023/);
+assert.match(kept,/Einddatum 07-08-2024/);
+assert.match(kept,/407,47 m3/);
+assert.match(kept,/82,84/);
+assert.match(kept,/269,81/);
+assert.match(kept,/159,83/);
+assert.doesNotMatch(kept,/Pagina 4 van 6/);
 });
