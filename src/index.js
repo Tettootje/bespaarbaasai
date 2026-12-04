@@ -48,15 +48,30 @@ function extractText(result) {
   return "";
 }
 
+function normalizeCredits(a) {
+  if (!a || typeof a !== "object") return a;
+  for (const key of ["advances_paid_eur", "discount_eur"]) {
+    if (typeof a[key] === "number" && Number.isFinite(a[key]) && a[key] < 0) {
+      a[key] = Math.abs(a[key]);
+      const notes = Array.isArray(a.observations) ? a.observations : [];
+      const message = "Negatieve boekhoudkundige notatie omgezet naar positief creditbedrag: " + (key === "advances_paid_eur" ? "voorschotten" : "korting") + ".";
+      if (!notes.includes(message)) notes.push(message);
+      a.observations = notes;
+    }
+  }
+  return a;
+}
+
 function parseModelJson(text) {
   const cleaned = text.replace(/\`\`\`(?:json)?/gi, "").trim();
   const first = cleaned.indexOf("{");
   const last = cleaned.lastIndexOf("}");
   if (first < 0 || last <= first) return null;
-  try { return JSON.parse(cleaned.slice(first, last + 1)); } catch { return null; }
+  try { return normalizeCredits(JSON.parse(cleaned.slice(first, last + 1))); } catch { return null; }
 }
 
 export function validateAnalysis(a) {
+  normalizeCredits(a);
   const numeric = v => typeof v === "number" && Number.isFinite(v);
   const notes = Array.isArray(a.observations) ? [...a.observations] : [];
   const note = message => { if (!notes.includes(message)) notes.push(message); };
@@ -85,7 +100,7 @@ export function validateAnalysis(a) {
     const calculated = a.settlement_direction === "refund"
       ? a.advances_paid_eur + a.discount_eur - a.total_energy_costs_eur
       : a.total_energy_costs_eur - a.advances_paid_eur - a.discount_eur;
-    if (Math.abs(Math.abs(calculated) - Math.abs(a.refund_or_amount_due_eur)) > 0.02) {
+    if (Math.abs(calculated - Math.abs(a.refund_or_amount_due_eur)) > 0.02) {
       note("De eindafrekening wijkt af van de berekening met energiekosten, voorschotten en korting. Controleer overige posten op de factuur.");
     }
   }
@@ -330,7 +345,7 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields")
             ? Number((analysis.total_energy_costs_eur - analysis.advances_paid_eur - analysis.discount_eur).toFixed(2))
             : Number((analysis.advances_paid_eur + analysis.discount_eur - analysis.total_energy_costs_eur).toFixed(2));
           const difference = Number((calculated - analysis.refund_or_amount_due_eur).toFixed(2));
-          if (Math.abs(difference) > 1) {
+          if (Math.abs(difference) > 0.02) {
             addObservation("De eindafrekening sluit niet aan op de uitgelezen voorschotten, korting en energiekosten. De oorspronkelijke bedragen zijn behouden; controleer eventuele overige posten en de voorschotregels op de factuur.");
           }
         }
