@@ -35,3 +35,14 @@ test('do not combine rates with mismatched VAT status or missing tax',()=>{
  ];
  assert.deepEqual(combined(rows),[]);
 });
+
+test('combined tariff requires explicit VAT status on both rows and a valid period format',()=>{
+ const supply={commodity:'gas',period:'05-09-2023 tot 07-08-2024',basis:'per_unit',unit:'m³',label:'Gastarief',supply:.2033,vat_included:true};
+ const tax={commodity:'gas',period:supply.period,basis:'per_unit',unit:'m³',label:'Energiebelasting',tax:.66215,vat_included:true};
+ assert.equal(combined([supply,tax])[0].total,.86545);
+ assert.deepEqual(combined([supply,{...tax,vat_included:null}]),[]);
+ assert.deepEqual(combined([{...supply,vat_included:null},tax]),[]);
+ assert.deepEqual(combined([{...supply,period:'onbekend'},{...tax,period:'onbekend'}]),[]);
+ assert.deepEqual(combined([supply,{...tax,label:'Vermindering energiebelasting'}]),[]);
+ assert.deepEqual(combined([{...supply,label:'Vaste levering'},tax]),[]);
+});
