@@ -136,5 +136,5 @@ test("extracts Excel and ODS sheet text with bounded rows and columns",async()=>
 test("refuses Office ZIP bombs before passing the archive to a document parser",async()=>{
  const buffer=minimalZip("word/document.xml",50000001);
  const file={name:"factuur.docx",size:100,arrayBuffer:async()=>buffer};
- await assert.rejects(documentText(file,"docx"),/50 MB/);
+ await assert.rejects(documentText(file,"docx"),/te groot/);
 });
