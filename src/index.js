@@ -113,6 +113,7 @@ export function reconcileCostRows(analysis, pages) {
   const notes = Array.isArray(analysis.observations) ? analysis.observations : [];
   const inferKind = (row, commodity) => {
     const label = String(row?.label || "").toLowerCase().replace(/\\s+/g," ").trim();
+    if (/^(gasverbruik|stroomverbruik|meterstand(?:en)?|afname|teruglevering)(?:\\s|$)/.test(label)) return null;
     if (/vermindering|heffingskorting|belastingvermindering/.test(label)) return "reduction";
     if (/teruglever|teruglevering/.test(label)) return commodity==="electricity" ? "feed_in" : null;
     if (/netbeheer|distributiesysteembeheer|transportkosten/.test(label)) return "network";
