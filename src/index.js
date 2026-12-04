@@ -2,6 +2,44 @@ const MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
 const MAX_BODY_BYTES = 20 * 1024 * 1024;
 const MAX_PAGE_DATA_URL_CHARS = 2_500_000;
 
+export async function readJsonBodyLimited(request, maxBytes) {
+  if (!request.body) return { error: "empty" };
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        try { await reader.cancel(); } catch {}
+        return { error: "too_large" };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try {
+    const value = JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(bytes));
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { error: "invalid" };
+    return { value };
+  } catch { return { error: "invalid" }; }
+}
+
+export function addStaticSecurityHeaders(response) {
+  const headers = new Headers(response.headers);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  return new Response(response.body, {status: response.status, statusText: response.statusText, headers});
+}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -543,16 +581,19 @@ export default {
       if (request.method !== "POST") return json({ error: "Gebruik de POST-methode." }, 405);
       const origin = request.headers.get("Origin");
       if (origin && origin !== url.origin) return json({ error: "Dit verzoek is niet toegestaan." }, 403);
+      if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) return json({ error: "Gebruik een JSON-verzoek." }, 415);
       const length = Number(request.headers.get("content-length") || 0);
-      if (length > MAX_BODY_BYTES) return json({ error: "De upload is te groot. Kies een kleiner bestand." }, 413);
+      if (Number.isFinite(length) && length > MAX_BODY_BYTES) return json({ error: "De upload is te groot. Kies een kleiner bestand." }, 413);
       if (!env.AI) return json({ error: "De AI-koppeling is nog niet actief. Probeer het later opnieuw." }, 503);
       if (!env.RATE_LIMITER) return json({ error: "De beveiligde limietinstelling ontbreekt. Probeer het later opnieuw." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const rate = await env.RATE_LIMITER.limit({ key: clientIp });
       if (!rate.success) return json({ error: "Je hebt net meerdere analyses gestart. Wacht een minuut en probeer het opnieuw." }, 429);
 
-      let body;
-      try { body = await request.json(); } catch { return json({ error: "De upload kon niet worden gelezen." }, 400); }
+      const parsedBody = await readJsonBodyLimited(request, MAX_BODY_BYTES);
+      if (parsedBody.error === "too_large") return json({ error: "De upload is te groot. Kies een kleiner bestand." }, 413);
+      if (parsedBody.error) return json({ error: "De upload kon niet worden gelezen." }, 400);
+      const body = parsedBody.value;
       const mergeOnly = body.mode === "merge";
       const pageOnly = body.mode === "page" || body.mode === "retry_costs";
       const retryCosts = body.mode === "retry_costs";
@@ -762,6 +803,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
     }
 
     if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") return new Response("Websitebestanden ontbreken in deze deployment. Publiceer via Wrangler met de assets-configuratie.", {status:503,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
-    return env.ASSETS.fetch(request);
+    const assetResponse = await env.ASSETS.fetch(request);
+    return addStaticSecurityHeaders(assetResponse);
   }
 };
