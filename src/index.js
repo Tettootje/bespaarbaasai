@@ -627,7 +627,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           const verified=extractVerifiedCostRows(pageEvidence);
           if(verified) return json({pageResult:JSON.stringify(applyPdfEvidence(verified))});
           const meterRanges=extractMeterPeriodRanges(pageEvidence);
-          // Meter readings may share a page with cost tables: do not skip analysis.
+          if(meterRanges.length && !/^\s*(?:Leveringskosten|Kosten)\b/im.test(pageEvidence)) return json({pageResult:JSON.stringify(applyPdfEvidence({page_type:"meter_readings",meter_period_ranges:meterRanges}))});
         }
         const pageResults = mergeOnly ? [...body.results] : [];
         const analysePage = async index => {
@@ -674,7 +674,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           const verifiedCosts=pageText?extractVerifiedCostRows(pageText):null;
           if(verifiedCosts)Object.assign(parsed,verifiedCosts);
           else if(pageText){const directTariffs=extractVerifiedCostRows(pageText,true)?.tariff_rows||[];if(directTariffs.length)parsed.tariff_rows=mergeTariffEvidence([...(Array.isArray(parsed.tariff_rows)?parsed.tariff_rows:[]),...directTariffs]);}
-          if(!retryCosts){const meterRanges=extractMeterPeriodRanges(pageText);if(meterRanges.length){parsed.meter_period_ranges=meterRanges;if(!["electricity_costs","gas_costs","summary"].includes(parsed.page_type))parsed.page_type="meter_readings";}}
+          if(!retryCosts){const meterRanges=extractMeterPeriodRanges(pageText);if(meterRanges.length){parsed.meter_period_ranges=meterRanges;if(!/^\s*(?:Leveringskosten|Kosten)\b/im.test(pageText))parsed.page_type="meter_readings";}}
           const finalPage=retryCosts?combineRetryRows(parseModelJson(body.original),parsed):applyPdfEvidence(parsed);
           return json({pageResult:JSON.stringify(finalPage)});
         }
