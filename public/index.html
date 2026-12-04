@@ -157,9 +157,9 @@ function filterPdfEvidence(lines){
   return lines.filter(x=>
     /^EINDNOTA\s*$/i.test(x) ||
     /^Budget Energie\s*$/i.test(x) ||
-    /^Budget Energie\s+Reguliersdwarsstraat\b/i.test(x) ||
+    /^Budget Energie\b.*Reguliersdwarsstraat\b/i.test(x) ||
     /^www\.budgetthuis\.nl\/energie\b/i.test(x) ||
-    /^Verbruik\s+(?:Elektriciteit|Gas)\s*$/i.test(x) ||
+    /^Verbruik\s+(?:Elektriciteit|Gas)\b.*$/i.test(x) ||
     /^(?:Leveringskosten|Prijsplafond)\s*$/i.test(x) ||
     /^(?:Leveringskosten|Korting prijsplafond)\s+(?:elektriciteit|gas)\s*€\s*[−-]?\s*[\d.]+,\d{2}\s*$/i.test(x) ||
     /^Totaal door u te (?:ontvangen|betalen)\s*€\s*[−-]?\s*[\d.]+,\d{2}\s*$/i.test(x) ||
@@ -171,7 +171,7 @@ function filterPdfEvidence(lines){
     /^Btw-specificatie(?:\s+voor ondernemers)?\s*$/i.test(x) ||
     /^(?:In mindering gebrachte termijnbedragen|Totaal betaalde voorschotten|Totaal betaalde termijnbedragen)\s*:?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:[.\u00a0 ]\d{3})+|\d+),(\d{2})\s*[-−]?\s*$/i.test(x) ||
     /^Specificatie\s+(?:Elektriciteit|Gas)\s*$/i.test(x) ||
-    /^Startdatum\s+\d{2}-\d{2}-\d{4}\s+Einddatum\s+\d{2}-\d{2}-\d{4}/i.test(x) ||
+    /^Startdatum\s+\d{2}-\d{2}-\d{4}[\s\S]{0,180}?Einddatum\s+\d{2}-\d{2}-\d{4}\b.*$/i.test(x) ||
     /^Kosten\s*\(\s*\d+\s*\/\s*\d+\s*\)(?:\s+\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4})?$/i.test(x) ||
     /^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/i.test(x) ||
     /^(?:Elektriciteit\s+(?:normaal\/enkel|normaal|enkel|dal)\s+tarief|Gastarief|Terugleverkosten|Distributiesysteembeheer(?:\s*\(transport\))?|Vermindering energiebelasting|Energiebelasting|Vaste leveringskosten)\b.*€/i.test(x) ||
