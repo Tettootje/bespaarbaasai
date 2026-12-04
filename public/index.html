@@ -42,7 +42,7 @@
 <section class="section soft" id="hoe"><div class="wrap"><div class="heading"><div class="kicker">Eenvoudig beginnen</div><h2>Zo werkt Bespaarbaas AI</h2><p>Van een onduidelijke rekening naar een helder overzicht.</p></div><div class="steps"><div class="step"><div class="num">1</div><h3>Upload je rekening</h3><p class="muted">Upload een PDF, JPG of PNG en controleer daarna de uitgelezen gegevens.</p></div><div class="step"><div class="num">2</div><h3>Laat de rekening uitleggen</h3><p class="muted">De AI leest de rekening uit en zet de belangrijkste gegevens overzichtelijk op een rij.</p></div><div class="step"><div class="num">3</div><h3>Bekijk bespaarkansen</h3><p class="muted">Ontvang uitleg en mogelijke aandachtspunten.</p></div></div></div></section>
 
 <section class="section" id="upload"><div class="wrap"><div class="heading"><div class="kicker">Eerste werkende analyse</div><h2>Analyseer je energierekening</h2><p>Upload een energierekening als PDF, JPG of PNG. Bespaarbaas AI haalt de zichtbare gegevens eruit en legt ze uit.</p></div>
-<div class="panel"><h3>Upload je energierekening</h3><p class="muted">PDF, JPG of PNG · maximaal 10 MB · bij PDF worden maximaal 3 pagina's bekeken</p>
+<div class="panel"><h3>Upload je energierekening</h3><p class="muted">PDF, JPG of PNG · maximaal 10 MB · bij PDF worden maximaal 9 pagina's bekeken</p>
 <label class="drop" id="drop"><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><div style="font-size:32px">📄</div><strong>Klik om een bestand te kiezen</strong><span>Of sleep je PDF of foto hierheen</span></label>
 <div class="fileinfo" id="info"></div>
 <label class="analysis-consent"><input id="consent" type="checkbox"><span>Ik geef toestemming om de rekeningafbeelding(en) naar Cloudflare Workers AI te sturen voor analyse. De bestanden worden door deze website niet opgeslagen. Deel bij voorkeur geen BSN, bankrekeningnummer of andere gegevens die niet nodig zijn.</span></label>
@@ -91,28 +91,28 @@ drop.addEventListener('drop',event=>{const file=event.dataTransfer.files[0];if(f
 
 async function imageToDataUrl(file){
   const bitmap=await createImageBitmap(file);
-  const scale=Math.min(1,1600/bitmap.width,2200/bitmap.height);
+  const scale=Math.min(1,1400/bitmap.width,1900/bitmap.height);
   const canvas=document.createElement('canvas');
   canvas.width=Math.max(1,Math.round(bitmap.width*scale));
   canvas.height=Math.max(1,Math.round(bitmap.height*scale));
   canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
   bitmap.close();
-  return canvas.toDataURL('image/jpeg',0.82);
+  return canvas.toDataURL('image/jpeg',0.72);
 }
 async function pdfToDataUrls(file){
   const pdfjs=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs');
   pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
   const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
   const pages=[];
-  for(let pageNumber=1;pageNumber<=Math.min(pdf.numPages,3);pageNumber++){
+  for(let pageNumber=1;pageNumber<=Math.min(pdf.numPages,9);pageNumber++){
     const page=await pdf.getPage(pageNumber);
     const viewport=page.getViewport({scale:1.5});
-    const scale=Math.min(1,1600/viewport.width,2200/viewport.height);
+    const scale=Math.min(1,1400/viewport.width,1900/viewport.height);
     const finalViewport=page.getViewport({scale:1.5*scale});
     const canvas=document.createElement('canvas');
     canvas.width=Math.ceil(finalViewport.width);canvas.height=Math.ceil(finalViewport.height);
     await page.render({canvasContext:canvas.getContext('2d'),viewport:finalViewport}).promise;
-    pages.push(canvas.toDataURL('image/jpeg',0.82));
+    pages.push(canvas.toDataURL('image/jpeg',0.72));
     canvas.width=0;canvas.height=0;
   }
   return {pages,total:pdf.numPages};
@@ -174,7 +174,7 @@ analyzeButton.addEventListener('click',async()=>{
     if(payload.analysis)renderAnalysis(payload.analysis);
     else if(payload.analysisText){const pre=document.createElement('pre');pre.textContent=payload.analysisText;document.getElementById('observations').replaceChildren(pre);resultBox.style.display='block';}
     else throw new Error('De analyse gaf geen leesbaar resultaat terug.');
-    statusBox.textContent='Analyse afgerond. '+(totalPages>3?'De eerste 3 van '+totalPages+' PDF-pagina’s zijn bekeken.':'Controleer de uitgelezen bedragen met je originele rekening.');
+    statusBox.textContent='Analyse afgerond. '+(totalPages>9?'De eerste 9 van '+totalPages+' PDF-pagina’s zijn bekeken.':'Controleer de uitgelezen bedragen met je originele rekening.');
   }catch(error){
     showError(error.message||'Er ging iets mis tijdens de analyse. Probeer het later opnieuw.');
     statusBox.textContent='De analyse kon niet worden afgerond.';
