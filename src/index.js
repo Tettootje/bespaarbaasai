@@ -193,6 +193,7 @@ export default {
 
 Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst, met exact deze velden:
 {
+  "page_type": "summary|electricity_costs|gas_costs|meter_readings|advances|other",
   "supplier": string|null,
   "period": string|null,
   "billing_period": string|null,
@@ -224,7 +225,7 @@ Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst,
   "observations": string[],
   "missing_data": string[]
 }
-Vul cost_rows met iedere afzonderlijke zichtbare kostenregel inclusief exacte deelperiode, oorspronkelijke label en regelbedrag inclusief btw op dezelfde grondslag als het factuurtotaal. Geen subtotalen, totalen, voorschotten of kortingen opnemen. Gebruik reduction met negatief bedrag. Laat onzekere regels weg. Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurtotaal expliciet op deze pagina staat, niet met deelperioden. Noteer in tariff_rows de oorspronkelijke eenheid en tariefbasis exact: unit is uitsluitend kWh of m³ wanneer letterlijk zo vermeld, anders null; basis is per_unit, per_day, per_month of total. Vul alleen levering en energiebelasting per eenheid in tariff_rows wanneer de factuur expliciet een bedrag per kWh of per m³ vermeldt. Dag-, maand- en totaalbedragen nooit omrekenen of als verbruikstarief opslaan. Bij onbekende eenheid, basis of btw-grondslag gebruik null. Vul settlement_direction alleen bij expliciete terugbetaling of bijbetaling. Gebruik getallen zonder euroteken in de numerieke velden. Lees expliciete leveringstarieven per kWh en m³ met alle zichtbare decimalen. Noteer in tariff_details elk zichtbaar leveringstarief met eenheid, periode, normaal/dal indien van toepassing en btw-status indien bekend. Noteer expliciete all-in tarieven apart. Vaste leveringskosten per maand moeten als €/maand worden genoteerd, nooit als €/m³. Gebruik geen maandbedrag als verbruikstarief. Gebruik geen belastingtarief, meterstand of vaste kosten als leveringstarief. Vul de enkelvoudige tariefvelden alleen bij één ondubbelzinnig leveringstarief; bij meerdere tarieven behoud alle details in tariff_details. Vermeld in observations opvallende posten of onduidelijkheden, maar noem iets niet duur of goedkoop zonder vergelijking met een actuele aanbieding. Antwoord in het Nederlands.`;
+Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuuroverzicht. Lees bij kostentabellen eerst alle zichtbare regels en hun periode, ook regels met negatieve bedragen. Vul cost_rows met iedere afzonderlijke zichtbare kostenregel inclusief exacte deelperiode, oorspronkelijke label en regelbedrag inclusief btw op dezelfde grondslag als het factuurtotaal. Geen subtotalen, totalen, voorschotten of kortingen opnemen. Gebruik reduction met negatief bedrag. Laat onzekere regels weg. Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurtotaal expliciet op deze pagina staat, niet met deelperioden. Noteer in tariff_rows de oorspronkelijke eenheid en tariefbasis exact: unit is uitsluitend kWh of m³ wanneer letterlijk zo vermeld, anders null; basis is per_unit, per_day, per_month of total. Vul alleen levering en energiebelasting per eenheid in tariff_rows wanneer de factuur expliciet een bedrag per kWh of per m³ vermeldt. Dag-, maand- en totaalbedragen nooit omrekenen of als verbruikstarief opslaan. Bij onbekende eenheid, basis of btw-grondslag gebruik null. Vul settlement_direction alleen bij expliciete terugbetaling of bijbetaling. Gebruik getallen zonder euroteken in de numerieke velden. Lees expliciete leveringstarieven per kWh en m³ met alle zichtbare decimalen. Noteer in tariff_details elk zichtbaar leveringstarief met eenheid, periode, normaal/dal indien van toepassing en btw-status indien bekend. Noteer expliciete all-in tarieven apart. Vaste leveringskosten per maand moeten als €/maand worden genoteerd, nooit als €/m³. Gebruik geen maandbedrag als verbruikstarief. Gebruik geen belastingtarief, meterstand of vaste kosten als leveringstarief. Vul de enkelvoudige tariefvelden alleen bij één ondubbelzinnig leveringstarief; bij meerdere tarieven behoud alle details in tariff_details. Vermeld in observations opvallende posten of onduidelijkheden, maar noem iets niet duur of goedkoop zonder vergelijking met een actuele aanbieding. Antwoord in het Nederlands.`;
 
       try {
         // PDF text is optional evidence, not an instruction to the model.
@@ -296,7 +297,7 @@ Uitlezingen per pagina:
 ${pageResults.map((value, index) => "PAGINA " + (index + 1) + ":\\n" + value).join("\\n\\n")}
 
 Schema:
-${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields") + 1)}`;
+${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul cost_rows") + 1)}`;
         const mergedResult = await env.AI.run(MODEL, {
           messages: [
             { role: "system", content: "Je combineert nauwkeurig uitlezingen van Nederlandse energierekeningen. Verzin geen gegevens en tel geen totalen dubbel." },
@@ -309,10 +310,14 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields")
         if (!mergedText) return json({ error: "De afzonderlijke pagina's zijn gelezen, maar het samenvoegen van de resultaten is mislukt." }, 502);
         const analysis = parseModelJson(mergedText);
         if (!analysis) return json({ analysisText: mergedText });
-        const extracted = pageResults.map(parseModelJson);
+        const extracted = pageResults.map((value, index) => {
+          const page = parseModelJson(value);
+          if (page && Array.isArray(page.cost_rows)) page.cost_rows = page.cost_rows.map(row => ({...row, source_page: index + 1}));
+          return page;
+        });
         // Page 1 is the invoice summary. Prefer its explicitly stated annual totals
         // over readings or partial-period amounts extracted from detail pages.
-        const summary = extracted[0] || {};
+        const summary = extracted.find(p => p?.page_type === "summary") || {};
         const summaryFields = ["supplier","period","billing_period","electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3","electricity_total_eur","gas_total_eur","total_energy_costs_eur","advances_paid_eur","discount_eur","refund_or_amount_due_eur"];
         for (const field of summaryFields) {
           if (summary[field] !== null && summary[field] !== undefined && summary[field] !== "") analysis[field] = summary[field];
