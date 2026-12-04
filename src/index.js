@@ -436,7 +436,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
             const meterRanges = extractMeterPeriodRanges(pageText);
             if (meterRanges.length) {
               parsed.meter_period_ranges = meterRanges;
-              if (parsed.page_type==="other" || !parsed.page_type) parsed.page_type="meter_readings";
+              parsed.page_type="meter_readings";
             }
           }
           return json({pageResult:JSON.stringify(retryCosts ? combineRetryRows(parseModelJson(body.original), parsed) : applyPdfEvidence(parsed))});
