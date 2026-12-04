@@ -75,10 +75,11 @@ export function combineRetryRows(original, retry) {
       ["summary","meter_readings","advances"].includes(original.page_type)) return original;
   const before = Array.isArray(original.cost_rows) ? original.cost_rows : [];
   const after = Array.isArray(retry.cost_rows) ? retry.cost_rows : [];
+  const commodity = retry.page_type === "gas_costs" ? "gas" : "electricity";
   const key = r => JSON.stringify([r?.commodity,r?.kind,r?.period,r?.label]);
   const rows = new Map(before.map(r=>[key(r),r]));
   for (const row of after) {
-    if (!row || row.commodity !== (original.page_type==="gas_costs"?"gas":"electricity")) continue;
+    if (!row || row.commodity !== commodity) continue;
     if (rows.has(key(row)) && rows.get(key(row)).amount !== row.amount) return original;
     if (!rows.has(key(row))) rows.set(key(row),row);
   }
