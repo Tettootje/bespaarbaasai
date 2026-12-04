@@ -21,3 +21,10 @@ test('static asset responses include baseline browser security headers',()=>{
  assert.equal(response.headers.get('referrer-policy'),'strict-origin-when-cross-origin');
  assert.equal(response.headers.get('permissions-policy'),'camera=(), microphone=(), geolocation=()');
 });
+
+test('interrupted upload returns a controlled validation error and releases stream lock',async()=>{
+ const body=new ReadableStream({start(controller){controller.error(new Error('connection lost'));}});
+ const request=new Request('https://example.test',{method:'POST',body,duplex:'half'});
+ assert.deepEqual(await readJsonBodyLimited(request,100),{error:'invalid'});
+ assert.equal(request.body.locked,false);
+});
