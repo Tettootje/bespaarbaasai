@@ -219,8 +219,8 @@ function renderAnalysis(data){
   if(Array.isArray(data.tariff_details)&&data.tariff_details.length){
     const heading=document.createElement('h4');heading.textContent='Tarieven per periode';observations.append(heading);
     const tariffs=document.createElement('ul');tariffs.className='analysis-list';
-    data.tariff_details.forEach(item=>{if(typeof item==='string'){const li=document.createElement('li');li.textContent=item;tariffs.append(li);}});
-    observations.append(tariffs);
+    data.tariff_details.forEach(item=>{if(typeof item==='string'&&/(?:\/|per\s*)(?:kwh|m³|m3)\b/i.test(item)&&!/(?:per\s*dag|\/dag|per\s*maand|\/maand)/i.test(item)){const li=document.createElement('li');li.textContent=item;tariffs.append(li);}});
+    if(tariffs.childElementCount)observations.append(tariffs);else heading.remove();
   }
   if(Array.isArray(data.missing_data)&&data.missing_data.length){
     const missing=document.createElement('p');missing.className='analysis-note';missing.textContent='Niet duidelijk op de rekening: '+[...new Set(data.missing_data.filter(k=>!Object.hasOwn(fieldLabels,k)||data[k]==null).map(k=>fieldLabels[k]||'overige factuurdetails'))].join(', ');observations.append(missing);
