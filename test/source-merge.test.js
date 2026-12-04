@@ -1,9 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker,{mergeSourceFields,combineRetryRows} from "../src/index.js";
+import worker,{mergeSourceFields,combineRetryRows,reconcileCostRows} from "../src/index.js";
 const summary={page_type:"summary",supplier:"Voorbeeld Energie",electricity_total_eur:120,gas_total_eur:80,advances_paid_eur:250,discount_eur:10,refund_or_amount_due_eur:60,settlement_direction:"refund"};
 const row=(commodity,kind,amount)=>({commodity,kind,amount,period:"01-01-2025 tot 31-12-2025",label:kind});
 test("summary can be last; partial totals do not override it",()=>{const a=mergeSourceFields([{page_type:"gas_costs",gas_total_eur:30},summary]);assert.equal(a.gas_total_eur,80);assert.equal(a.total_energy_costs_eur,200);});
 test("conflicting explicit totals remain unknown",()=>{assert.equal(mergeSourceFields([summary,{annual_total_fields:["advances_paid_eur"],advances_paid_eur:100}]).advances_paid_eur,null);});
 test("retry recovers gas rows on unclassified page",()=>{const a=combineRetryRows({page_type:"other"},{page_type:"gas_costs",cost_rows:[row("gas","network",20)]});assert.equal(a.cost_rows.length,1);});
 test("merge endpoint reconciles full cost rows without any AI call",async()=>{const pages=[{page_type:"electricity_costs",cost_rows:[row("electricity","supply",90),row("electricity","network",30)]},{page_type:"gas_costs",cost_rows:[row("gas","supply",60),row("gas","network",20)]},summary];const response=await worker.fetch(new Request("https://example.test/api/analyze-energy",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({mode:"merge",results:pages.map(p=>JSON.stringify(p))})}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>{throw Error("unexpected AI call");}}});assert.equal(response.status,200);const {analysis}=await response.json();assert.equal(analysis.network_costs_eur,30);assert.equal(analysis.gas_network_costs_eur,20);assert.equal(analysis.refund_or_amount_due_eur,60);});
+
+test("reconcile accepts exact duplicate rows and negative tax reduction",()=>{
+ const a={electricity_total_eur:100,gas_total_eur:80,observations:[]};
+ const pages=[{page_type:"electricity_costs",cost_rows:[row("electricity","supply",120),row("electricity","network",10),row("electricity","tax", -30),row("electricity","tax",-30)]},{page_type:"gas_costs",cost_rows:[row("gas","supply",70),row("gas","network",10)]}];
+ reconcileCostRows(a,pages);
+ assert.equal(a.network_costs_eur,10);assert.equal(a.electricity_tax_eur,-30);assert.equal(a.gas_network_costs_eur,10);
+});
+test("reconcile rejects conflicting duplicate line amounts",()=>{
+ const a={electricity_total_eur:100,gas_total_eur:80,observations:[]};
+ const pages=[{page_type:"electricity_costs",cost_rows:[row("electricity","supply",120),row("electricity","network",10),row("electricity","tax",-30),{...row("electricity","tax",-29),source_page:4}]},{page_type:"gas_costs",cost_rows:[row("gas","supply",70),row("gas","network",10)]}];
+ reconcileCostRows(a,pages);assert.equal(a.network_costs_eur,null);assert.ok(a.cost_diagnostics.electricity.invalid);
+});
+test("reconcile rejects missing period instead of guessing",()=>{
+ const a={electricity_total_eur:100,gas_total_eur:80,observations:[]};
+ const pages=[{page_type:"electricity_costs",cost_rows:[{...row("electricity","supply",120),period:""},row("electricity","network",10),row("electricity","tax",-30)]},{page_type:"gas_costs",cost_rows:[row("gas","supply",70),row("gas","network",10)]}];
+ reconcileCostRows(a,pages);assert.equal(a.network_costs_eur,null);assert.ok(a.cost_diagnostics.electricity.invalid);
+});
