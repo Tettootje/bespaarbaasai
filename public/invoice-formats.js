@@ -248,5 +248,5 @@ export async function convertFile(file,remaining,{image,pdf},depth=0){
   return result(textPages(bodyText,remaining),undefined,[mail.text?.trim()?"Platte e-mailtekst verwerkt.":"HTML-tekst uit e-mail verwerkt."]);
  }
  const value=await documentText(file,ext);
- return result(textPages(value,remaining),undefined,["Tekstweergave van "+ext.toUpperCase()+"; afbeeldingen, opmaak en niet-berekende formules worden niet overgenomen. Controleer het origineel."]);
+ return result(textPages(value,remaining),undefined,["Tekstweergave van "+ext.toUpperCase()+"; afbeeldingen, opmaak en niet-berekende formules worden niet overgenomen. Controleer het origineel.",...(["xml","ubl"].includes(ext)?["In XML ingebedde PDF- of afbeeldingsbijlagen worden niet automatisch losgemaakt. Upload die bijlage apart als PDF of foto."]:[])]);
 }
