@@ -390,3 +390,66 @@ test("retry chooses one coherent row set instead of appending the second read",(
  const merged=combineRetryRows(first,retry);
  assert.equal(merged.cost_rows.length,2);
 });
+
+test("Budget Thuis two-period arithmetic reconciles exactly without duplicated page rows",()=>{
+ const a={electricity_total_eur:451.31,gas_total_eur:813.48,observations:[]};
+ const e1="07-08-2025 tot 07-08-2026",e2="07-08-2026 tot 08-08-2026";
+ const g1=e1,g2=e2;
+ const pages=[
+  {page_type:"electricity_costs",cost_rows:[
+   row("electricity","supply",60.62,"Elektriciteit normaal/enkel tarief",e1),
+   row("electricity","feed_in",348.04,"Terugleverkosten",e1),
+   row("electricity","network",469.07,"Distributiesysteembeheer (transport)",e1),
+   row("electricity","tax",88.89,"Energiebelasting",e1),
+   row("electricity","reduction",-631.47,"Vermindering energiebelasting",e1),
+   row("electricity","fixed",107.88,"Vaste leveringskosten aug 2025 t/m jul 2026",e1)
+  ],tariff_rows:[
+   {commodity:"electricity",period:e1,label:"Elektriciteit normaal/enkel tarief",supply:0.07924,tax:null,vat_included:true,unit:"kWh",basis:"per_unit"},
+   {commodity:"electricity",period:e1,label:"Energiebelasting",supply:null,tax:0.1162,vat_included:true,unit:"kWh",basis:"per_unit"}
+  ]},
+  {page_type:"electricity_costs",cost_rows:[
+   row("electricity","feed_in",0.70,"Terugleverkosten",e2),
+   row("electricity","network",1.31,"Distributiesysteembeheer (transport)",e2),
+   row("electricity","tax",0,"Energiebelasting",e2),
+   row("electricity","reduction",-1.72,"Vermindering energiebelasting",e2),
+   row("electricity","fixed",7.99,"Vaste leveringskosten aug 2026",e2)
+  ],tariff_rows:[
+   {commodity:"electricity",period:e2,label:"Energiebelasting",supply:null,tax:0,vat_included:true,unit:"kWh",basis:"per_unit"}
+  ]},
+  {page_type:"gas_costs",cost_rows:[
+   row("gas","supply",199.44,"Gastarief",g1),
+   row("gas","network",185,"Distributiesysteembeheer (transport)",g1),
+   row("gas","tax",311.19,"Energiebelasting",g1),
+   row("gas","fixed",107.88,"Vaste leveringskosten aug 2025 t/m jul 2026",g1)
+  ],tariff_rows:[
+   {commodity:"gas",period:g1,label:"Gastarief",supply:0.45924,tax:null,vat_included:true,unit:"m³",basis:"per_unit"},
+   {commodity:"gas",period:g1,label:"Energiebelasting",supply:null,tax:0.71656,vat_included:true,unit:"m³",basis:"per_unit"}
+  ]},
+  {page_type:"gas_costs",cost_rows:[
+   row("gas","supply",0.71,"Gastarief",g2),
+   row("gas","network",0.52,"Distributiesysteembeheer (transport)",g2),
+   row("gas","tax",0.75,"Energiebelasting",g2),
+   row("gas","fixed",7.99,"Vaste leveringskosten aug 2026",g2)
+  ],tariff_rows:[
+   {commodity:"gas",period:g2,label:"Gastarief",supply:0.69004,tax:null,vat_included:true,unit:"m³",basis:"per_unit"},
+   {commodity:"gas",period:g2,label:"Energiebelasting",supply:null,tax:0.72892,vat_included:true,unit:"m³",basis:"per_unit"}
+  ]}
+ ];
+ const merged=mergeSourceFields(pages);
+ a.tariff_rows=merged.tariff_rows;
+ reconcileCostRows(a,pages);
+ assert.equal(a.cost_diagnostics.electricity.difference_eur,0);
+ assert.equal(a.cost_diagnostics.gas.difference_eur,0);
+ assert.equal(a.electricity_supply_costs_eur,60.62);
+ assert.equal(a.feed_in_costs_eur,348.74);
+ assert.equal(a.network_costs_eur,470.38);
+ assert.equal(a.electricity_tax_eur,88.89);
+ assert.equal(a.tax_reduction_eur,-633.19);
+ assert.equal(a.fixed_electricity_costs_eur,115.87);
+ assert.equal(a.gas_supply_costs_eur,200.15);
+ assert.equal(a.gas_network_costs_eur,185.52);
+ assert.equal(a.gas_tax_eur,311.94);
+ assert.equal(a.fixed_gas_costs_eur,115.87);
+ assert.equal(merged.gas_rate_eur_m3_status,"multiple");
+ assert.equal(merged.tariff_rows.filter(r=>r.commodity==="gas"&&r.supply!==null).length,2);
+});
