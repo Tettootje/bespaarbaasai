@@ -136,16 +136,12 @@ function quantity(value,unit){
   const n=Number(value);return Number.isFinite(n)?new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}).format(n)+' '+unit:String(value);
 }
 function metric(label,value){const div=document.createElement('div');div.className='analysis-metric';const small=document.createElement('small');small.textContent=label;const strong=document.createElement('strong');strong.textContent=value;div.append(small,strong);return div;}
+const fieldLabels={supplier:'Leverancier',billing_period:'Rekeningperiode',period:'Rekeningperiode',electricity_import_kwh:'Stroom afgenomen',electricity_feed_in_kwh:'Stroom teruggeleverd',electricity_net_kwh:'Netto stroomverbruik',gas_m3:'Gasverbruik',electricity_rate_eur_kwh:'Stroomtarief',gas_rate_eur_m3:'Gastarief',electricity_total_eur:'Elektriciteitskosten',gas_total_eur:'Gaskosten',total_energy_costs_eur:'Totale energiekosten',feed_in_costs_eur:'Terugleverkosten',network_costs_eur:'Netbeheerkosten stroom',gas_network_costs_eur:'Netbeheerkosten gas',electricity_tax_eur:'Energiebelasting stroom',gas_tax_eur:'Energiebelasting gas',tax_reduction_eur:'Vermindering energiebelasting',fixed_electricity_costs_eur:'Vaste leveringskosten stroom',fixed_gas_costs_eur:'Vaste leveringskosten gas',advances_paid_eur:'Betaalde voorschotten',discount_eur:'Korting',refund_or_amount_due_eur:'Terugbetaling / bijbetaling'};
 function renderAnalysis(data){
   data={...data};
-  const num=value=>value===null||value===undefined||value===""?null:Number(value);
+  const num=value=>typeof value==="number"&&Number.isFinite(value)?value:null;
   if(num(data.total_energy_costs_eur)===null && num(data.electricity_total_eur)!==null && num(data.gas_total_eur)!==null){
     data.total_energy_costs_eur=Number((num(data.electricity_total_eur)+num(data.gas_total_eur)).toFixed(2));
-  }
-  if(num(data.advances_paid_eur)===null && Array.isArray(data.observations)){
-    const note=data.observations.find(item=>/termijnbedrag|termijnbedragen|voorschot/i.test(String(item)));
-    const match=String(note||"").match(/€\\s*([0-9.]+(?:,[0-9]{2})?)/);
-    if(match)data.advances_paid_eur=Number(match[1].replace(/\\./g,"").replace(",","."));
   }
   const metrics=document.getElementById('metrics');metrics.replaceChildren();
   const values=[
@@ -181,6 +177,40 @@ function renderAnalysis(data){
   if(items.length===0){const li=document.createElement('li');li.textContent='Geen specifieke aandachtspunten uit de uitlezing beschikbaar.';list.append(li);}
   items.forEach(item=>{const li=document.createElement('li');li.textContent=String(item);list.append(li);});
   observations.append(list);
+  const checkTitle=document.createElement('h4');checkTitle.textContent='Rekencontrole';observations.append(checkTitle);
+  const check=document.createElement('ul');check.className='analysis-list';observations.append(check);
+  const addCheck=message=>{const li=document.createElement('li');li.textContent=message;check.append(li);};
+  const known=(...keys)=>keys.every(k=>num(data[k])!==null);
+  if(known('electricity_import_kwh','electricity_feed_in_kwh','electricity_net_kwh')){
+    const expected=data.electricity_import_kwh-data.electricity_feed_in_kwh;
+    addCheck(Math.abs(expected-data.electricity_net_kwh)<=1?'Netto stroomverbruik sluit rekenkundig aan.':'Let op: netto stroomverbruik wijkt af van afname min teruglevering.');
+  }else addCheck('Stroomverbruik kan nog niet volledig worden gecontroleerd.');
+  if(known('electricity_total_eur','gas_total_eur','total_energy_costs_eur')){
+    addCheck(Math.abs(data.electricity_total_eur+data.gas_total_eur-data.total_energy_costs_eur)<0.02?'Stroom- en gaskosten sluiten aan op het totaal.':'Let op: stroom- en gaskosten sluiten niet aan op het totaal.');
+  }
+  if(known('total_energy_costs_eur','advances_paid_eur','discount_eur','refund_or_amount_due_eur')){
+    const balance=data.advances_paid_eur+data.discount_eur-data.total_energy_costs_eur;
+    const direction=balance>=0?'refund':'due';
+    const ok=Math.abs(Math.abs(balance)-Math.abs(data.refund_or_amount_due_eur))<0.02 && (!data.settlement_direction||data.settlement_direction===direction);
+    addCheck((ok?'Eindafrekening sluit rekenkundig aan volgens deze posten.':'Let op: eindafrekening sluit niet aan. Controleer voorschotten, korting en eventuele andere posten.')+' Berekend: '+euro(Math.abs(balance))+(balance>=0?' terug te ontvangen.':' bij te betalen.'));
+  }else addCheck('Eindafrekening kan nog niet volledig worden gecontroleerd.');
+  const edit=document.createElement('details');edit.style.margin='16px 0';const summary=document.createElement('summary');summary.textContent='Bedragen zelf corrigeren';edit.append(summary);
+  const hint=document.createElement('p');hint.textContent='Neem de juiste cijfers over van je factuur. Gebruik een komma of punt als decimaalteken, zonder duizendtallen. Leeg betekent onbekend. Correcties blijven alleen op deze pagina.';edit.append(hint);
+  const inputs={};
+  for(const [key,label] of Object.entries(fieldLabels)){
+    if(['supplier','period','billing_period'].includes(key))continue;
+    const wrapper=document.createElement('label');wrapper.style.display='block';wrapper.style.margin='8px 0';wrapper.textContent=label+' ';
+    const field=document.createElement('input');field.type='text';field.inputMode='decimal';field.value=num(data[key])===null?'':String(data[key]).replace('.',',');field.style.maxWidth='100%';field.setAttribute('aria-label',label);wrapper.append(field);edit.append(wrapper);inputs[key]=field;
+  }
+  const save=document.createElement('button');save.type='button';save.className='btn primary';save.textContent='Correcties toepassen';edit.append(save);
+  const feedback=document.createElement('p');edit.append(feedback);
+  save.addEventListener('click',()=>{const corrected={...data};for(const [key,field] of Object.entries(inputs)){const raw=field.value.trim();if(raw&&!/^-?[0-9]+(?:[.,][0-9]+)?$/.test(raw)){feedback.textContent='Ongeldig getal bij '+fieldLabels[key];return;}corrected[key]=raw?Number(raw.replace(',','.')):null;}corrected.observations=[...items,'Bedragen handmatig gecontroleerd of aangepast door de gebruiker.'];renderAnalysis(corrected);});
+  observations.append(edit);
+  if(Array.isArray(data.tariff_rows)&&data.tariff_rows.length){
+    const heading=document.createElement('h4');heading.textContent='Leveringstarieven en energiebelasting';observations.append(heading);
+    const rows=document.createElement('ul');rows.className='analysis-list';
+    for(const row of data.tariff_rows){if(!row||!['electricity','gas'].includes(row.commodity))continue;const unit=row.commodity==='gas'?'m³':'kWh';const li=document.createElement('li');let value=(row.commodity==='gas'?'Gas':'Stroom')+' – '+(row.period||'periode onbekend')+' '+(row.label||'')+': levering '+tariff(row.supply,unit)+', belasting '+tariff(row.tax,unit);if(typeof row.vat_included==='boolean'&&num(row.supply)!==null&&num(row.tax)!==null)value+=', samen '+tariff(row.supply+row.tax,unit)+(row.vat_included?' incl. btw':' excl. btw');else value+='; btw-grondslag of tarief onduidelijk, geen gecombineerd tarief.';li.textContent=value;rows.append(li);}observations.append(rows);
+  }
   if(Array.isArray(data.tariff_details)&&data.tariff_details.length){
     const heading=document.createElement('h4');heading.textContent='Tarieven per periode';observations.append(heading);
     const tariffs=document.createElement('ul');tariffs.className='analysis-list';
@@ -188,7 +218,7 @@ function renderAnalysis(data){
     observations.append(tariffs);
   }
   if(Array.isArray(data.missing_data)&&data.missing_data.length){
-    const missing=document.createElement('p');missing.className='analysis-note';missing.textContent='Niet duidelijk op de rekening: '+data.missing_data.join(', ');observations.append(missing);
+    const missing=document.createElement('p');missing.className='analysis-note';missing.textContent='Niet duidelijk op de rekening: '+[...new Set(data.missing_data.filter(k=>!Object.hasOwn(fieldLabels,k)||data[k]==null).map(k=>fieldLabels[k]||'overige factuurdetails'))].join(', ');observations.append(missing);
   }
   resultBox.style.display='block';
 }
