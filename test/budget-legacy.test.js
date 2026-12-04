@@ -25,6 +25,23 @@ assert.equal(result.discount_eur,0);
 assert.equal(result.billing_period,'05-09-2023 tot 07-08-2024');
 assert.equal(result.refund_or_amount_due_eur,1363.09);
 });
+test('Budget cost pages parse when supplier branding appears only on another invoice page',()=>{
+const gas=page('Verbruik Gas
+Startdatum 05-09-2023 Einddatum 07-08-2024 Verbruik in m³
+Meterstanden 67.896 (K) 68.304 (K) 408
+Totaal verbruik * 407,47
+Leveringskosten
+Hoeveelheid (Gemiddeld) tarief incl. btw Bedrag
+Gastarief 407,47 m³ € 0,20330 € 82,84
+Energiebelasting 407,47 m³ € 0,66215 € 269,81
+Netbeheer (transport) 337 dagen € 0,47427 € 159,83
+Vaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00
+Totaal gas € 581,48');
+assert.ok(gas);
+assert.equal(gas.page_type,'gas_costs');
+assert.equal(gas.pdf_cost_subtotal_eur,581.48);
+assert.equal(gas.cost_rows.reduce((sum,row)=>sum+Math.round(row.amount*100),0),58148);
+});
 test('supplier footer evidence excludes remaining footer text',()=>{
 assert.equal(filter(['Budget Energie Reguliersdwarsstraat 58A IBAN example','www.budgetthuis.nl/energie 1017 BM Amsterdam']), 'Budget Energie\nBudget Energie');
 });
