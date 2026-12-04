@@ -439,7 +439,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           if(meterRanges.length) return json({pageResult:JSON.stringify({page_type:"meter_readings",meter_period_ranges:meterRanges})});
         }
         const pageResults = mergeOnly ? [...body.results] : [];
-        for (let index = 0; !mergeOnly && index < body.pages.length; index++) {
+        const analysePage = async index => {
           const pagePrompt = prompt.replace(
             "Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening.",
             "Analyseer uitsluitend deze ene pagina (" + (index + 1) + " van " + body.pages.length + ") van een Nederlandse energierekening. Haal alleen gegevens uit deze pagina. Laat velden die niet op deze pagina staan null en zet ze niet in missing_data als ze mogelijk op een andere pagina staan."
@@ -448,7 +448,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
             messages: [
               { role: "system", content: "Je bent een nauwkeurige uitlezer van Nederlandse energierekeningen. Je bent voorzichtig met onzekerheid en geeft nooit verzonnen cijfers." },
               { role: "user", content: [
-                { type: "text", text: retryCosts ? "Lees uitsluitend de zichtbare kostentabel op deze Nederlandse energiefactuur. Negeer meterstanden, voorschotten en tarieven per eenheid. Geef uitsluitend geldig JSON met exact deze structuur. page_type moet exact één van deze waarden zijn: electricity_costs, gas_costs, other. Iedere cost_rows-regel moet commodity exact electricity of gas bevatten. kind moet exact één van deze waarden zijn: supply, feed_in, network, tax, reduction, fixed. Voorbeeld van één regel: {\"page_type\":\"electricity_costs\",\"cost_rows\":[{\"commodity\":\"electricity\",\"kind\":\"network\",\"period\":\"07-08-2025 tot 07-08-2026\",\"label\":\"Distributiesysteembeheer\",\"amount\":123.45}]}. Gebruik geen andere waarden en schrijf geen uitleg buiten het JSON-object. Lees de laatste geldkolom per afzonderlijke kostenregel, niet het eenheidstarief. Neem alle zichtbare deelperioden en alle afzonderlijke regels mee. Gebruik het bedrag inclusief btw als dat zo op de factuur staat. Neem negatieve vermindering van energiebelasting met minteken over. Geen subtotalen of eindtotalen opnemen. Als de pagina geen kostentabel bevat, geef page_type other en een lege cost_rows-array. Gebruik uitsluitend zichtbare bedragen en periodes; verzin niets." : pagePrompt },
+                { type: "text", text: retryCosts ? "Lees uitsluitend de zichtbare kostentabel op deze Nederlandse energiefactuur. Negeer meterstanden, voorschotten en tarieven per eenheid. Geef uitsluitend geldig JSON met exact deze structuur. page_type moet exact één van deze waarden zijn: electricity_costs, gas_costs, other. Iedere cost_rows-regel moet commodity exact electricity of gas bevatten. kind moet exact één van deze waarden zijn: supply, feed_in, network, tax, reduction, fixed. Voorbeeld van één regel: {\"page_type\":\"electricity_costs\",\"cost_rows\":[{\"commodity\":\"electricity\",\"kind\":\"network\",\"period\":\"07-08-2025 tot 08-08-2026\",\"label\":\"Distributiesysteembeheer\",\"amount\":123.45}]}. Gebruik geen andere waarden en schrijf geen uitleg buiten het JSON-object. Lees de laatste geldkolom per afzonderlijke kostenregel, niet het eenheidstarief. Neem alle zichtbare deelperioden en alle afzonderlijke regels mee. Gebruik het bedrag inclusief btw als dat zo op de factuur staat. Neem negatieve vermindering van energiebelasting met minteken over. Geen subtotalen of eindtotalen opnemen. Als de pagina geen kostentabel bevat, geef page_type other en een lege cost_rows-array. Gebruik uitsluitend zichtbare bedragen en periodes; verzin niets." : pagePrompt },
                 { type: "image_url", image_url: { url: body.pages[index] } }
               ] }
             ],
@@ -458,9 +458,18 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           const pageText = extractText(pageResult);
           if (!pageText) {
             const keys = pageResult && typeof pageResult === "object" ? Object.keys(pageResult).join(", ") : typeof pageResult;
-            return json({ error: "De AI kon pagina " + (index + 1) + " niet uitlezen. Antwoordvelden: " + keys + ". Probeer die pagina afzonderlijk." }, 502);
+            throw new Error("De AI kon pagina " + (index + 1) + " niet uitlezen. Antwoordvelden: " + keys + ". Probeer die pagina afzonderlijk.");
           }
-          pageResults.push(pageText);
+          return pageText;
+        };
+        // Bounded parallelism reduces wait time while avoiding a burst of nine AI requests.
+        for (let start = 0; !mergeOnly && start < body.pages.length; start += 3) {
+          const indices = Array.from({length:Math.min(3,body.pages.length-start)},(_,offset)=>start+offset);
+          try {
+            pageResults.push(...await Promise.all(indices.map(analysePage)));
+          } catch (error) {
+            return json({error:error instanceof Error?error.message:"Een factuurpagina kon niet worden uitgelezen. Probeer het opnieuw."},502);
+          }
         }
 
         if (pageOnly) {
