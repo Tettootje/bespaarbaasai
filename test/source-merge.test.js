@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker,{mergeSourceFields,combineRetryRows,reconcileCostRows,extractMeterPeriodRanges} from "../src/index.js";
+import worker,{mergeSourceFields,combineRetryRows,reconcileCostRows,extractMeterPeriodRanges,extractVerifiedCostRows} from "../src/index.js";
 const summary={page_type:"summary",supplier:"Voorbeeld Energie",electricity_total_eur:120,gas_total_eur:80,advances_paid_eur:250,discount_eur:10,refund_or_amount_due_eur:60,settlement_direction:"refund"};
 const row=(commodity,kind,amount)=>({commodity,kind,amount,period:"01-01-2025 tot 31-12-2025",label:kind});
 test("summary can be last; partial totals do not override it",()=>{const a=mergeSourceFields([{page_type:"gas_costs",gas_total_eur:30},summary]);assert.equal(a.gas_total_eur,80);assert.equal(a.total_energy_costs_eur,200);});
@@ -175,4 +175,71 @@ test("reconciles the actual two-period Budget Thuis electricity and gas cost pag
  assert.equal(a.gas_network_costs_eur,185.52);
  assert.equal(a.gas_tax_eur,311.94);
  assert.equal(a.fixed_gas_costs_eur,115.87);
+});
+
+test("verifies actual Budget Thuis electricity and gas cost pages against printed subtotals",()=>{
+ const electricity1=extractVerifiedCostRows(`Specificatie Elektriciteit
+Kosten (1/2) 07-08-2025 tot 07-08-2026
+Elektriciteit normaal/enkel tarief 765 kWh € 0,07924 € 60,62
+Terugleverkosten 365 dagen € 0,95 € 348,04
+Distributiesysteembeheer (transport) 365 dagen € 1,28512 € 469,07
+Energiebelasting 765 kWh € 0,11620 € 88,89
+Vermindering energiebelasting 365 dagen € -1,73005 € -631,47
+Vaste leveringskosten aug 2025 t/m jul 2026 € 8,99 € 107,88
+Subtotaal elektriciteit (1/2) € 443,03`);
+ const electricity2=extractVerifiedCostRows(`Specificatie Elektriciteit
+Kosten (2/2) 07-08-2026 tot 08-08-2026
+Terugleverkosten 1 dagen € 0,70 € 0,70
+Distributiesysteembeheer (transport) 1 dagen € 1,31000 € 1,31
+Energiebelasting 0 kWh € 0,00000 € 0,00
+Vermindering energiebelasting 1 dagen € -1,72000 € -1,72
+Vaste leveringskosten aug 2026 € 7,99 € 7,99
+Subtotaal elektriciteit (2/2) € 8,28`);
+ const gas1=extractVerifiedCostRows(`Specificatie Gas
+Kosten (1/2) 07-08-2025 tot 07-08-2026
+Gastarief 434,28 m³ € 0,45924 € 199,44
+Distributiesysteembeheer (transport) 365 dagen € 0,50685 € 185,00
+Energiebelasting 434,28 m³ € 0,71656 € 311,19
+Vaste leveringskosten aug 2025 t/m jul 2026 € 8,99 € 107,88
+Subtotaal gas (1/2) € 803,51`);
+ const gas2=extractVerifiedCostRows(`Specificatie Gas
+Kosten (2/2) 07-08-2026 tot 08-08-2026
+Gastarief 1,03 m³ € 0,69004 € 0,71
+Distributiesysteembeheer (transport) 1 dagen € 0,52000 € 0,52
+Energiebelasting 1,03 m³ € 0,72892 € 0,75
+Vaste leveringskosten aug 2026 € 7,99 € 7,99
+Subtotaal gas (2/2) € 9,97`);
+ assert.equal(electricity1.pdf_cost_subtotal_eur,443.03);
+ assert.equal(electricity2.pdf_cost_subtotal_eur,8.28);
+ assert.equal(gas1.pdf_cost_subtotal_eur,803.51);
+ assert.equal(gas2.pdf_cost_subtotal_eur,9.97);
+ assert.deepEqual([electricity1.cost_rows.length,electricity2.cost_rows.length,gas1.cost_rows.length,gas2.cost_rows.length],[6,5,4,4]);
+ const a={electricity_total_eur:451.31,gas_total_eur:813.48,observations:[]};
+ reconcileCostRows(a,[electricity1,electricity2,gas1,gas2]);
+ assert.equal(a.cost_diagnostics.electricity.difference_eur,0);
+ assert.equal(a.cost_diagnostics.gas.difference_eur,0);
+ assert.equal(a.cost_diagnostics.electricity.invalid,false);
+ assert.equal(a.cost_diagnostics.gas.invalid,false);
+ assert.equal(a.electricity_supply_costs_eur,60.62);
+ assert.equal(a.feed_in_costs_eur,348.74);
+ assert.equal(a.network_costs_eur,470.38);
+ assert.equal(a.electricity_tax_eur,88.89);
+ assert.equal(a.tax_reduction_eur,-633.19);
+ assert.equal(a.fixed_electricity_costs_eur,115.87);
+ assert.equal(a.gas_supply_costs_eur,200.15);
+ assert.equal(a.gas_network_costs_eur,185.52);
+ assert.equal(a.gas_tax_eur,311.94);
+ assert.equal(a.fixed_gas_costs_eur,115.87);
+});
+test("does not trust PDF cost rows when their printed subtotal does not reconcile",()=>{
+ const result=extractVerifiedCostRows(`Specificatie Gas
+Kosten (1/2) 07-08-2025 tot 07-08-2026
+Gastarief 100 m³ € 0,50 € 50,00
+Subtotaal gas (1/2) € 51,00`);
+ assert.equal(result,null);
+});
+test("does not merge AI retry rows into PDF-subtotal-verified rows",()=>{
+ const original={page_type:"gas_costs",pdf_cost_rows_verified:true,cost_rows:[row("gas","supply",50)]};
+ const retry={page_type:"gas_costs",cost_rows:[row("gas","supply",51)]};
+ assert.deepEqual(combineRetryRows(original,retry),original);
 });
