@@ -581,7 +581,7 @@ export default {
       if (request.method !== "POST") return json({ error: "Gebruik de POST-methode." }, 405);
       const origin = request.headers.get("Origin");
       if (origin && origin !== url.origin) return json({ error: "Dit verzoek is niet toegestaan." }, 403);
-      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) return json({ error: "Gebruik een JSON-verzoek." }, 415);
+      if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) return json({ error: "Gebruik een JSON-verzoek." }, 415);
       const length = Number(request.headers.get("content-length") || 0);
       if (Number.isFinite(length) && length > MAX_BODY_BYTES) return json({ error: "De upload is te groot. Kies een kleiner bestand." }, 413);
       if (!env.AI) return json({ error: "De AI-koppeling is nog niet actief. Probeer het later opnieuw." }, 503);
