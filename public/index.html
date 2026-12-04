@@ -42,8 +42,8 @@
 <section class="section soft" id="hoe"><div class="wrap"><div class="heading"><div class="kicker">Eenvoudig beginnen</div><h2>Zo werkt Bespaarbaas AI</h2><p>Van een onduidelijke rekening naar een helder overzicht.</p></div><div class="steps"><div class="step"><div class="num">1</div><h3>Upload je rekening</h3><p class="muted">Upload een PDF, foto of screenshot en controleer daarna de uitgelezen gegevens.</p></div><div class="step"><div class="num">2</div><h3>Laat de rekening uitleggen</h3><p class="muted">De AI leest de rekening uit en zet de belangrijkste gegevens overzichtelijk op een rij.</p></div><div class="step"><div class="num">3</div><h3>Bekijk bespaarkansen</h3><p class="muted">Ontvang uitleg en mogelijke aandachtspunten.</p></div></div></div></section>
 
 <section class="section" id="upload"><div class="wrap"><div class="heading"><div class="kicker">Eerste werkende analyse</div><h2>Analyseer je energierekening</h2><p>Upload een energierekening als PDF, foto of screenshot. Bespaarbaas AI haalt de zichtbare gegevens eruit en legt ze uit.</p></div>
-<div class="panel"><h3>Upload je energierekening</h3><p class="muted">PDF, JPG, PNG, WebP, BMP, GIF, AVIF en HEIC/HEIF (indien ondersteund door je browser). Maximaal 10 MB per bestand en 9 pagina's in totaal. Gebruik alleen bestanden van dezelfde rekening. Bij bewegende afbeeldingen wordt één beeld gelezen.</p>
-<label class="drop" id="drop"><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.bmp,.gif,.avif,.heic,.heif,application/pdf,image/jpeg,image/png,image/webp,image/bmp,image/gif,image/avif,image/heic,image/heif" multiple><div style="font-size:32px">📄</div><strong>Klik om een bestand te kiezen</strong><span>Of sleep je PDF of foto hierheen</span></label>
+<div class="panel"><h3>Upload je energierekening</h3><p class="muted">PDF, foto's (ook TIFF en HEIC/HEIF), Word (DOCX), Excel (XLS/XLSX), ODS, CSV, TXT, EML en XML/UBL. Maximaal 10 MB per bestand en 9 pagina's in totaal. Gebruik alleen bestanden van dezelfde rekening. Bij bewegende afbeeldingen wordt één beeld gelezen.</p>
+<label class="drop" id="drop"><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.bmp,.gif,.avif,.heic,.heif,.tif,.tiff,.docx,.xls,.xlsx,.ods,.csv,.txt,.eml,.xml,.ubl" multiple><div style="font-size:32px">📄</div><strong>Klik om een bestand te kiezen</strong><span>Of sleep je PDF of foto hierheen</span></label>
 <div class="fileinfo" id="info"></div>
 <label class="analysis-consent"><input id="consent" type="checkbox"><span>Ik geef toestemming om de rekeningafbeelding(en) en relevante factuurtekst naar Cloudflare te sturen voor analyse, zo nodig met Workers AI. De bestanden worden door deze website niet opgeslagen. Deel bij voorkeur geen BSN, bankrekeningnummer of andere gegevens die niet nodig zijn.</span></label>
 <div class="privacy"><b>Privacy:</b> je bestand wordt in je browser omgezet naar afbeeldingen en voor de analyse tijdelijk naar Cloudflare Workers AI verstuurd. Bespaarbaas slaat de factuur niet op. Controleer de uitkomst altijd met je originele rekening; AI kan bedragen verkeerd lezen.</div>
@@ -75,12 +75,13 @@ function uploadKind(file){
   const ext=String(file.name||'').split('.').pop().toLowerCase();
   if(ext==='pdf')return 'pdf';
   if(['jpg','jpeg','png','webp','bmp','gif','avif','heic','heif'].includes(ext))return 'image';
+  if(['tif','tiff','docx','xls','xlsx','ods','csv','txt','eml','xml','ubl'].includes(ext))return 'document';
   return null;
 }
 function validateUploadFiles(files){
   if(files.length>MAX_UPLOAD_PAGES)return 'Selecteer maximaal 9 bestanden tegelijk.';
   for(const file of files){
-    if(!uploadKind(file))return 'Dit bestandstype wordt nog niet ondersteund: '+file.name+'. Kies een PDF of ondersteunde afbeelding.';
+    if(!uploadKind(file))return 'Dit bestandstype wordt nog niet ondersteund: '+file.name+'. Kies PDF, een foto of een ondersteund document.';
     if(file.size===0)return file.name+' is leeg.';
     if(file.size>MAX_UPLOAD_BYTES)return file.name+' is groter dan 10 MB. Kies een kleiner bestand.';
   }
@@ -306,18 +307,15 @@ analyzeButton.addEventListener('click',async()=>{
   statusBox.style.display='block';statusBox.textContent='Je rekening wordt voorbereid. Dit kan even duren…';
   try{
     const files=[...selectedFiles];
-    const pages=[],pageTexts=[];
+    const pages=[],pageTexts=[],conversionNotes=[];
+    const {convertFile}=await import('/invoice-formats.js');
     for(const file of files){
       const remaining=MAX_UPLOAD_PAGES-pages.length;
-      if(remaining<=0)throw new Error('De geselecteerde bestanden bevatten samen meer dan 9 pagina’s. Er is nog geen AI-analyse gestart.');
-      if(uploadKind(file)==='pdf'){
-        statusBox.textContent='PDF wordt voorbereid: '+file.name;
-        const converted=await pdfToDataUrls(file,remaining);
-        pages.push(...converted.pages);pageTexts.push(...converted.pageTexts);
-      }else{
-        statusBox.textContent='Afbeelding wordt voorbereid: '+file.name;
-        pages.push(await imageToDataUrl(file));pageTexts.push('');
-      }
+      if(remaining<=0)throw new Error('Meer dan 9 analysepagina’s. Er is nog geen AI-analyse gestart.');
+      statusBox.textContent='Bestand wordt voorbereid: '+file.name;
+      const converted=await convertFile(file,remaining,{image:imageToDataUrl,pdf:pdfToDataUrls});
+      pages.push(...converted.pages);pageTexts.push(...converted.pageTexts);
+      conversionNotes.push(...(converted.notes||[]));
     }
     const send=async(body)=>{
       const response=await fetch('/api/analyze-energy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -368,7 +366,7 @@ analyzeButton.addEventListener('click',async()=>{
     }
     statusBox.textContent='De paginaresultaten worden samengevoegd…';
     const payload=await send({mode:'merge',results});
-    if(payload.analysis && typeof payload.analysis==='object')renderAnalysis(payload.analysis);
+    if(payload.analysis && typeof payload.analysis==='object'){payload.analysis.observations=[...(payload.analysis.observations||[]),...new Set(conversionNotes)];renderAnalysis(payload.analysis);}
     else if(typeof payload.analysisText==='string' && payload.analysisText.trim()){
       const pre=document.createElement('pre');pre.textContent=payload.analysisText;document.getElementById('observations').replaceChildren(pre);resultBox.style.display='block';
     } else {
