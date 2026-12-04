@@ -405,10 +405,12 @@ export function reconcileCostRows(analysis, pages) {
     const label = String(row?.label || "").toLowerCase().replace(/\s+/g," ").trim();
     if (/^(gasverbruik|stroomverbruik|meterstand(?:en)?|afname|teruglevering)(?:\s|$)/.test(label)) return null;
     if (/vermindering|heffingskorting|belastingvermindering/.test(label)) return "reduction";
-    if (/teruglever|teruglevering/.test(label)) return commodity==="electricity" ? "feed_in" : null;
-    if (/netbeheer|distributiesysteembeheer|transportkosten/.test(label)) return "network";
-    if (/energiebelasting|belasting/.test(label)) return "tax";
-    if (/vaste leveringskosten|vastrecht|vaste kosten/.test(label)) return "fixed";
+    // Classify only invoice cost labels. A feed-in reimbursement is income,
+    // not a cost, and must never be added to feed_in_costs_eur.
+    if (/terugleverkosten|kosten\s+teruglevering|teruglevering\s+kosten/.test(label)) return commodity==="electricity" ? "feed_in" : null;
+    if (/netbeheer|netwerkkosten|distributiesysteembeheer|transportkosten|transporttarief|systeembeheerkosten/.test(label)) return "network";
+    if (/energiebelasting|overheidsheffing|belasting/.test(label)) return "tax";
+    if (/vaste leveringskosten|vastrecht|vaste kosten|vast bedrag levering/.test(label)) return "fixed";
     if (/leveringstarief|leveringskosten|levering stroom|levering elektriciteit|levering gas|normaal.*tarief|enkel.*tarief|daltarief|gastarief|stroomtarief/.test(label)) return "supply";
     const allowed = commodity==="gas" ? ["supply","network","tax","fixed"] : ["supply","feed_in","network","tax","reduction","fixed"];
     return allowed.includes(row?.kind) ? row.kind : null;
