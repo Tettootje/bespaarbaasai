@@ -71,6 +71,7 @@ function parseModelJson(text) {
 }
 
 export function combineRetryRows(original, retry) {
+  if (original?.pdf_cost_rows_verified) return original;
   if (!original || !retry || !["electricity_costs","gas_costs"].includes(retry.page_type) ||
       ["summary","meter_readings","advances"].includes(original.page_type)) return original;
   const before = Array.isArray(original.cost_rows) ? original.cost_rows : [];
@@ -81,6 +82,51 @@ export function combineRetryRows(original, retry) {
   const rows = new Map(before.map(r=>[key(r),r]));
   for (const row of after) if(row?.commodity===commodity) rows.set(key(row),row);
   return {...original,page_type:retry.page_type,cost_rows:[...rows.values()]};
+}
+
+export function extractVerifiedCostRows(text) {
+  if (typeof text !== "string" || !text.trim()) return null;
+  const commodity = /specificatie\s+elektriciteit/i.test(text) ? "electricity" :
+    /specificatie\s+gas/i.test(text) ? "gas" : null;
+  if (!commodity) return null;
+  const periodMatch=text.match(/(\d{2}-\d{2}-\d{4})\s+tot\s+(\d{2}-\d{2}-\d{4})/i);
+  if (!periodMatch) return null;
+  const period=periodMatch[1]+" tot "+periodMatch[2];
+  const patterns = commodity==="electricity" ? [
+    [/^Vermindering energiebelasting\b/i,"reduction"],
+    [/^Terugleverkosten\b/i,"feed_in"],
+    [/^Distributiesysteembeheer\b/i,"network"],
+    [/^Energiebelasting\b/i,"tax"],
+    [/^Vaste leveringskosten\b/i,"fixed"],
+    [/^Elektriciteit normaal\/enkel tarief\b/i,"supply"]
+  ] : [
+    [/^Distributiesysteembeheer\b/i,"network"],
+    [/^Energiebelasting\b/i,"tax"],
+    [/^Vaste leveringskosten\b/i,"fixed"],
+    [/^Gastarief\b/i,"supply"]
+  ];
+  const rows=[];
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line=rawLine.trim();
+    const match=patterns.find(([pattern])=>pattern.test(line));
+    if (!match) continue;
+    const amounts=[...line.matchAll(/€\s*([−-]?\s*(?:\d{1,3}(?:\.\d{3})*|\d+),\d{2})/g)];
+    if (!amounts.length) continue;
+    const raw=amounts[amounts.length-1][1].replace(/\s/g,"").replace(/−/g,"-");
+    const amount=Number(raw.replace(/\./g,"").replace(",","."));
+    if (!Number.isFinite(amount)) continue;
+    rows.push({commodity,kind:match[1],period,label:line.replace(/\s+/g," ").trim().replace(/\s+€.*$/,""),amount});
+  }
+  const subtotalLine=text.split(/\r?\n/).map(line=>line.trim()).find(line=>
+    new RegExp("^Subtotaal\\s+"+(commodity==="electricity"?"elektriciteit":"gas")+"\\s*\\(\\s*\\d+\\s*\\/\\s*\\d+\\s*\\)","i").test(line));
+  if (!rows.length || !subtotalLine) return null;
+  const subtotalAmounts=[...subtotalLine.matchAll(/€\s*([−-]?\s*(?:\d{1,3}(?:\.\d{3})*|\d+),\d{2})/g)];
+  if (!subtotalAmounts.length) return null;
+  const subtotalRaw=subtotalAmounts[subtotalAmounts.length-1][1].replace(/\s/g,"").replace(/−/g,"-");
+  const subtotal=Number(subtotalRaw.replace(/\./g,"").replace(",","."));
+  const sum=rows.reduce((total,row)=>total+Math.round(row.amount*100),0);
+  if (!Number.isFinite(subtotal) || Math.abs(sum-Math.round(subtotal*100))>1) return null;
+  return {page_type:commodity==="electricity"?"electricity_costs":"gas_costs",cost_rows:rows,pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:subtotal};
 }
 
 export function extractMeterPeriodRanges(text) {
@@ -385,6 +431,8 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           if (!parsed) return json({error:"Pagina gaf geen geldig resultaat."},502);
           if (!retryCosts) {
             const pageText = Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string" ? body.pageTexts[0] : "";
+            const verifiedCosts = extractVerifiedCostRows(pageText);
+            if (verifiedCosts) Object.assign(parsed,verifiedCosts);
             const meterRanges = extractMeterPeriodRanges(pageText);
             if (meterRanges.length) {
               parsed.meter_period_ranges = meterRanges;
