@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
-const rate=Function(html.slice(html.indexOf('function effectiveUnitRate('),html.indexOf('function renderAnalysis('))+';return {effectiveUnitRate,combinedVariableTariffs};')();
+const helpers=Function(html.slice(html.indexOf('function effectiveUnitRate('),html.indexOf('function renderAnalysis('))+';return {effectiveUnitRate,combinedVariableTariffs};')();
+const rate=helpers.effectiveUnitRate;
+const combined=helpers.combinedVariableTariffs;
 test('effective rates include all invoice costs without counting advances',()=>{
  assert.equal(rate(95.43,1273).toFixed(5),'0.07496');
  assert.equal(rate(581.48,407.47).toFixed(5),'1.42705');
