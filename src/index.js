@@ -71,8 +71,8 @@ function parseModelJson(text) {
 }
 
 export function combineRetryRows(original, retry) {
-  if (!original || !retry || original.page_type !== retry.page_type ||
-      !["electricity_costs","gas_costs"].includes(original.page_type)) return original;
+  if (!original || !retry || !["electricity_costs","gas_costs"].includes(retry.page_type) ||
+      ["summary","meter_readings","advances"].includes(original.page_type)) return original;
   const before = Array.isArray(original.cost_rows) ? original.cost_rows : [];
   const after = Array.isArray(retry.cost_rows) ? retry.cost_rows : [];
   const key = r => JSON.stringify([r?.commodity,r?.kind,r?.period,r?.label]);
@@ -82,7 +82,7 @@ export function combineRetryRows(original, retry) {
     if (rows.has(key(row)) && rows.get(key(row)).amount !== row.amount) return original;
     if (!rows.has(key(row))) rows.set(key(row),row);
   }
-  return {...original,cost_rows:[...rows.values()]};
+  return {...original,page_type:retry.page_type,cost_rows:[...rows.values()]};
 }
 
 export function reconcileCostRows(analysis, pages) {
@@ -189,7 +189,7 @@ export default {
       const mergeOnly = body.mode === "merge";
       const pageOnly = body.mode === "page" || body.mode === "retry_costs";
       const retryCosts = body.mode === "retry_costs";
-      if (retryCosts && (typeof body.original !== "string" || body.original.length > 20000 || !["electricity_costs","gas_costs"].includes(parseModelJson(body.original)?.page_type))) return json({error:"Ongeldige heranalyse."},400);
+      if (retryCosts && (typeof body.original !== "string" || body.original.length > 20000 || ["summary","meter_readings","advances"].includes(parseModelJson(body.original)?.page_type))) return json({error:"Ongeldige heranalyse."},400);
       if (mergeOnly) {
         if (!Array.isArray(body.results) || body.results.length < 1 || body.results.length > 9 || body.results.some(v=>typeof v!=="string" || v.length>20000 || !parseModelJson(v))) return json({error:"Ongeldige paginaresultaten."},400);
       } else {
@@ -282,7 +282,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
             messages: [
               { role: "system", content: "Je bent een nauwkeurige uitlezer van Nederlandse energierekeningen. Je bent voorzichtig met onzekerheid en geeft nooit verzonnen cijfers." },
               { role: "user", content: [
-                { type: "text", text: retryCosts ? pagePrompt + "\nFocus uitsluitend op de kostentabel. Lees alle afzonderlijke regelbedragen, exacte labels en deelperiodes. Neem geen subtotalen op. Classificeer de pagina opnieuw." : pagePrompt },
+                { type: "text", text: retryCosts ? pagePrompt + "\nDit is een gerichte tweede uitlezing van een pagina waarvan de kostentabel bij de eerste uitlezing niet is herkend. Bepaal opnieuw of dit een electricity_costs- of gas_costs-pagina is. Lees alle afzonderlijke regelbedragen, exacte labels en deelperiodes. Neem geen subtotalen op. Geef cost_rows ook terug als er maar één geldige regel zichtbaar is." : pagePrompt },
                 { type: "image_url", image_url: { url: body.pages[index] } }
               ] }
             ],
