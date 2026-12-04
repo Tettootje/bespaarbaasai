@@ -295,6 +295,27 @@ function costProjectionRows(data){
  const rows=fields.filter(([,key])=>typeof data[key]==='number'&&Number.isFinite(data[key])).map(([label,key])=>({label,period:data[key],monthly:data[key]*p.monthlyFactor,annual:data[key]*p.annualFactor,key}));
  return {days:p.days,rows};
 }
+function renderCostDashboard(data,projection,observations){
+ if(!projection)return;
+ const totals=[
+  {label:'Stroom',key:'electricity_total_eur',icon:'⚡'},
+  {label:'Gas',key:'gas_total_eur',icon:'🔥'},
+  {label:'Totaal',key:'total_energy_costs_eur',icon:'€'}
+ ].filter(x=>typeof data[x.key]==='number'&&Number.isFinite(data[x.key]));
+ if(!totals.length)return;
+ const title=document.createElement('h4');title.textContent='Jouw energiekosten in één oogopslag';observations.append(title);
+ const grid=document.createElement('div');grid.className='cost-dashboard';grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 0 18px';
+ for(const item of totals){
+  const card=document.createElement('section');card.style.cssText='border:1px solid var(--line);border-radius:12px;padding:14px;background:#fff;min-width:0';
+  const label=document.createElement('div');label.style.cssText='font-size:13px;color:var(--muted);font-weight:700';label.textContent=item.icon+' '+item.label;
+  const monthly=document.createElement('div');monthly.style.cssText='font-size:21px;font-weight:800;color:var(--navy);margin-top:5px';monthly.textContent=euro(item.key==='total_energy_costs_eur'?itemValue(data,item.key)*projection.monthlyFactor:itemValue(data,item.key)*projection.monthlyFactor);
+  const monthlyLabel=document.createElement('div');monthlyLabel.style.cssText='font-size:12px;color:var(--muted)';monthlyLabel.textContent='gemiddeld per maand';
+  const annual=document.createElement('div');annual.style.cssText='font-size:15px;font-weight:700;margin-top:8px';annual.textContent=euro(itemValue(data,item.key)*projection.annualFactor)+' per jaar';
+  card.append(label,monthly,monthlyLabel,annual);grid.append(card);
+ }
+ observations.append(grid);
+}
+function itemValue(data,key){return typeof data[key]==='number'&&Number.isFinite(data[key])?data[key]:0;}
 function renderAnalysis(data){
   data={...data};
   const num=value=>typeof value==="number"&&Number.isFinite(value)?value:null;
@@ -338,6 +359,7 @@ function renderAnalysis(data){
   observations.append(rateNote);
   const projection=costProjectionRows(data);
   if(projection){
+    renderCostDashboard(data,projection,observations);
     const costTitle=document.createElement('h4');costTitle.textContent='Kosten per maand en per jaar';observations.append(costTitle);
     const costIntro=document.createElement('p');costIntro.className='analysis-note';costIntro.textContent='Maandbedragen zijn gemiddelden op basis van de exacte factuurperiode ('+projection.days+' dagen). Jaarbedragen zijn naar 365,24 dagen omgerekend. Het zijn historische gemiddelden, geen voorspelling van toekomstig verbruik.';observations.append(costIntro);
     const table=document.createElement('div');table.className='table-wrap';
