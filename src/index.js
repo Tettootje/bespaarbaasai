@@ -111,20 +111,40 @@ export function reconcileCostRows(analysis, pages) {
     gas: {network:"gas_network_costs_eur",tax:"gas_tax_eur",fixed:"fixed_gas_costs_eur"}
   };
   const notes = Array.isArray(analysis.observations) ? analysis.observations : [];
+  const inferKind = (row, commodity) => {
+    const label = String(row?.label || "").toLowerCase().replace(/\\s+/g," ").trim();
+    if (/vermindering|heffingskorting|belastingvermindering/.test(label)) return "reduction";
+    if (/teruglever|teruglevering/.test(label)) return commodity==="electricity" ? "feed_in" : null;
+    if (/netbeheer|distributiesysteembeheer|transportkosten/.test(label)) return "network";
+    if (/energiebelasting|belasting/.test(label)) return "tax";
+    if (/vaste leveringskosten|vastrecht|vaste kosten/.test(label)) return "fixed";
+    if (/leveringstarief|leveringskosten|levering stroom|levering elektriciteit|levering gas|gasverbruik|stroomverbruik/.test(label)) return "supply";
+    const allowed = commodity==="gas" ? ["supply","network","tax","fixed"] : ["supply","feed_in","network","tax","reduction","fixed"];
+    return allowed.includes(row?.kind) ? row.kind : null;
+  };
   for (const commodity of ["electricity","gas"]) {
-    const rows = pages.flatMap(p => Array.isArray(p?.cost_rows) ? p.cost_rows : []).filter(r=>r?.commodity===commodity);
+    const rows = pages.flatMap(p => Array.isArray(p?.cost_rows) ? p.cost_rows.map(row=>({...row,_page:row.source_page})) : []).filter(r=>r?.commodity===commodity);
     const fields = Object.values(mapping[commodity]);
     const total = analysis[commodity==="gas"?"gas_total_eur":"electricity_total_eur"];
     const unique = new Map();
     const reasons = [];
     let invalid = pages.some(p=>p?.cost_conflict && (p.page_type === (commodity==="gas"?"gas_costs":"electricity_costs") || !["gas_costs","electricity_costs"].includes(p.page_type)));
     if(invalid) reasons.push("tegenstrijdige heranalyse");
-    for (const r of rows) {
-      if (!["supply",...Object.keys(mapping[commodity])].includes(r.kind) || typeof r.amount !== "number" || !Number.isFinite(r.amount) || Math.abs(r.amount)>1e7 || typeof r.period !== "string" || !r.period.trim() || typeof r.label !== "string" || !r.label.trim()) { invalid=true; reasons.push("ongeldige regel op pagina "+(r.source_page||"?")+" ("+String(r.kind||"onbekend")+")"); continue; }
-      const key=JSON.stringify([r.period.trim().replace(/\s+/g," "),r.kind,r.label.trim().toLowerCase().replace(/\s+/g," ")]);
-      const cents=Math.round(r.amount*100);
-      if(unique.has(key) && unique.get(key).cents!==cents) { invalid=true; reasons.push("afwijkend dubbel bedrag op pagina "+(r.source_page||"?")+" ("+r.kind+")"); continue; }
-      unique.set(key,{kind:r.kind,cents});
+    for (const row of rows) {
+      const kind = inferKind(row,commodity);
+      if (!kind || typeof row.amount !== "number" || !Number.isFinite(row.amount) || Math.abs(row.amount)>1e7 || typeof row.period !== "string" || !row.period.trim() || typeof row.label !== "string" || !row.label.trim()) {
+        invalid=true;
+        reasons.push("ongeldige regel op pagina "+(row._page||"?")+": "+String(row.label||"zonder omschrijving")+" ("+String(row.kind||"onbekend")+")");
+        continue;
+      }
+      const key=JSON.stringify([row.period.trim().replace(/\\s+/g," "),kind,row.label.trim().toLowerCase().replace(/\\s+/g," ")]);
+      const cents=Math.round(row.amount*100);
+      if(unique.has(key) && unique.get(key).cents!==cents) {
+        invalid=true;
+        reasons.push("afwijkend dubbel bedrag op pagina "+(row._page||"?")+": "+row.label);
+        continue;
+      }
+      unique.set(key,{kind,cents});
     }
     const items=[...unique.values()];
     const sum=items.reduce((a,r)=>a+r.cents,0);
