@@ -256,7 +256,7 @@ export function reconcileCostRows(analysis, pages) {
     for(const row of rows){
       // A table heading applies to all rows on that page. Restore a missing row
       // period only when peer rows or page metadata provide one unique date range.
-      if(!validPeriod(row.period)&&row._type===(commodity==="gas"?"gas_costs":"electricity_costs")){
+      if(row.amount===0&&inferKind(row,commodity)==="tax"&&!validPeriod(row.period)&&row._type===(commodity==="gas"?"gas_costs":"electricity_costs")){
         const peerPeriods=[...new Set(rows.filter(r=>r._page===row._page&&validPeriod(r.period)).map(r=>r.period.trim()))];
         const inferred=peerPeriods.length===1?peerPeriods[0]:peerPeriods.length===0?pagePeriodByNumber.get(row._page):null;
         if(inferred)row.period=inferred;
