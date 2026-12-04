@@ -62,3 +62,23 @@ test("rejects malformed or implausible tariff rows", () => {
   assert.equal(result.tariff_rows.length, 2);
   assert.equal(result.tariff_rows[0].supply, 0.07924);
 });
+
+
+test("normalizes negative accounting credits before settlement checks", () => {
+  const result = validateAnalysis({total_energy_costs_eur:1264.79,advances_paid_eur:-2210,discount_eur:-200,refund_or_amount_due_eur:1145.21,settlement_direction:"refund",observations:[]});
+  assert.equal(result.advances_paid_eur,2210);
+  assert.equal(result.discount_eur,200);
+  assert.ok(!result.observations.some(x=>x.includes("eindafrekening wijkt af")));
+});
+test("accepts settlement arithmetic within two cents", () => {
+  const result=validateAnalysis({total_energy_costs_eur:1264.79,advances_paid_eur:2210,discount_eur:200,refund_or_amount_due_eur:1145.20,settlement_direction:"refund",observations:[]});
+  assert.ok(!result.observations.some(x=>x.includes("eindafrekening wijkt af")));
+});
+test("flags settlement differences greater than two cents", () => {
+  const result=validateAnalysis({total_energy_costs_eur:1264.79,advances_paid_eur:2210,discount_eur:200,refund_or_amount_due_eur:1145.18,settlement_direction:"refund",observations:[]});
+  assert.ok(result.observations.some(x=>x.includes("eindafrekening wijkt af")));
+});
+test("handles a debit settlement separately from a refund", () => {
+  const result=validateAnalysis({total_energy_costs_eur:1500,advances_paid_eur:1000,discount_eur:0,refund_or_amount_due_eur:500,settlement_direction:"due",observations:[]});
+  assert.ok(!result.observations.some(x=>x.includes("eindafrekening wijkt af")));
+});
