@@ -173,7 +173,8 @@ function renderAnalysis(data){
   const observations=document.getElementById('observations');observations.replaceChildren();
   const heading=document.createElement('h4');heading.textContent='Opvallende punten';observations.append(heading);
   const list=document.createElement('ul');list.className='analysis-list';
-  const items=Array.isArray(data.observations)?data.observations:[];
+  const items=Array.isArray(data.observations)?[...data.observations]:[];
+  if(!data.billing_period&&!data.period)items.push('De rekeningperiode is niet betrouwbaar uitgelezen. Controleer de begin- en einddatum op de originele jaarafrekening.');
   if(items.length===0){const li=document.createElement('li');li.textContent='Geen specifieke aandachtspunten uit de uitlezing beschikbaar.';list.append(li);}
   items.forEach(item=>{const li=document.createElement('li');li.textContent=String(item);list.append(li);});
   observations.append(list);
