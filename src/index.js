@@ -80,8 +80,10 @@ export function combineRetryRows(original, retry) {
   const rows = new Map(before.map(r=>[key(r),r]));
   for (const row of after) {
     if (!row || row.commodity !== commodity) continue;
-    if (rows.has(key(row)) && rows.get(key(row)).amount !== row.amount) return original;
-    if (!rows.has(key(row))) rows.set(key(row),row);
+    // Keep the first reading when the same source line conflicts, but do not
+    // discard other independently recovered rows from this retry.
+    if (rows.has(key(row))) continue;
+    rows.set(key(row),row);
   }
   return {...original,page_type:retry.page_type,cost_rows:[...rows.values()]};
 }
