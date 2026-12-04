@@ -342,9 +342,9 @@ analyzeButton.addEventListener('click',async()=>{
     // and gas page. A bill can contain multiple contract periods (1/2 and 2/2).
     const candidates=parsedPages.filter(({i,data})=>{
       const isCostPage=['electricity_costs','gas_costs'].includes(data.page_type);
-      const hasPdfCostTable=/(?:^|\\n)Specificatie\\s+(?:Elektriciteit|Gas)\\s*(?:\\n|$)/i.test(pageTexts[i]||'')&&
-        /(?:^|\\n)Kosten\\s*\\(\\s*\\d+\\s*\\/\\s*\\d+\\s*\\)/i.test(pageTexts[i]||'')&&
-        /(?:^|\\n)Subtotaal\\s+(?:elektriciteit|gas)\\s*\\(/i.test(pageTexts[i]||'');
+      const hasPdfCostTable=/(?:^|\n)Specificatie\s+(?:Elektriciteit|Gas)\s*(?:\n|$)/i.test(pageTexts[i]||'')&&
+        /(?:^|\n)Kosten\s*\(\s*\d+\s*\/\s*\d+\s*\)/i.test(pageTexts[i]||'')&&
+        /(?:^|\n)Subtotaal\s+(?:elektriciteit|gas)\s*\(/i.test(pageTexts[i]||'');
       return data.pdf_cost_rows_verified!==true&&
         (isCostPage||(hasPdfCostTable&&!['summary','meter_readings','advances'].includes(data.page_type)));
     }).sort((a,b)=>a.i-b.i).slice(0,3);
