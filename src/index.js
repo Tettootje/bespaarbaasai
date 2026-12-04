@@ -357,6 +357,16 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields")
             analysis.billing_period = startDate + " tot " + endDate;
           }
         }
+        // Preserve period tariffs from the individual pages, not the AI summary.
+        analysis.tariff_rows = [...new Map(extracted.flatMap(p => Array.isArray(p?.tariff_rows) ? p.tariff_rows : [])
+          .filter(row => row && row.basis === "per_unit" &&
+            ((row.commodity === "gas" && row.unit === "m³") || (row.commodity === "electricity" && row.unit === "kWh")) &&
+            typeof row.period === "string" && /\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}/i.test(row.period))
+          .map(row => [JSON.stringify([row.commodity,row.period,row.label,row.supply,row.tax,row.vat_included]),row])).values()];
+        if (!analysis.tariff_rows.length) {
+          analysis.observations = [...(Array.isArray(analysis.observations) ? analysis.observations : []),
+            "Geen leveringstarieven met een duidelijk uitgelezen contractperiode gevonden."];
+        }
         reconcileCostRows(analysis, extracted);
         applyPdfEvidence(analysis);
         // Never rewrite an extracted advance-payment amount to force the invoice
