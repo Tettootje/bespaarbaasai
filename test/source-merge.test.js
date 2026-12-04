@@ -417,3 +417,26 @@ test("real Budget Thuis invoice: explicit advance, both gas periods and reconcil
  assert.equal(analysis.fixed_gas_costs_eur,115.87);
  assert.equal(Number((2210+200-1264.79).toFixed(2)),1145.21);
 });
+
+test("real invoice text-layer filter retains the advance line and both gas tariff tables",()=>{
+ const html=readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
+ const start=html.indexOf("function pdfEvidenceLines("),end=html.indexOf("async function pdfToDataUrls(",start);
+ const f=vm.runInNewContext(html.slice(start,end)+"\n({pdfEvidenceLines,filterPdfEvidence})");
+ const page1=[];const cell=(items,str,x,y)=>items.push({str,transform:[9,0,0,9,x,y],hasEOL:true});
+ cell(page1,"In mindering gebrachte termijnbedragen",10,800);cell(page1,"€ -2.210,00",500,800);
+ const advance=f.filterPdfEvidence(f.pdfEvidenceLines(page1.reverse()));
+ assert.deepEqual(readAdvanceEvidence(advance),[2210]);
+ const page6=[];cell(page6,"Specificatie Gas",10,800);cell(page6,"Kosten (1/2)",10,780);cell(page6,p1,340,780);
+ for(const [label,qty,rate,total,y] of [
+  ["Gastarief","434,28 m³","€ 0,45924","€ 199,44",730],
+  ["Distributiesysteembeheer (transport)","365 dagen","€ 0,50685","€ 185,00",710],
+  ["Energiebelasting","434,28 m³","€ 0,71656","€ 311,19",690],
+  ["Vaste leveringskosten","aug 2025 t/m jul 2026","€ 8,99","€ 107,88",670]
+ ]){cell(page6,label,10,y);cell(page6,qty,300,y);cell(page6,rate,410,y);cell(page6,total,520,y);}
+ cell(page6,"Subtotaal gas (1/2)",10,640);cell(page6,"€ 803,51",520,640);
+ const evidence=f.filterPdfEvidence(f.pdfEvidenceLines(page6.reverse()));
+ const parsed=extractVerifiedCostRows(evidence);
+ assert.ok(parsed?.pdf_cost_rows_verified);
+ assert.equal(parsed.tariff_rows.find(r=>r.supply!==null).supply,0.45924);
+ assert.equal(parsed.tariff_rows.find(r=>r.tax!==null).tax,0.71656);
+});
