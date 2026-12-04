@@ -1,6 +1,6 @@
 const MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
-const MAX_BODY_BYTES = 8 * 1024 * 1024;
-const MAX_PAGE_DATA_URL_CHARS = 3_000_000;
+const MAX_BODY_BYTES = 20 * 1024 * 1024;
+const MAX_PAGE_DATA_URL_CHARS = 2_500_000;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -47,8 +47,8 @@ export default {
 
       let body;
       try { body = await request.json(); } catch { return json({ error: "De upload kon niet worden gelezen." }, 400); }
-      if (!Array.isArray(body.pages) || body.pages.length < 1 || body.pages.length > 3) {
-        return json({ error: "Er kunnen maximaal 3 pagina-afbeeldingen tegelijk worden geanalyseerd." }, 400);
+      if (!Array.isArray(body.pages) || body.pages.length < 1 || body.pages.length > 9) {
+        return json({ error: "Er kunnen maximaal 9 pagina-afbeeldingen tegelijk worden geanalyseerd." }, 400);
       }
       for (const page of body.pages) {
         if (typeof page !== "string" ||
@@ -58,21 +58,31 @@ export default {
         }
       }
 
-      const prompt = `Analyseer de bijgevoegde pagina('s) van een Nederlandse energierekening. Lees alleen gegevens die duidelijk zichtbaar zijn. Verzin nooit bedragen, eenheden, datums of tarieven. Als iets niet zichtbaar of onzeker is, gebruik null en zet het in missing_data. Maak onderscheid tussen maandbedrag, jaarbedrag, termijnbedrag en totaalbedrag. Let op stroom, gas, vaste leveringskosten, netbeheerkosten, belastingen, teruglevering en terugleverkosten.
+      const prompt = `Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening. De pagina's kunnen delen van één jaarafrekening tonen, meterwisselingen bevatten en een korte tweede contractperiode bevatten. Lees alleen gegevens die duidelijk zichtbaar zijn. Verzin nooit bedragen, eenheden, datums of tarieven. Als iets niet zichtbaar of onzeker is, gebruik null en zet het in missing_data. Tel deelperioden alleen op wanneer de factuur duidelijk maakt dat ze bij elkaar horen. Gebruik het expliciet vermelde totaal op de eindafrekening boven een zelf berekende som. Maak onderscheid tussen bruto stroomafname, teruglevering en netto stroomverbruik. Maak onderscheid tussen totaal gasverbruik en het verbruik waarop een kostenregel is gebaseerd; kleine verschillen kunnen door correctie- of calorische factoren ontstaan. Let op meterwisselingen, contractperioden, tariefwijzigingen, terugleverkosten, netbeheerkosten, energiebelasting, vermindering energiebelasting, vaste leveringskosten, voorschotten, korting, btw en terugbetaling/bijbetaling.
 
 Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst, met exact deze velden:
 {
   "supplier": string|null,
   "period": string|null,
-  "total_eur": number|null,
-  "monthly_advance_eur": number|null,
-  "electricity_kwh": number|null,
-  "electricity_rate_eur_kwh": number|null,
+  "billing_period": string|null,
+  "electricity_import_kwh": number|null,
+  "electricity_feed_in_kwh": number|null,
+  "electricity_net_kwh": number|null,
   "gas_m3": number|null,
+  "electricity_total_eur": number|null,
+  "gas_total_eur": number|null,
+  "total_energy_costs_eur": number|null,
+  "electricity_rate_eur_kwh": number|null,
   "gas_rate_eur_m3": number|null,
-  "fixed_costs_eur": number|null,
-  "feed_in_kwh": number|null,
   "feed_in_costs_eur": number|null,
+  "network_costs_eur": number|null,
+  "electricity_tax_eur": number|null,
+  "tax_reduction_eur": number|null,
+  "fixed_electricity_costs_eur": number|null,
+  "fixed_gas_costs_eur": number|null,
+  "advances_paid_eur": number|null,
+  "discount_eur": number|null,
+  "refund_or_amount_due_eur": number|null,
   "observations": string[],
   "missing_data": string[]
 }
@@ -87,7 +97,7 @@ Gebruik getallen zonder euroteken in de numerieke velden. Als een tarief uit mee
             { role: "system", content: "Je bent een nauwkeurige uitlezer van Nederlandse energierekeningen. Je bent voorzichtig met onzekerheid en geeft nooit verzonnen cijfers." },
             { role: "user", content }
           ],
-          max_tokens: 1400,
+          max_tokens: 2200,
           temperature: 0.1
         });
         const text = extractText(result);
