@@ -52,3 +52,15 @@ test('invalid or missing invoice period prevents projections',()=>{
  assert.equal(project.costProjectionRows({billing_period:'31-02-2024 tot 31-03-2024',total_energy_costs_eur:100}),null);
  assert.equal(project.costProjectionRows({total_energy_costs_eur:100}),null);
 });
+
+test('dashboard has separate electricity, gas and total cost cards',()=>{
+ assert.match(html,/Jouw energiekosten in één oogopslag/);
+ assert.match(html,/gemiddeld per maand/);
+ assert.match(html,/per jaar/);
+ const source=html.slice(html.indexOf('function periodCostProjection('),html.indexOf('function renderCostDashboard('));
+ const project=Function(source+';return {costProjectionRows};')();
+ const result=project.costProjectionRows({billing_period:'05-09-2023 tot 07-08-2024',electricity_total_eur:95.43,gas_total_eur:581.48,total_energy_costs_eur:676.91});
+ assert.equal(result.rows.find(x=>x.key==='electricity_total_eur').monthly.toFixed(2),'8.62');
+ assert.equal(result.rows.find(x=>x.key==='gas_total_eur').monthly.toFixed(2),'52.52');
+ assert.equal(result.rows.find(x=>x.key==='total_energy_costs_eur').monthly.toFixed(2),'61.14');
+});
