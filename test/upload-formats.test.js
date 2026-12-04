@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
+import {extension,checkPageCount,checkZip,wrapText,convertFile} from "../public/invoice-formats.js";
 
 const html=readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
 const start=html.indexOf("const MAX_UPLOAD_PAGES=");
@@ -45,4 +46,38 @@ test("unsupported image decoding returns a useful fallback instead of sending a 
  const decode=vm.runInNewContext(html.slice(start,end)+"\nimageToDataUrl",ctx);
  await assert.rejects(decode(file("invoice.heic")),/kan niet worden geopend/);
  assert.ok(revoked);
+});
+
+test("recognizes additional invoice document formats",()=>{
+ for(const ext of ["tif","tiff","DOCX","xls","xlsx","ods","csv","txt","eml","xml","ubl"])
+  assert.equal(helpers.uploadKind(file("invoice."+ext)),"document");
+ assert.equal(helpers.uploadKind(file("invoice.doc")),null);
+ assert.equal(extension("Invoice.HEIC"),"heic");
+});
+test("rejects oversized conversions and malformed Office archives",()=>{
+ assert.throws(()=>checkPageCount(10,9),/meer dan 9/);
+ assert.throws(()=>checkPageCount(0,9),/Geen leesbare/);
+ assert.throws(()=>checkZip(new ArrayBuffer(30)),/Office/);
+});
+test("text layout preserves words and does not truncate oversized documents",()=>{
+ assert.deepEqual(wrapText("abcd efgh\n123456789",5,s=>s.length),["abcd","efgh","12345","6789"]);
+ assert.throws(()=>wrapText("x".repeat(30001),80,s=>s.length),/te veel tekst/);
+});
+test("expanded converter keeps existing PDF and picture adapters",async()=>{
+ const img=async()=> "data:image/jpeg;base64,AA==";
+ const pdf=async()=>({pages:["p1","p2"],pageTexts:["a","b"],total:2});
+ assert.deepEqual(await convertFile(file("invoice.png"),1,{image:img,pdf}),{pages:["data:image/jpeg;base64,AA=="],pageTexts:[""],notes:[]});
+ assert.deepEqual(await convertFile(file("invoice.pdf"),2,{image:img,pdf}),{pages:["p1","p2"],pageTexts:["a","b"],total:2,notes:[]});
+ await assert.rejects(convertFile(file("invoice.jpg"),0,{image:img,pdf}),/meer dan 9/);
+});
+test("HEIC converter fallback preserves multiple returned images and enforces page limit",async()=>{
+ const original=globalThis.heic2any,oldFile=globalThis.File;
+ try{
+  globalThis.File=class {constructor(parts,name,options){this.name=name;this.type=options.type;}};
+  globalThis.heic2any=async()=>[new Blob(["1"]),new Blob(["2"])];
+  const image=async f=>{if(f.name.endsWith(".heic"))throw Error("unsupported");return "jpeg";};
+  const converted=await convertFile(file("invoice.heic"),2,{image});
+  assert.deepEqual(converted.pages,["jpeg","jpeg"]);
+  await assert.rejects(convertFile(file("invoice.heic"),1,{image}),/meer dan 9/);
+ }finally{if(original===undefined)delete globalThis.heic2any;else globalThis.heic2any=original;if(oldFile===undefined)delete globalThis.File;else globalThis.File=oldFile;}
 });
