@@ -2,7 +2,7 @@
 
 Voor commerciële lancering af te ronden:
 
-- Identiteit en contactgegevens van de verwerkingsverantwoordelijke bevestigen, inclusief werkend contactadres.
+- Identiteit en contactgegevens van de verwerkingsverantwoordelijke bevestigen, inclusief werkend contactadres; controleer dat info@bespaarbaasai.nl e-mail ontvangt en dat de juridische naam/adresgegevens worden ingevuld.
 - Grondslag per verwerking, noodzakelijkheid en bewaartermijnen vastleggen.
 - Cloudflare-accountinstellingen, technische logs, verwerkersovereenkomst en internationale doorgifte controleren. Workers AI-documentatie beschrijft zero data retention voor klantinhoud; dit is geen algemene garantie voor alle technische logs.
 - Externe PDF/OCR-bibliotheken en hun netwerkverzoeken inventariseren; CDN- en taaldata-hosts, IP-/verzoekmetadata, updates en eventuele doorgiften transparant beschrijven en juridisch beoordelen.
