@@ -24,3 +24,28 @@ test("reconcile rejects missing period instead of guessing",()=>{
  const pages=[{page_type:"electricity_costs",cost_rows:[{...row("electricity","supply",120),period:""},row("electricity","network",10),row("electricity","tax",-30)]},{page_type:"gas_costs",cost_rows:[row("gas","supply",70),row("gas","network",10)]}];
  reconcileCostRows(a,pages);assert.equal(a.network_costs_eur,null);assert.ok(a.cost_diagnostics.electricity.invalid);
 });
+
+test("classifies Dutch cost labels even when the AI kind is wrong",()=>{
+ const a={electricity_total_eur:100,gas_total_eur:80,observations:[]};
+ const pages=[
+  {page_type:"electricity_costs",cost_rows:[
+   {...row("electricity","other",120),label:"Levering elektriciteit"},
+   {...row("electricity","other",10),label:"Distributiesysteembeheer"},
+   {...row("electricity","other",-30),label:"Vermindering energiebelasting"}
+  ]},
+  {page_type:"gas_costs",cost_rows:[
+   {...row("gas","other",70),label:"Levering gas"},
+   {...row("gas","other",10),label:"Netbeheerkosten gas"}
+  ]}
+ ];
+ reconcileCostRows(a,pages);
+ assert.equal(a.network_costs_eur,10);
+ assert.equal(a.tax_reduction_eur,-30);
+ assert.equal(a.gas_network_costs_eur,10);
+});
+test("diagnostic names unknown Dutch cost labels and page",()=>{
+ const a={electricity_total_eur:100,gas_total_eur:80,observations:[]};
+ const pages=[{page_type:"electricity_costs",cost_rows:[{...row("electricity","other",120),label:"Correctie onbekend",source_page:3}]},{page_type:"gas_costs",cost_rows:[]}];
+ reconcileCostRows(a,pages);
+ assert.ok(a.cost_diagnostics.electricity.reasons.some(x=>x.includes("pagina 3")&&x.includes("Correctie onbekend")));
+});
