@@ -189,7 +189,7 @@ export function mergeSourceFields(pages) {
       })
     ]);
     const toDate=value=>{
-      if(typeof value!=="string"||!^\d{2}-\d{2}-\d{4}$/.test(value))return NaN;
+      if(typeof value!=="string"||!/^\d{2}-\d{2}-\d{4}$/.test(value))return NaN;
       const [d,m,y]=value.split("-").map(Number);
       const timestamp=Date.UTC(y,m-1,d),check=new Date(timestamp);
       return check.getUTCFullYear()===y&&check.getUTCMonth()===m-1&&check.getUTCDate()===d?timestamp:NaN;
