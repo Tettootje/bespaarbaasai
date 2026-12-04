@@ -91,3 +91,16 @@ test("reconciles multi-period electricity and gas rows without mixing periods",(
  assert.equal(a.cost_diagnostics.electricity.invalid,false);
  assert.equal(a.cost_diagnostics.gas.invalid,false);
 });
+
+test("does not accept consumption or meter-reading rows as monetary costs",()=>{
+ const a={electricity_total_eur:100,gas_total_eur:80,observations:[]};
+ const pages=[
+  {page_type:"electricity_costs",cost_rows:[{...row("electricity","supply",765),label:"Stroomverbruik"}]},
+  {page_type:"gas_costs",cost_rows:[{...row("gas","supply",435.31),label:"Gasverbruik"}]}
+ ];
+ reconcileCostRows(a,pages);
+ assert.equal(a.cost_diagnostics.electricity.invalid,true);
+ assert.equal(a.cost_diagnostics.gas.invalid,true);
+ assert.equal(a.network_costs_eur,null);
+ assert.equal(a.gas_network_costs_eur,null);
+});
