@@ -227,12 +227,12 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields")
         if (typeof analysis.total_energy_costs_eur === "number" &&
             typeof analysis.discount_eur === "number" &&
             typeof analysis.refund_or_amount_due_eur === "number") {
-          if (analysis.settlement_direction === "refund") {
-            const derivedAdvances = Number((analysis.total_energy_costs_eur + analysis.refund_or_amount_due_eur - analysis.discount_eur).toFixed(2));
-            if (derivedAdvances >= 0) analysis.advances_paid_eur = derivedAdvances;
-          } else if (analysis.settlement_direction === "due") {
-            const derivedAdvances = Number((analysis.total_energy_costs_eur - analysis.refund_or_amount_due_eur - analysis.discount_eur).toFixed(2));
-            if (derivedAdvances >= 0) analysis.advances_paid_eur = derivedAdvances;
+          const refundAdvances = Number((analysis.total_energy_costs_eur + analysis.refund_or_amount_due_eur - analysis.discount_eur).toFixed(2));
+          const dueAdvances = Number((analysis.total_energy_costs_eur - analysis.refund_or_amount_due_eur - analysis.discount_eur).toFixed(2));
+          if (analysis.settlement_direction === "refund" || (analysis.settlement_direction == null && refundAdvances >= 0 && dueAdvances < 0)) {
+            if (refundAdvances >= 0) analysis.advances_paid_eur = refundAdvances;
+          } else if (analysis.settlement_direction === "due" || (analysis.settlement_direction == null && dueAdvances >= 0 && refundAdvances < 0)) {
+            if (dueAdvances >= 0) analysis.advances_paid_eur = dueAdvances;
           }
         }
         // If the summary explicitly gives the full invoice total and electricity subtotal,
