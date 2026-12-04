@@ -80,11 +80,13 @@ test("reconciles multi-period electricity and gas rows without mixing periods",(
   ].map(r=>({...r,period:p2}))}
  ];
  reconcileCostRows(a,pages);
+ assert.equal(a.electricity_supply_costs_eur,120);
  assert.equal(a.network_costs_eur,30);
  assert.equal(a.electricity_tax_eur,40);
  assert.equal(a.tax_reduction_eur,-20);
  assert.equal(a.feed_in_costs_eur,10);
  assert.equal(a.fixed_electricity_costs_eur,20);
+ assert.equal(a.gas_supply_costs_eur,100);
  assert.equal(a.gas_network_costs_eur,20);
  assert.equal(a.gas_tax_eur,30);
  assert.equal(a.fixed_gas_costs_eur,10);
