@@ -154,7 +154,7 @@ function pdfEvidenceLines(items,tolerance=2){
   return groups.sort((a,b)=>b.y-a.y).map(g=>g.cells.sort((a,b)=>a.x-b.x).map(c=>c.text).join(' ').replace(/\s+/g,' ').trim());
 }
 function filterOcrEvidence(lines){
-  const relevant=/budget|energie|elektriciteit|stroom|gas|verbruik|meterstand|teruglever|tarief|leveringskosten|netbeheer|transport|energiebelasting|belasting|vaste kosten|voorschot|termijnbedrag|korting|prijsplafond|eindnota|subtotaal|totaal|startdatum|einddatum|specificatie|kosten|normaal|dal|kwh|m³|m3|btw|ontvangen|betalen/i;
+  const relevant=/budget|energie|elektriciteit|stroom|gas|verbruik|meterstand|teruglever|tarief|leveringskosten|netbeheer|transport|energiebelasting|belasting|vaste kosten|voorschot|termijnbedrag|korting|prijsplafond|eindnota|eindafrekening|meetperiodes|subtotaal|totaal|startdatum|einddatum|specificatie|kosten|normaal|dal|kwh|m³|m3|btw|ontvangen|betalen/i;
   const amount=/€|(?:^|\s)[−-]?\d[\d. ]*,\d{2,6}(?:\s|$)/;
   const date=/\d{2}[./-]\d{2}[./-]\d{4}/;
   const kept=[];
