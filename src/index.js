@@ -70,6 +70,21 @@ function parseModelJson(text) {
   try { return normalizeCredits(JSON.parse(cleaned.slice(first, last + 1))); } catch { return null; }
 }
 
+export function combineRetryRows(original, retry) {
+  if (!original || !retry || original.page_type !== retry.page_type ||
+      !["electricity_costs","gas_costs"].includes(original.page_type)) return original;
+  const before = Array.isArray(original.cost_rows) ? original.cost_rows : [];
+  const after = Array.isArray(retry.cost_rows) ? retry.cost_rows : [];
+  const key = r => JSON.stringify([r?.commodity,r?.kind,r?.period,r?.label]);
+  const rows = new Map(before.map(r=>[key(r),r]));
+  for (const row of after) {
+    if (!row || row.commodity !== (original.page_type==="gas_costs"?"gas":"electricity")) continue;
+    if (rows.has(key(row)) && rows.get(key(row)).amount !== row.amount) return original;
+    if (!rows.has(key(row))) rows.set(key(row),row);
+  }
+  return {...original,cost_rows:[...rows.values()]};
+}
+
 export function reconcileCostRows(analysis, pages) {
   const mapping = {
     electricity: {feed_in:"feed_in_costs_eur",network:"network_costs_eur",tax:"electricity_tax_eur",reduction:"tax_reduction_eur",fixed:"fixed_electricity_costs_eur"},
@@ -172,7 +187,9 @@ export default {
       let body;
       try { body = await request.json(); } catch { return json({ error: "De upload kon niet worden gelezen." }, 400); }
       const mergeOnly = body.mode === "merge";
-      const pageOnly = body.mode === "page";
+      const pageOnly = body.mode === "page" || body.mode === "retry_costs";
+      const retryCosts = body.mode === "retry_costs";
+      if (retryCosts && (typeof body.original !== "string" || body.original.length > 20000 || !["electricity_costs","gas_costs"].includes(parseModelJson(body.original)?.page_type))) return json({error:"Ongeldige heranalyse."},400);
       if (mergeOnly) {
         if (!Array.isArray(body.results) || body.results.length < 1 || body.results.length > 9 || body.results.some(v=>typeof v!=="string" || v.length>20000 || !parseModelJson(v))) return json({error:"Ongeldige paginaresultaten."},400);
       } else {
@@ -265,7 +282,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
             messages: [
               { role: "system", content: "Je bent een nauwkeurige uitlezer van Nederlandse energierekeningen. Je bent voorzichtig met onzekerheid en geeft nooit verzonnen cijfers." },
               { role: "user", content: [
-                { type: "text", text: pagePrompt },
+                { type: "text", text: retryCosts ? pagePrompt + "\nFocus uitsluitend op de kostentabel. Lees alle afzonderlijke regelbedragen, exacte labels en deelperiodes. Neem geen subtotalen op. Classificeer de pagina opnieuw." : pagePrompt },
                 { type: "image_url", image_url: { url: body.pages[index] } }
               ] }
             ],
@@ -283,7 +300,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         if (pageOnly) {
           const parsed = parseModelJson(pageResults[0]);
           if (!parsed) return json({error:"Pagina gaf geen geldig resultaat."},502);
-          return json({pageResult:JSON.stringify(applyPdfEvidence(parsed))});
+          return json({pageResult:JSON.stringify(retryCosts ? combineRetryRows(parseModelJson(body.original), parsed) : applyPdfEvidence(parsed))});
         }
         if (pageResults.length === 1) {
           const analysis = parseModelJson(pageResults[0]);
