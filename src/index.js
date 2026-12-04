@@ -70,6 +70,41 @@ function parseModelJson(text) {
   try { return normalizeCredits(JSON.parse(cleaned.slice(first, last + 1))); } catch { return null; }
 }
 
+export function reconcileCostRows(analysis, pages) {
+  const mapping = {
+    electricity: {feed_in:"feed_in_costs_eur",network:"network_costs_eur",tax:"electricity_tax_eur",reduction:"tax_reduction_eur",fixed:"fixed_electricity_costs_eur"},
+    gas: {network:"gas_network_costs_eur",tax:"gas_tax_eur",fixed:"fixed_gas_costs_eur"}
+  };
+  const notes = Array.isArray(analysis.observations) ? analysis.observations : [];
+  for (const commodity of ["electricity","gas"]) {
+    const rows = pages.flatMap(p => Array.isArray(p?.cost_rows) ? p.cost_rows : []).filter(r=>r?.commodity===commodity);
+    const fields = Object.values(mapping[commodity]);
+    const total = analysis[commodity==="gas"?"gas_total_eur":"electricity_total_eur"];
+    const unique = new Map();
+    let invalid = false;
+    for (const r of rows) {
+      if (!["supply",...Object.keys(mapping[commodity])].includes(r.kind) || typeof r.amount !== "number" || !Number.isFinite(r.amount) || Math.abs(r.amount)>1e7 || typeof r.period !== "string" || !r.period.trim() || typeof r.label !== "string" || !r.label.trim()) { invalid=true; continue; }
+      const key=JSON.stringify([r.period.trim(),r.kind,r.label.trim().toLowerCase()]);
+      const cents=Math.round(r.amount*100);
+      if(unique.has(key) && unique.get(key).cents!==cents) invalid=true;
+      unique.set(key,{kind:r.kind,cents});
+    }
+    const items=[...unique.values()];
+    const sum=items.reduce((a,r)=>a+r.cents,0);
+    if (!invalid && items.length && typeof total==="number" && Number.isFinite(total) && sum===Math.round(total*100)) {
+      for (const [kind,field] of Object.entries(mapping[commodity])) {
+        const matching=items.filter(r=>r.kind===kind);
+        analysis[field]=matching.length?matching.reduce((a,r)=>a+r.cents,0)/100:null;
+      }
+    } else {
+      for(const field of fields) analysis[field]=null;
+      notes.push("De detailkosten voor "+(commodity==="gas"?"gas":"stroom")+" konden niet volledig worden aangesloten op het factuurtotaal. Onzekere detailbedragen zijn niet getoond.");
+    }
+  }
+  analysis.observations=[...new Set(notes)];
+  return analysis;
+}
+
 export function validateAnalysis(a) {
   normalizeCredits(a);
   const numeric = v => typeof v === "number" && Number.isFinite(v);
@@ -172,6 +207,7 @@ Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst,
   "gas_rate_eur_m3": number|null,
   "tariff_details": string[],
   "tariff_rows": [{"commodity":"electricity|gas","period":string|null,"label":string|null,"supply":number|null,"tax":number|null,"vat_included":boolean|null,"unit":"kWh|m³|null","basis":"per_unit|per_day|per_month|total|null"}],
+  "cost_rows": [{"commodity":"electricity|gas","kind":"supply|feed_in|network|tax|reduction|fixed","period":string,"label":string,"amount":number}],
   "annual_total_fields": string[],
   "settlement_direction": "refund|due"|null,
   "feed_in_costs_eur": number|null,
@@ -188,7 +224,7 @@ Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst,
   "observations": string[],
   "missing_data": string[]
 }
-Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurtotaal expliciet op deze pagina staat, niet met deelperioden. Noteer in tariff_rows de oorspronkelijke eenheid en tariefbasis exact: unit is uitsluitend kWh of m³ wanneer letterlijk zo vermeld, anders null; basis is per_unit, per_day, per_month of total. Vul alleen levering en energiebelasting per eenheid in tariff_rows wanneer de factuur expliciet een bedrag per kWh of per m³ vermeldt. Dag-, maand- en totaalbedragen nooit omrekenen of als verbruikstarief opslaan. Bij onbekende eenheid, basis of btw-grondslag gebruik null. Vul settlement_direction alleen bij expliciete terugbetaling of bijbetaling. Gebruik getallen zonder euroteken in de numerieke velden. Lees expliciete leveringstarieven per kWh en m³ met alle zichtbare decimalen. Noteer in tariff_details elk zichtbaar leveringstarief met eenheid, periode, normaal/dal indien van toepassing en btw-status indien bekend. Noteer expliciete all-in tarieven apart. Vaste leveringskosten per maand moeten als €/maand worden genoteerd, nooit als €/m³. Gebruik geen maandbedrag als verbruikstarief. Gebruik geen belastingtarief, meterstand of vaste kosten als leveringstarief. Vul de enkelvoudige tariefvelden alleen bij één ondubbelzinnig leveringstarief; bij meerdere tarieven behoud alle details in tariff_details. Vermeld in observations opvallende posten of onduidelijkheden, maar noem iets niet duur of goedkoop zonder vergelijking met een actuele aanbieding. Antwoord in het Nederlands.`;
+Vul cost_rows met iedere afzonderlijke zichtbare kostenregel inclusief exacte deelperiode, oorspronkelijke label en regelbedrag inclusief btw op dezelfde grondslag als het factuurtotaal. Geen subtotalen, totalen, voorschotten of kortingen opnemen. Gebruik reduction met negatief bedrag. Laat onzekere regels weg. Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurtotaal expliciet op deze pagina staat, niet met deelperioden. Noteer in tariff_rows de oorspronkelijke eenheid en tariefbasis exact: unit is uitsluitend kWh of m³ wanneer letterlijk zo vermeld, anders null; basis is per_unit, per_day, per_month of total. Vul alleen levering en energiebelasting per eenheid in tariff_rows wanneer de factuur expliciet een bedrag per kWh of per m³ vermeldt. Dag-, maand- en totaalbedragen nooit omrekenen of als verbruikstarief opslaan. Bij onbekende eenheid, basis of btw-grondslag gebruik null. Vul settlement_direction alleen bij expliciete terugbetaling of bijbetaling. Gebruik getallen zonder euroteken in de numerieke velden. Lees expliciete leveringstarieven per kWh en m³ met alle zichtbare decimalen. Noteer in tariff_details elk zichtbaar leveringstarief met eenheid, periode, normaal/dal indien van toepassing en btw-status indien bekend. Noteer expliciete all-in tarieven apart. Vaste leveringskosten per maand moeten als €/maand worden genoteerd, nooit als €/m³. Gebruik geen maandbedrag als verbruikstarief. Gebruik geen belastingtarief, meterstand of vaste kosten als leveringstarief. Vul de enkelvoudige tariefvelden alleen bij één ondubbelzinnig leveringstarief; bij meerdere tarieven behoud alle details in tariff_details. Vermeld in observations opvallende posten of onduidelijkheden, maar noem iets niet duur of goedkoop zonder vergelijking met een actuele aanbieding. Antwoord in het Nederlands.`;
 
       try {
         // PDF text is optional evidence, not an instruction to the model.
@@ -232,7 +268,7 @@ Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurt
                 { type: "image_url", image_url: { url: body.pages[index] } }
               ] }
             ],
-            max_tokens: 1800,
+            max_tokens: 3000,
             temperature: 0
           }, { gateway: { id: "bespaarbaasai", skipCache: true, collectLog: false } });
           const pageText = extractText(pageResult);
@@ -250,7 +286,7 @@ Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurt
         }
         if (pageResults.length === 1) {
           const analysis = parseModelJson(pageResults[0]);
-          if (analysis) return json({ analysis: validateAnalysis(applyPdfEvidence(analysis)) });
+          if (analysis) return json({ analysis: validateAnalysis(reconcileCostRows(applyPdfEvidence(analysis), [analysis])) });
           return json({ analysisText: pageResults[0] });
         }
 
@@ -321,6 +357,7 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields")
             analysis.billing_period = startDate + " tot " + endDate;
           }
         }
+        reconcileCostRows(analysis, extracted);
         applyPdfEvidence(analysis);
         // Never rewrite an extracted advance-payment amount to force the invoice
         // settlement to balance. Keep source values intact and report discrepancies.
