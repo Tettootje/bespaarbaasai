@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
-const rate=Function(html.slice(html.indexOf('function effectiveUnitRate('),html.indexOf('function renderAnalysis('))+';return effectiveUnitRate;')();
+const helpers=Function(html.slice(html.indexOf('function effectiveUnitRate('),html.indexOf('function renderAnalysis('))+';return {effectiveUnitRate,combinedVariableTariffs};')();
+const rate=helpers.effectiveUnitRate;
+const combined=helpers.combinedVariableTariffs;
 test('effective rates include all invoice costs without counting advances',()=>{
  assert.equal(rate(95.43,1273).toFixed(5),'0.07496');
  assert.equal(rate(581.48,407.47).toFixed(5),'1.42705');
@@ -12,4 +14,24 @@ test('unknown or nonpositive usage does not produce a misleading rate',()=>{
  assert.equal(rate(null,100),null);
  assert.equal(rate(0,100),0);
  assert.equal(rate(-20,100),-0.2);
+});
+
+test('variable tariff adds supply and energy tax only for matching period and VAT basis',()=>{
+ const rows=[
+ {commodity:'electricity',period:'05-09-2023 tot 07-08-2024',basis:'per_unit',unit:'kWh',label:'Elektriciteit enkel tarief',supply:.05349,vat_included:true},
+ {commodity:'electricity',period:'05-09-2023 tot 07-08-2024',basis:'per_unit',unit:'kWh',label:'Energiebelasting',tax:.13921,vat_included:true},
+ {commodity:'gas',period:'05-09-2023 tot 07-08-2024',basis:'per_unit',unit:'m³',label:'Gastarief',supply:.2033,vat_included:true},
+ {commodity:'gas',period:'05-09-2023 tot 07-08-2024',basis:'per_unit',unit:'m³',label:'Energiebelasting',tax:.66215,vat_included:true}
+ ];
+ const result=combined(rows);
+ assert.equal(result.find(x=>x.commodity==='electricity').total,.1927);
+ assert.equal(result.find(x=>x.commodity==='gas').total,.86545);
+});
+test('do not combine rates with mismatched VAT status or missing tax',()=>{
+ const rows=[
+ {commodity:'electricity',period:'p',basis:'per_unit',unit:'kWh',label:'Leveringstarief',supply:.1,vat_included:true},
+ {commodity:'electricity',period:'p',basis:'per_unit',unit:'kWh',label:'Energiebelasting',tax:.2,vat_included:false},
+ {commodity:'gas',period:'p',basis:'per_unit',unit:'m³',label:'Gastarief',supply:.1,vat_included:true}
+ ];
+ assert.deepEqual(combined(rows),[]);
 });
