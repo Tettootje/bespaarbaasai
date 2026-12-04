@@ -244,8 +244,14 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields")
         }
         return json({ analysis: validateAnalysis(analysis) });
       } catch (error) {
-        console.error("Workers AI analysis failed");
-        return json({ error: "De AI-analyse is tijdelijk niet beschikbaar: " + "Probeer het later opnieuw." }, 502);
+        const diagnostic = error && typeof error === "object"
+          ? (String(error.name || "Error") + ": " + String(error.message || "onbekende fout")).slice(0, 300)
+          : "Onbekende fout tijdens de AI-verwerking.";
+        console.error("Workers AI analysis failed:", diagnostic);
+        return json({
+          error: "De AI-analyse is tijdelijk niet beschikbaar.",
+          diagnostic: diagnostic
+        }, 502);
       }
     }
 
