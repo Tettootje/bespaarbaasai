@@ -312,7 +312,7 @@ export function extractMeterPeriodRanges(text) {
     const date = new Date(Date.UTC(year,month-1,day));
     return date.getUTCFullYear()===year && date.getUTCMonth()===month-1 && date.getUTCDate()===day;
   };
-  return [...text.matchAll(/Startdatum\s+(\d{2}-\d{2}-\d{4})\s+Einddatum\s+(\d{2}-\d{2}-\d{4})/gi)]
+  return [...text.matchAll(/Startdatum\s+(\d{2}-\d{2}-\d{4})[\s\S]{0,240}?Einddatum\s+(\d{2}-\d{2}-\d{4})/gi)]
     .map(match=>({start:match[1],end:match[2]}))
     .filter(range=>validDate(range.start)&&validDate(range.end));
 }
