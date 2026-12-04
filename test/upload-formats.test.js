@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
-import {extension,checkPageCount,checkZip,wrapText,convertFile,rtfText,jsonText,zipText} from "../public/invoice-formats.js";
+import {extension,checkPageCount,checkZip,wrapText,convertFile,rtfText,jsonText,zipText,documentText} from "../public/invoice-formats.js";
 
 const html=readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
 const start=html.indexOf("const MAX_UPLOAD_PAGES=");
@@ -107,4 +107,34 @@ test("extracts ODT and PPTX text from safe XML ZIP entries",async()=>{
   assert.equal(await zipText(new ArrayBuffer(1),"odt"),"ODT factuur");
   assert.equal(await zipText(new ArrayBuffer(1),"pptx"),"Slide one\n\nSlide two");
  }finally{if(oldZip===undefined)delete globalThis.JSZip;else globalThis.JSZip=oldZip;if(oldParser===undefined)delete globalThis.DOMParser;else globalThis.DOMParser=oldParser;}
+});
+
+function minimalZip(name="word/document.xml",size=20){
+ const enc=new TextEncoder(),n=enc.encode(name),cdLen=46+n.length,end=cdLen,total=end+22;
+ const b=new ArrayBuffer(total),v=new DataView(b),u=new Uint8Array(b);
+ v.setUint32(0,0x02014b50,true);v.setUint32(24,size,true);v.setUint16(28,n.length,true);u.set(n,46);
+ v.setUint32(end,0x06054b50,true);v.setUint16(end+8,1,true);v.setUint16(end+10,1,true);v.setUint32(end+12,cdLen,true);v.setUint32(end+16,0,true);v.setUint16(end+20,0,true);
+ return b;
+}
+test("extracts DOCX text through Mammoth after archive safety checks",async()=>{
+ const old=globalThis.mammoth;let called=false;
+ globalThis.mammoth={extractRawText:async({arrayBuffer})=>{called=arrayBuffer.byteLength>0;return {value:"Budget Thuis factuur\nTotaal € 100,00"};}};
+ try{
+  const file={name:"factuur.docx",size:100,arrayBuffer:async()=>minimalZip()};
+  assert.match(await documentText(file,"docx"),/Totaal € 100,00/);assert.ok(called);
+ }finally{if(old===undefined)delete globalThis.mammoth;else globalThis.mammoth=old;}
+});
+test("extracts Excel and ODS sheet text with bounded rows and columns",async()=>{
+ const old=globalThis.XLSX;let options;
+ globalThis.XLSX={read:(buffer,opts)=>{options=opts;return {SheetNames:["Factuur"],Sheets:{Factuur:{"!ref":"A1:B2"}}};},utils:{decode_range:()=>({s:{r:0,c:0},e:{r:1,c:1}}),sheet_to_csv:()=> "Omschrijving | Bedrag\nGas | 123.45"}};
+ try{
+  const file={name:"factuur.xlsx",size:100,arrayBuffer:async()=>minimalZip("xl/workbook.xml")};
+  const text=await documentText(file,"xlsx");
+  assert.match(text,/Gas \| 123.45/);assert.equal(options.sheetRows,1001);assert.equal(options.cellFormula,false);
+ }finally{if(old===undefined)delete globalThis.XLSX;else globalThis.XLSX=old;}
+});
+test("refuses Office ZIP bombs before passing the archive to a document parser",async()=>{
+ const buffer=minimalZip("word/document.xml",50000001);
+ const file={name:"factuur.docx",size:100,arrayBuffer:async()=>buffer};
+ await assert.rejects(documentText(file,"docx"),/50 MB/);
 });
