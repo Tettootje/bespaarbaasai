@@ -259,8 +259,13 @@ analyzeButton.addEventListener('click',async()=>{
       results.push(result.pageResult);
     }
     // Retry at most two cost pages with no extracted rows. Do not retry failed retries.
-    const candidates=results.map((value,i)=>({i,data:JSON.parse(value)}))
-      .filter(({data})=>['electricity_costs','gas_costs'].includes(data.page_type)&&(!Array.isArray(data.cost_rows)||data.cost_rows.length===0))
+    const parsedPages=results.map((value,i)=>({i,data:JSON.parse(value)}));
+    const emptyCostPages=parsedPages.filter(({data})=>
+      !['summary','meter_readings','advances'].includes(data.page_type)&&
+      (!Array.isArray(data.cost_rows)||data.cost_rows.length===0));
+    const candidates=emptyCostPages
+      .filter(({data})=>['electricity_costs','gas_costs'].includes(data.page_type))
+      .concat(emptyCostPages.filter(({data})=>!['electricity_costs','gas_costs'].includes(data.page_type)))
       .slice(0,2);
     for(const {i} of candidates){
       statusBox.textContent='Kostenregels op pagina '+(i+1)+' worden gericht opnieuw bekeken…';
