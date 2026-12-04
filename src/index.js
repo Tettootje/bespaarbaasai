@@ -80,6 +80,23 @@ function parseModelJson(text) {
   try { return normalizeCredits(JSON.parse(cleaned.slice(first, last + 1))); } catch { return null; }
 }
 
+// An explicit invoice-wide credit is independent of page classification.
+export function readAdvanceEvidence(text){
+  if(typeof text!=="string"||text.length>30000)return [];
+  const values=[];
+  for(const line of text.split(/\r?\n/)){
+    const match=line.trim().match(/^(?:In mindering gebrachte termijnbedragen|Totaal betaalde voorschotten|Totaal betaalde termijnbedragen)\s*:?\s*(?:[−-]\s*)?€?\s*(?:[−-]\s*)?(\d{1,3}(?:[.\u00a0 ]\d{3})+|\d+),(\d{2})\s*[−-]?\s*$/i);
+    if(match){const n=Number(match[1].replace(/[.\s]/g,"")+"."+match[2]);if(Number.isFinite(n))values.push(n);}
+  }
+  return [...new Set(values)];
+}
+function canonicalTariff(row){
+  if(!row||typeof row!=="object")return row;
+  const u=String(row.unit||"").replace(/\s/g,"").toLowerCase();
+  const unit=u==="kwh"?"kWh":/^(?:m³|m3|m\^3)$/.test(u)?"m³":row.unit;
+  return {...row,unit,supply:row.supply??null,tax:row.tax??null,vat_included:row.vat_included??null};
+}
+
 export function combineRetryRows(original, retry) {
   if (original?.pdf_cost_rows_verified) return original;
   if (!original || !retry || !["electricity_costs","gas_costs"].includes(retry.page_type) ||
@@ -91,10 +108,11 @@ export function combineRetryRows(original, retry) {
   const key = r => JSON.stringify([r?.commodity,r?.kind,r?.period,r?.label,r?.amount]);
   const rows = new Map(before.map(r=>[key(r),r]));
   for (const row of after) if(row?.commodity===commodity) rows.set(key(row),row);
-  return {...original,page_type:retry.page_type,cost_rows:[...rows.values()]};
+  const tariffRows=[...(Array.isArray(original.tariff_rows)?original.tariff_rows:[]),...(Array.isArray(retry.tariff_rows)?retry.tariff_rows:[])].map(canonicalTariff);
+  return {...original,page_type:retry.page_type,cost_rows:[...rows.values()],tariff_rows:tariffRows};
 }
 
-export function extractVerifiedCostRows(text) {
+export function extractVerifiedCostRows(text, tariffsOnly=false) {
   if (typeof text !== "string" || !text.trim() || text.length>30000) return null;
   const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   const commodity=lines.some(x=>/^Specificatie\s+elektriciteit\b/i.test(x))?"electricity":
@@ -124,19 +142,20 @@ export function extractVerifiedCostRows(text) {
   const vat=/tarief\s+incl\.?\s+btw/i.test(lines.join(" "))||(columnHeader&&lines.some(x=>/^tarief incl\.?$/i.test(x)))?true:/tarief\s+excl\.?\s+btw/i.test(lines.join(" "))||(columnHeader&&lines.some(x=>/^tarief excl\.?$/i.test(x)))?false:null;
   const rows=[],tariffRows=[];
   const unit=commodity==="gas"?"m³":"kWh";
-  const unitPattern=commodity==="gas"?/\d[\d.,]*\s*m(?:³|3)\s*€/i:/\d[\d.,]*\s*kWh\s*€/i;
+  const unitPattern=commodity==="gas"?/\d[\d.,]*\s*m\s*(?:³|\^?\s*3)\s*€/i:/\d[\d.,]*\s*kWh\s*€/i;
   for (const line of lines.slice(tableStart+1)) {
     if(/^Subtotaal\b/i.test(line))break;
     const match=patterns.map(([pattern,kind])=>({label:line.match(pattern)?.[0],kind})).find(x=>x.label);
     if (!match) continue;
     const amounts=currency(line);
-    if(amounts.length!==2||!/,(\d{2})$/.test(amounts[1].raw)||!amounts.every(x=>Number.isFinite(x.value)))return null;
+    if(amounts.length!==2||!/,(\d{2})$/.test(amounts[1].raw)||!amounts.every(x=>Number.isFinite(x.value))){if(tariffsOnly)continue;return null;}
     const amount=amounts[1].value;
     rows.push({commodity,kind:match.kind,period,label:match.label,amount});
     if(["supply","tax"].includes(match.kind)&&unitPattern.test(line)&&amounts[0].value>=0&&amounts[0].value<=5){
       tariffRows.push({commodity,period,label:match.label,supply:match.kind==="supply"?amounts[0].value:null,tax:match.kind==="tax"?amounts[0].value:null,vat_included:vat,unit,basis:"per_unit"});
     }
   }
+  if(tariffsOnly)return {tariff_rows:tariffRows};
   const subtotals=lines.filter(line=>new RegExp("^Subtotaal\\s+"+(commodity==="electricity"?"elektriciteit":"gas")+"\\s*\\(\\s*\\d+\\s*\\/\\s*\\d+\\s*\\)","i").test(line));
   if(!rows.length||subtotals.length!==1)return null;
   const subtotalAmounts=currency(subtotals[0]);
@@ -172,6 +191,16 @@ export function mergeSourceFields(pages) {
     if(values.length>1) result.observations.push("Tegenstrijdige bronwaarden voor "+field+".");
     if(result[field]===null) result.missing_data.push(field);
   }
+  const pdfAdvances=[...new Set(pages.flatMap(p=>Array.isArray(p?.pdf_advance_amounts)?p.pdf_advance_amounts.filter(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0):[]))];
+  if(pdfAdvances.length===1){
+    if(result.advances_paid_eur!==null&&result.advances_paid_eur!==pdfAdvances[0])result.observations.push("Het voorschotbedrag uit de PDF-tekst wijkt af van de AI-uitlezing. Controleer de originele factuur.");
+    result.advances_paid_eur=pdfAdvances[0];
+    result.observations.push("Betaalde voorschotten rechtstreeks uit de factuurtekst overgenomen.");
+  }else if(pdfAdvances.length>1){
+    result.advances_paid_eur=null;
+    result.observations.push("Tegenstrijdige expliciete voorschotbedragen in de factuurtekst; handmatige controle nodig.");
+  }
+  if(result.advances_paid_eur===null&&!result.missing_data.includes("advances_paid_eur"))result.missing_data.push("advances_paid_eur");
   result.billing_period=null;
   const summaryPeriods=[...new Set(pages.filter(p=>p?.page_type==="summary" && typeof p.billing_period==="string" && p.billing_period.trim()).map(p=>p.billing_period.trim()))];
   if(summaryPeriods.length===1) {
@@ -207,11 +236,11 @@ export function mergeSourceFields(pages) {
     const supplyLabel=/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering/i;
     const usable=r=>r?.commodity===commodity&&r.unit===unit&&r.basis==="per_unit"&&typeof r.period==="string"&&/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/.test(r.period.trim())&&supplyLabel.test(String(r.label||""))&&!/belasting|teruglever|distributie|netbeheer|transport|vaste/i.test(String(r.label||""))&&typeof r.supply==="number"&&r.supply>=0&&r.supply<=5;
     const costPages=pages.filter(p=>p?.page_type===(commodity==="gas"?"gas_costs":"electricity_costs"));
-    const tariffs=costPages.flatMap(p=>Array.isArray(p.tariff_rows)?p.tariff_rows.filter(usable):[]);
+    const tariffs=costPages.flatMap(p=>Array.isArray(p.tariff_rows)?p.tariff_rows.map(canonicalTariff).filter(usable):[]);
     const values=[...new Set(tariffs.map(r=>r.supply))];
     const incomplete=costPages.some(p=>{
       if(!Array.isArray(p.cost_rows)||!p.cost_rows.length)return true;
-      return p.cost_rows.some(r=>r?.commodity===commodity&&r.kind==="supply"&&r.amount!==0&&!(Array.isArray(p.tariff_rows)&&p.tariff_rows.some(t=>usable(t)&&t.period.trim()===String(r.period||"").trim())));
+      return p.cost_rows.some(r=>r?.commodity===commodity&&r.kind==="supply"&&r.amount!==0&&!(Array.isArray(p.tariff_rows)&&p.tariff_rows.map(canonicalTariff).some(t=>usable(t)&&t.period.trim()===String(r.period||"").trim())));
     });
     result[field]=values.length===1&&!incomplete?values[0]:null;
     result[field+"_status"]=values.length>1?"multiple":incomplete?"incomplete":values.length===1?"single":"unknown";
@@ -424,7 +453,7 @@ Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst,
   "observations": string[],
   "missing_data": string[]
 }
-Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuuroverzicht. Lees bij kostentabellen eerst alle zichtbare regels en hun periode, ook regels met negatieve bedragen. Vul cost_rows met iedere afzonderlijke zichtbare kostenregel inclusief exacte deelperiode, oorspronkelijke label en regelbedrag inclusief btw op dezelfde grondslag als het factuurtotaal. Geen subtotalen, totalen, voorschotten of kortingen opnemen. Gebruik reduction met negatief bedrag. Laat onzekere regels weg. Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurtotaal expliciet op deze pagina staat, niet met deelperioden. Noteer in tariff_rows de oorspronkelijke eenheid en tariefbasis exact: unit is uitsluitend kWh of m³ wanneer letterlijk zo vermeld, anders null; basis is per_unit, per_day, per_month of total. Vul alleen levering en energiebelasting per eenheid in tariff_rows wanneer de factuur expliciet een bedrag per kWh of per m³ vermeldt. Dag-, maand- en totaalbedragen nooit omrekenen of als verbruikstarief opslaan. Bij onbekende eenheid, basis of btw-grondslag gebruik null. Vul settlement_direction alleen bij expliciete terugbetaling of bijbetaling. Gebruik getallen zonder euroteken in de numerieke velden. Lees expliciete leveringstarieven per kWh en m³ met alle zichtbare decimalen. Noteer in tariff_details elk zichtbaar leveringstarief met eenheid, periode, normaal/dal indien van toepassing en btw-status indien bekend. Noteer expliciete all-in tarieven apart. Vaste leveringskosten per maand moeten als €/maand worden genoteerd, nooit als €/m³. Gebruik geen maandbedrag als verbruikstarief. Gebruik geen belastingtarief, meterstand of vaste kosten als leveringstarief. Vul de enkelvoudige tariefvelden alleen bij één ondubbelzinnig leveringstarief; bij meerdere tarieven behoud alle details in tariff_details. Vermeld in observations opvallende posten of onduidelijkheden, maar noem iets niet duur of goedkoop zonder vergelijking met een actuele aanbieding. Antwoord in het Nederlands.`;
+Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuuroverzicht. Lees bij kostentabellen eerst alle zichtbare regels en hun periode, ook regels met negatieve bedragen. Vul cost_rows met iedere afzonderlijke zichtbare kostenregel inclusief exacte deelperiode, oorspronkelijke label en regelbedrag inclusief btw op dezelfde grondslag als het factuurtotaal. Geen subtotalen, totalen, voorschotten of kortingen opnemen. Gebruik reduction met negatief bedrag. Laat onzekere regels weg. Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurtotaal expliciet op deze pagina staat, niet met deelperioden. De expliciete totaalregel In mindering gebrachte termijnbedragen of Totaal betaalde voorschotten telt als advances_paid_eur, ook wanneer de pagina niet als summary is geclassificeerd. In een kostentabel met hoeveelheid in kWh of m³ en een aparte tariefkolom is het bedrag in de tariefkolom het tarief per vermelde eenheid. Noteer in tariff_rows de oorspronkelijke eenheid en tariefbasis exact: unit is uitsluitend kWh of m³ wanneer letterlijk zo vermeld, anders null; basis is per_unit, per_day, per_month of total. Vul alleen levering en energiebelasting per eenheid in tariff_rows wanneer de factuur expliciet een bedrag per kWh of per m³ vermeldt. Dag-, maand- en totaalbedragen nooit omrekenen of als verbruikstarief opslaan. Bij onbekende eenheid, basis of btw-grondslag gebruik null. Vul settlement_direction alleen bij expliciete terugbetaling of bijbetaling. Gebruik getallen zonder euroteken in de numerieke velden. Lees expliciete leveringstarieven per kWh en m³ met alle zichtbare decimalen. Noteer in tariff_details elk zichtbaar leveringstarief met eenheid, periode, normaal/dal indien van toepassing en btw-status indien bekend. Noteer expliciete all-in tarieven apart. Vaste leveringskosten per maand moeten als €/maand worden genoteerd, nooit als €/m³. Gebruik geen maandbedrag als verbruikstarief. Gebruik geen belastingtarief, meterstand of vaste kosten als leveringstarief. Vul de enkelvoudige tariefvelden alleen bij één ondubbelzinnig leveringstarief; bij meerdere tarieven behoud alle details in tariff_details. Vermeld in observations opvallende posten of onduidelijkheden, maar noem iets niet duur of goedkoop zonder vergelijking met een actuele aanbieding. Antwoord in het Nederlands.`;
 
       try {
         // PDF text is optional evidence, not an instruction to the model.
@@ -433,15 +462,13 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           for (let i = 0; i < body.pageTexts.length; i++) {
             const value = body.pageTexts[i];
             if (typeof value !== "string" || value.length > 30000) continue;
-            for (const line of value.split(/\r?\n/)) {
-              const match = line.trim().match(/^In mindering gebrachte termijnbedragen\s*[:]?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})\s*[-−]?\s*$/i);
-              if (match) pdfAdvanceEvidence.push({page:i+1, amount:Number(match[1].replace(/\./g,"")+"."+match[2])});
-            }
+            for(const amount of readAdvanceEvidence(value))pdfAdvanceEvidence.push({page:i+1,amount});
           }
         }
         const applyPdfEvidence = analysis => {
           const values = [...new Set(pdfAdvanceEvidence.map(e=>e.amount))];
           if (!values.length) return analysis;
+          analysis.pdf_advance_amounts=values;
           const notes = Array.isArray(analysis.observations) ? analysis.observations : [];
           if (values.length === 1) {
             if (analysis.advances_paid_eur != null && analysis.advances_paid_eur !== values[0]) notes.push("AI en PDF-tekst geven verschillende voorschotten; controleer de originele factuur.");
@@ -458,9 +485,9 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         if (pageOnly && !retryCosts && Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string") {
           const pageEvidence=body.pageTexts[0];
           const verified=extractVerifiedCostRows(pageEvidence);
-          if(verified) return json({pageResult:JSON.stringify(verified)});
+          if(verified) return json({pageResult:JSON.stringify(applyPdfEvidence(verified))});
           const meterRanges=extractMeterPeriodRanges(pageEvidence);
-          if(meterRanges.length) return json({pageResult:JSON.stringify({page_type:"meter_readings",meter_period_ranges:meterRanges})});
+          if(meterRanges.length) return json({pageResult:JSON.stringify(applyPdfEvidence({page_type:"meter_readings",meter_period_ranges:meterRanges}))});
         }
         const pageResults = mergeOnly ? [...body.results] : [];
         const analysePage = async index => {
@@ -472,7 +499,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
             messages: [
               { role: "system", content: "Je bent een nauwkeurige uitlezer van Nederlandse energierekeningen. Je bent voorzichtig met onzekerheid en geeft nooit verzonnen cijfers." },
               { role: "user", content: [
-                { type: "text", text: retryCosts ? "Lees uitsluitend de zichtbare kostentabel op deze Nederlandse energiefactuur. Negeer meterstanden, voorschotten en tarieven per eenheid. Geef uitsluitend geldig JSON met exact deze structuur. page_type moet exact één van deze waarden zijn: electricity_costs, gas_costs, other. Iedere cost_rows-regel moet commodity exact electricity of gas bevatten. kind moet exact één van deze waarden zijn: supply, feed_in, network, tax, reduction, fixed. Voorbeeld van één regel: {\"page_type\":\"electricity_costs\",\"cost_rows\":[{\"commodity\":\"electricity\",\"kind\":\"network\",\"period\":\"07-08-2025 tot 08-08-2026\",\"label\":\"Distributiesysteembeheer\",\"amount\":123.45}]}. Gebruik geen andere waarden en schrijf geen uitleg buiten het JSON-object. Lees de laatste geldkolom per afzonderlijke kostenregel, niet het eenheidstarief. Neem alle zichtbare deelperioden en alle afzonderlijke regels mee. Gebruik de periode uit de tabelkop exact voor iedere regel. Een zichtbare € 0,00 is amount:0 en mag nooit null of weggelaten worden. Vul ook alle zichtbare leveringstarieven en energiebelasting per kWh of m³ in tariff_rows, inclusief verschillende perioden. Gebruik het bedrag inclusief btw als dat zo op de factuur staat. Neem negatieve vermindering van energiebelasting met minteken over. Geen subtotalen of eindtotalen opnemen. Als de pagina geen kostentabel bevat, geef page_type other en een lege cost_rows-array. Gebruik uitsluitend zichtbare bedragen en periodes; verzin niets." : pagePrompt },
+                { type: "text", text: retryCosts ? "Lees uitsluitend de zichtbare kostentabel op deze Nederlandse energiefactuur. Negeer meterstanden, voorschotten en tarieven per eenheid. Geef uitsluitend geldig JSON met exact deze structuur. page_type moet exact één van deze waarden zijn: electricity_costs, gas_costs, other. Iedere cost_rows-regel moet commodity exact electricity of gas bevatten. kind moet exact één van deze waarden zijn: supply, feed_in, network, tax, reduction, fixed. Voorbeeld van één regel: {\"page_type\":\"electricity_costs\",\"cost_rows\":[{\"commodity\":\"electricity\",\"kind\":\"network\",\"period\":\"07-08-2025 tot 08-08-2026\",\"label\":\"Distributiesysteembeheer\",\"amount\":123.45}]}. Gebruik geen andere waarden en schrijf geen uitleg buiten het JSON-object. Lees de laatste geldkolom per afzonderlijke kostenregel, niet het eenheidstarief. Neem alle zichtbare deelperioden en alle afzonderlijke regels mee. Gebruik de periode uit de tabelkop exact voor iedere regel. Een zichtbare € 0,00 is amount:0 en mag nooit null of weggelaten worden. Vul ook alle zichtbare leveringstarieven en energiebelasting per kWh of m³ in tariff_rows, inclusief verschillende perioden. Gebruik het bedrag inclusief btw als dat zo op de factuur staat. Neem negatieve vermindering van energiebelasting met minteken over. Geen subtotalen of eindtotalen opnemen. Voeg daarnaast tariff_rows toe met per zichtbare leverings- of energiebelastingregel commodity, period, label, supply (getal of null), tax (getal of null), vat_included (boolean of null), unit (kWh of m³), basis (per_unit). Neem het bedrag uit de tariefkolom over wanneer de hoeveelheid expliciet in kWh of m³ staat; nooit een dag- of maandtarief. Als de pagina geen kostentabel bevat, geef page_type other en lege arrays. Gebruik uitsluitend zichtbare bedragen en periodes; verzin niets." : pagePrompt },
                 { type: "image_url", image_url: { url: body.pages[index] } }
               ] }
             ],
@@ -503,6 +530,10 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
             const pageText = Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string" ? body.pageTexts[0] : "";
             const verifiedCosts = extractVerifiedCostRows(pageText);
             if (verifiedCosts) Object.assign(parsed,verifiedCosts);
+            else {
+              const directTariffs=extractVerifiedCostRows(pageText,true)?.tariff_rows||[];
+              if(directTariffs.length)parsed.tariff_rows=[...(Array.isArray(parsed.tariff_rows)?parsed.tariff_rows:[]),...directTariffs];
+            }
             const meterRanges = extractMeterPeriodRanges(pageText);
             if (meterRanges.length) {
               parsed.meter_period_ranges = meterRanges;
@@ -527,7 +558,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         const merged = mergeSourceFields(extracted);
         Object.assign(analysis, merged);
         // Preserve period tariffs from the individual pages, not the AI summary.
-        analysis.tariff_rows = [...new Map(extracted.flatMap(p => Array.isArray(p?.tariff_rows) ? p.tariff_rows : [])
+        analysis.tariff_rows = [...new Map(extracted.flatMap(p => Array.isArray(p?.tariff_rows) ? p.tariff_rows : []).map(canonicalTariff)
           .filter(row => row && row.basis === "per_unit" &&
             ((row.commodity === "gas" && row.unit === "m³") || (row.commodity === "electricity" && row.unit === "kWh")) &&
             typeof row.period === "string" && /\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}/i.test(row.period))

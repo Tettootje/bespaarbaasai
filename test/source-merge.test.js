@@ -2,7 +2,7 @@ import test from "node:test";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
-import worker,{mergeSourceFields,combineRetryRows,reconcileCostRows,extractMeterPeriodRanges,extractVerifiedCostRows} from "../src/index.js";
+import worker,{mergeSourceFields,combineRetryRows,reconcileCostRows,extractMeterPeriodRanges,extractVerifiedCostRows,readAdvanceEvidence} from "../src/index.js";
 const summary={page_type:"summary",supplier:"Voorbeeld Energie",electricity_total_eur:120,gas_total_eur:80,advances_paid_eur:250,discount_eur:10,refund_or_amount_due_eur:60,settlement_direction:"refund"};
 const row=(commodity,kind,amount,label=kind,period="01-01-2025 tot 31-12-2025")=>({commodity,kind,amount,period,label});
 test("summary can be last; partial totals do not override it",()=>{const a=mergeSourceFields([{page_type:"gas_costs",gas_total_eur:30},summary]);assert.equal(a.gas_total_eur,80);assert.equal(a.total_energy_costs_eur,200);});
@@ -338,4 +338,39 @@ test("split date heading and VAT column heading retain exact rates",()=>{
  assert.equal(p.cost_rows[0].period,p1);assert.equal(p.tariff_rows[0].vat_included,true);
  assert.equal(p.tariff_rows[0].supply,0.5);
  assert.equal(extractVerifiedCostRows(text.replace("Kosten (1/2)","Kosten (1/2)\n"+p2)),null);
+});
+
+test("explicit advance evidence survives an incorrect page classification and rejects conflicting totals",()=>{
+ const values=readAdvanceEvidence("In mindering gebrachte termijnbedragen € -1.300,00\nIn mindering gebrachte termijnbedragen € -1.000,00 € -300,00");
+ assert.deepEqual(values,[1300]);
+ const a=mergeSourceFields([{...invoiceSummary,advances_paid_eur:null},{page_type:"other",pdf_advance_amounts:values}]);
+ assert.equal(a.advances_paid_eur,1300);assert.ok(!a.missing_data.includes("advances_paid_eur"));
+ const b=mergeSourceFields([{page_type:"other",pdf_advance_amounts:[1300]},{page_type:"other",pdf_advance_amounts:[1200]}]);
+ assert.equal(b.advances_paid_eur,null);assert.ok(b.missing_data.includes("advances_paid_eur"));
+});
+test("PDF credit evidence is retained by the page API even when AI omits the advance",async()=>{
+ const response=await call({mode:"page",pages:["data:image/jpeg;base64,AA=="],pageTexts:["In mindering gebrachte termijnbedragen € -1.300,00"]},async()=>({response:JSON.stringify({page_type:"other",advances_paid_eur:null})}));
+ assert.equal(response.status,200);const page=JSON.parse((await response.json()).pageResult);
+ assert.deepEqual(page.pdf_advance_amounts,[1300]);
+ const merged=await call({mode:"merge",results:[JSON.stringify(invoiceSummary),JSON.stringify(page)]});
+ assert.equal(merged.status,200);assert.equal((await merged.json()).analysis.advances_paid_eur,1300);
+});
+test("gas tariff parsing accepts split superscripts without accepting daily prices",()=>{
+ const text=sampleTexts[2].replaceAll("m³","m ³");
+ const p=extractVerifiedCostRows(text);assert.ok(p);
+ assert.equal(p.tariff_rows.find(r=>r.supply!==null).supply,0.5);
+ assert.equal(p.tariff_rows.find(r=>r.tax!==null).tax,0.7);
+ assert.equal(p.tariff_rows.length,2);
+});
+test("direct tariff evidence can survive an incomplete cost table without certifying the subtotal",()=>{
+ const text=sampleTexts[2].replace("626,00","627,00");
+ assert.equal(extractVerifiedCostRows(text),null);
+ assert.equal(extractVerifiedCostRows(text,true).tariff_rows.find(r=>r.supply!==null).supply,0.5);
+});
+test("targeted retries preserve original and recovered gas tariff rows",()=>{
+ const original={page_type:"gas_costs",cost_rows:[],tariff_rows:[{commodity:"gas",period:p1,label:"Gastarief",unit:"m 3",basis:"per_unit",supply:0.5,tax:null}]};
+ const retry={page_type:"gas_costs",cost_rows:[],tariff_rows:[{commodity:"gas",period:p2,label:"Gastarief",unit:"m^3",basis:"per_unit",supply:0.8,tax:null}]};
+ const merged=combineRetryRows(original,retry);
+ assert.deepEqual(merged.tariff_rows.map(r=>r.unit),["m³","m³"]);
+ assert.deepEqual(merged.tariff_rows.map(r=>r.supply),[0.5,0.8]);
 });

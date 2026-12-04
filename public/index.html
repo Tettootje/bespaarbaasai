@@ -155,7 +155,7 @@ function pdfEvidenceLines(items){
 }
 function filterPdfEvidence(lines){
   return lines.filter(x=>
-    /^In mindering gebrachte termijnbedragen\s*[:]?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})\s*[-−]?\s*$/i.test(x) ||
+    /^(?:In mindering gebrachte termijnbedragen|Totaal betaalde voorschotten|Totaal betaalde termijnbedragen)\s*:?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:[.\u00a0 ]\d{3})+|\d+),(\d{2})\s*[-−]?\s*$/i.test(x) ||
     /^Specificatie\s+(?:Elektriciteit|Gas)\s*$/i.test(x) ||
     /^Startdatum\s+\d{2}-\d{2}-\d{4}\s+Einddatum\s+\d{2}-\d{2}-\d{4}/i.test(x) ||
     /^Kosten\s*\(\s*\d+\s*\/\s*\d+\s*\)(?:\s+\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4})?$/i.test(x) ||
@@ -360,7 +360,7 @@ analyzeButton.addEventListener('click',async()=>{
     for(const {i} of candidates){
       statusBox.textContent='Kostenregels op pagina '+(i+1)+' worden gericht opnieuw bekeken…';
       try{
-        const retry=await send({mode:'retry_costs',pages:[pages[i]],original:results[i]});
+        const retry=await send({mode:'retry_costs',pages:[pages[i]],original:results[i],pageTexts:[pageTexts[i]||'']});
         if(typeof retry.pageResult==='string')results[i]=retry.pageResult;
       }catch(error){if(error.status===429)break;}
     }
