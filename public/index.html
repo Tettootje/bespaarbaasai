@@ -138,6 +138,31 @@ async function imageToDataUrl(file){
     if(canvas){canvas.width=0;canvas.height=0;}
   }
 }
+// PDF.js may emit each table cell as a separate item. Rebuild physical rows
+// before filtering evidence; do not send the complete text layer.
+function pdfEvidenceLines(items){
+  const groups=[];
+  for(const item of items||[]){
+    if(typeof item.str!=='string'||!item.str.trim()||!Array.isArray(item.transform))continue;
+    const x=item.transform[4],y=item.transform[5];
+    if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+    let group=groups.find(g=>Math.abs(g.y-y)<=2);
+    if(!group){group={y,cells:[]};groups.push(group);}
+    group.cells.push({x,text:item.str.trim()});
+  }
+  return groups.sort((a,b)=>b.y-a.y).map(g=>g.cells.sort((a,b)=>a.x-b.x).map(c=>c.text).join(' ').replace(/\s+/g,' ').trim());
+}
+function filterPdfEvidence(lines){
+  return lines.filter(x=>
+    /^In mindering gebrachte termijnbedragen\s*[:]?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})\s*[-−]?\s*$/i.test(x) ||
+    /^Specificatie\s+(?:Elektriciteit|Gas)\s*$/i.test(x) ||
+    /^Startdatum\s+\d{2}-\d{2}-\d{4}\s+Einddatum\s+\d{2}-\d{2}-\d{4}/i.test(x) ||
+    /^Kosten\b.*\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}/i.test(x) ||
+    /^(?:Elektriciteit\s+(?:normaal\/enkel|normaal|enkel|dal)\s+tarief|Gastarief|Terugleverkosten|Distributiesysteembeheer(?:\s*\(transport\))?|Vermindering energiebelasting|Energiebelasting|Vaste leveringskosten)\b.*€/i.test(x) ||
+    /^Subtotaal\s+(?:elektriciteit|gas)\s*\(\s*\d+\s*\/\s*\d+\s*\).*€/i.test(x) ||
+    /^(?:\(Gemiddeld\)|tarief incl\.?|tarief excl\.?|btw|Type contract\s+Hoeveelheid\s+btw\s+Bedrag)$/i.test(x)
+  ).join('\n').slice(0,6000);
+}
 async function pdfToDataUrls(file,remaining=MAX_UPLOAD_PAGES){
   const pdfjs=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs');
   pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
@@ -150,18 +175,16 @@ async function pdfToDataUrls(file,remaining=MAX_UPLOAD_PAGES){
     // Send only narrowly relevant evidence lines, never the full PDF text layer or personal details.
     let evidence='';
     try {
-      const content=await page.getTextContent(); let line=''; const lines=[];
-      for(const item of content.items){if(typeof item.str!=='string')continue;line+=item.str+' ';if(item.hasEOL){lines.push(line.trim());line='';}}
-      if(line.trim())lines.push(line.trim());
-      const relevant=lines.filter(x=>
-        /^In mindering gebrachte termijnbedragen\s*[:]?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})\s*[-−]?\s*$/i.test(x) ||
-        /^Specificatie\s+(?:Elektriciteit|Gas)\b/i.test(x) ||
-        /Startdatum\s+\d{2}-\d{2}-\d{4}\s+Einddatum\s+\d{2}-\d{2}-\d{4}/i.test(x) ||
-        /\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}/i.test(x) ||
-        /^(?:Elektriciteit normaal\/enkel tarief|Gastarief|Terugleverkosten|Distributiesysteembeheer(?:\s*\(transport\))?|Vermindering energiebelasting|Energiebelasting|Vaste leveringskosten)\b.*€/i.test(x) ||
-        /^Subtotaal\s+(?:elektriciteit|gas)\s*\(\s*\d+\s*\/\s*\d+\s*\).*€/i.test(x)
-      );
-      evidence=relevant.join('\n').slice(0,6000);
+      const content=await page.getTextContent();
+      const physical=pdfEvidenceLines(content.items);
+      evidence=filterPdfEvidence(physical);
+      // Preserve a fallback for PDFs without usable item coordinates.
+      if(!evidence){
+        let line='';const lines=[];
+        for(const item of content.items){if(typeof item.str!=='string')continue;line+=item.str+' ';if(item.hasEOL){lines.push(line.trim());line='';}}
+        if(line.trim())lines.push(line.trim());
+        evidence=filterPdfEvidence(lines);
+      }
     } catch {}
     pageTexts.push(evidence);
     const viewport=page.getViewport({scale:1.5});
@@ -203,9 +226,9 @@ function renderAnalysis(data){
     ['Stroom afgenomen',quantity(data.electricity_import_kwh,'kWh')],
     ['Stroom teruggeleverd',quantity(data.electricity_feed_in_kwh,'kWh')],
     ['Netto stroomverbruik',quantity(data.electricity_net_kwh,'kWh')],
-    ['Stroomtarief',tariff(data.electricity_rate_eur_kwh,'kWh')],
+    ['Stroomtarief',data.electricity_rate_eur_kwh_status==='multiple'?'Meerdere tarieven – zie specificatie':tariff(data.electricity_rate_eur_kwh,'kWh')],
     ['Gasverbruik',quantity(data.gas_m3,'m³')],
-    ['Gastarief',tariff(data.gas_rate_eur_m3,'m³')],
+    ['Gastarief',data.gas_rate_eur_m3_status==='multiple'?'Meerdere tarieven – zie specificatie':tariff(data.gas_rate_eur_m3,'m³')],
     ['Elektriciteitskosten',euro(data.electricity_total_eur)],
     ['Gaskosten',euro(data.gas_total_eur)],
     ['Totale energiekosten',euro(data.total_energy_costs_eur)],
@@ -247,7 +270,7 @@ function renderAnalysis(data){
   if(known('total_energy_costs_eur','advances_paid_eur','discount_eur','refund_or_amount_due_eur')){
     const balance=data.advances_paid_eur+data.discount_eur-data.total_energy_costs_eur;
     const direction=balance>=0?'refund':'due';
-    const ok=Math.abs(Math.abs(balance)-Math.abs(data.refund_or_amount_due_eur))<0.02;
+    const ok=data.settlement_direction===direction&&Math.abs(Math.abs(balance)-Math.abs(data.refund_or_amount_due_eur))<0.02;
     addCheck((ok?'Eindafrekening sluit rekenkundig aan volgens deze posten.':'Let op: eindafrekening sluit niet aan. Controleer voorschotten, korting en eventuele andere posten.')+' Berekend: '+euro(Math.abs(balance))+(balance>=0?' terug te ontvangen.':' bij te betalen.'));
   }else addCheck('Eindafrekening kan nog niet volledig worden gecontroleerd.');
   const edit=document.createElement('details');edit.style.margin='16px 0';const summary=document.createElement('summary');summary.textContent='Bedragen zelf corrigeren';edit.append(summary);
@@ -270,8 +293,9 @@ function renderAnalysis(data){
   // Do not display free-text tariff_details: model-generated strings can attach
   // an incorrect unit (for example per kWh instead of per day). Only structured,
   // explicitly classified tariff_rows may be shown above.
-  if(Array.isArray(data.missing_data)&&data.missing_data.length){
-    const missing=document.createElement('p');missing.className='analysis-note';missing.textContent='Niet duidelijk op de rekening: '+[...new Set(data.missing_data.filter(k=>!Object.hasOwn(fieldLabels,k)||data[k]==null).map(k=>fieldLabels[k]||'overige factuurdetails'))].join(', ');observations.append(missing);
+  const missingLabels=Array.isArray(data.missing_data)?[...new Set(data.missing_data.filter(k=>data[k]==null).map(k=>fieldLabels[k]||'overige factuurdetails'))]:[];
+  if(missingLabels.length){
+    const missing=document.createElement('p');missing.className='analysis-note';missing.textContent='Niet duidelijk op de rekening: '+missingLabels.join(', ');observations.append(missing);
   }
   resultBox.style.display='block';
 }
