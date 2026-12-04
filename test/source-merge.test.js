@@ -4,7 +4,7 @@ import vm from "node:vm";
 import assert from "node:assert/strict";
 import worker,{mergeSourceFields,combineRetryRows,reconcileCostRows,extractMeterPeriodRanges,extractVerifiedCostRows} from "../src/index.js";
 const summary={page_type:"summary",supplier:"Voorbeeld Energie",electricity_total_eur:120,gas_total_eur:80,advances_paid_eur:250,discount_eur:10,refund_or_amount_due_eur:60,settlement_direction:"refund"};
-const row=(commodity,kind,amount)=>({commodity,kind,amount,period:"01-01-2025 tot 31-12-2025",label:kind});
+const row=(commodity,kind,amount,label=kind,period="01-01-2025 tot 31-12-2025")=>({commodity,kind,amount,period,label});
 test("summary can be last; partial totals do not override it",()=>{const a=mergeSourceFields([{page_type:"gas_costs",gas_total_eur:30},summary]);assert.equal(a.gas_total_eur,80);assert.equal(a.total_energy_costs_eur,200);});
 test("conflicting explicit totals remain unknown",()=>{assert.equal(mergeSourceFields([summary,{annual_total_fields:["advances_paid_eur"],advances_paid_eur:100}]).advances_paid_eur,null);});
 test("retry recovers gas rows on unclassified page",()=>{const a=combineRetryRows({page_type:"other"},{page_type:"gas_costs",cost_rows:[row("gas","network",20)]});assert.equal(a.cost_rows.length,1);});
