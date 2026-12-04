@@ -88,6 +88,27 @@ export function combineRetryRows(original, retry) {
   return {...original,page_type:retry.page_type,cost_rows:[...rows.values()]};
 }
 
+export function mergeSourceFields(pages) {
+  const result = {observations: [], missing_data: []};
+  const fields = ["supplier","billing_period","electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3","electricity_total_eur","gas_total_eur","total_energy_costs_eur","advances_paid_eur","discount_eur","refund_or_amount_due_eur","settlement_direction"];
+  for (const field of fields) {
+    const valid = v => ["supplier","billing_period","settlement_direction"].includes(field) ? typeof v === "string" && v.trim() !== "" : typeof v === "number" && Number.isFinite(v);
+    const explicit = pages.filter(p=>p && (p.page_type==="summary" || p.annual_total_fields?.includes(field)) && valid(p[field]));
+    const candidates = explicit.length ? explicit : ["supplier","billing_period"].includes(field) ? pages.filter(p=>p && valid(p[field])) : [];
+    const values = [...new Set(candidates.map(p=>p[field]))];
+    result[field] = values.length===1 ? values[0] : null;
+    if(values.length>1) result.observations.push("Tegenstrijdige bronwaarden voor "+field+".");
+    if(result[field]===null) result.missing_data.push(field);
+  }
+  if(result.total_energy_costs_eur===null && !result.observations.some(x=>x.includes("total_energy_costs_eur")) && Number.isFinite(result.electricity_total_eur) && Number.isFinite(result.gas_total_eur)) result.total_energy_costs_eur=Math.round((result.electricity_total_eur+result.gas_total_eur)*100)/100;
+  for(const [commodity,field,unit] of [["electricity","electricity_rate_eur_kwh","kWh"],["gas","gas_rate_eur_m3","m³"]]){
+    const values=[...new Set(pages.flatMap(p=>Array.isArray(p?.tariff_rows)?p.tariff_rows:[]).filter(r=>r?.commodity===commodity && r.unit===unit && r.basis==="per_unit" && typeof r.supply==="number" && r.supply>=0 && r.supply<=5).map(r=>r.supply))];
+    result[field]=values.length===1?values[0]:null;
+  }
+  result.missing_data=result.missing_data.filter(f=>result[f]===null);
+  return result;
+}
+
 export function reconcileCostRows(analysis, pages) {
   const mapping = {
     electricity: {feed_in:"feed_in_costs_eur",network:"network_costs_eur",tax:"electricity_tax_eur",reduction:"tax_reduction_eur",fixed:"fixed_electricity_costs_eur"},
@@ -312,65 +333,19 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           return json({ analysisText: pageResults[0] });
         }
 
-        const mergePrompt = `Je krijgt hieronder de afzonderlijke uitlezingen van alle pagina's van één Nederlandse energierekening. Combineer ze tot één resultaat. Gebruik uitsluitend gegevens uit deze uitlezingen. Vul advances_paid_eur uit de regel “In mindering gebrachte termijnbedragen” (als positief bedrag) en discount_eur uit “Budget korting” of vergelijkbare kortingsregel. Tel electricity_total_eur en gas_total_eur op tot total_energy_costs_eur. Gebruik network_costs_eur uitsluitend voor stroomnetbeheerkosten en gas_network_costs_eur uitsluitend voor gasnetbeheerkosten. Tel energiebelasting stroom en gas niet samen: gebruik electricity_tax_eur en gas_tax_eur afzonderlijk. Herken dat deelperioden, meterwisselingen en dagtarieven bij dezelfde factuur kunnen horen. Tel alleen bedragen op als duidelijk is dat het afzonderlijke deelperioden zijn. Tel nooit een subtotaal en het bijbehorende totaal dubbel. Geef voorkeur aan expliciet vermelde eindtotalen. Houd bruto afname, teruglevering en netto verbruik uit elkaar. Gebruik expliciete jaartotalen uit het factuuroverzicht boven specificaties; tel nooit meterstanden als verbruik. Bewaar alle verschillende expliciete tarieven uit tariff_details inclusief periode en eenheid; verwijder alleen exacte duplicaten. Een deelperiode is geen tegenstrijdigheid met het jaartotaal. Behoud alle tariff_rows per periode, ook de korte laatste periode. Gebruik annual_total_fields uitsluitend voor expliciet vermelde volledige totalen. Neem settlement_direction over als die expliciet is vermeld. Als een pagina 1 expliciet jaartotaal bevat, gebruik dat voor de jaartotalen en negeer deelperioden op detailpagina’s voor diezelfde velden. Gebruik detailpagina’s voor specificaties en controle, niet om het jaartotaal te vervangen. Als pagina 1 geen totaal bevat en waarden elkaar tegenspreken, zet de tegenstrijdigheid in observations en gebruik null voor het onzekere veld. Geef uitsluitend één geldig JSON-object terug met exact het schema uit de opdracht. Antwoord in het Nederlands.
-
-Uitlezingen per pagina:
-${pageResults.map((value, index) => "PAGINA " + (index + 1) + ":\\n" + value).join("\\n\\n")}
-
-Schema:
-${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nClassificeer de pagina") + 1)}`;
-        const mergedResult = await env.AI.run(MODEL, {
-          messages: [
-            { role: "system", content: "Je combineert nauwkeurig uitlezingen van Nederlandse energierekeningen. Verzin geen gegevens en tel geen totalen dubbel." },
-            { role: "user", content: mergePrompt }
-          ],
-          max_tokens: 2200,
-          temperature: 0
-        }, { gateway: { id: "bespaarbaasai", skipCache: true, collectLog: false } });
-        const mergedText = extractText(mergedResult);
-        if (!mergedText) return json({ error: "De afzonderlijke pagina's zijn gelezen, maar het samenvoegen van de resultaten is mislukt." }, 502);
-        const analysis = parseModelJson(mergedText);
-        if (!analysis) return json({ analysisText: mergedText });
+        // Merge only explicit source values; no additional AI call.
+        const analysis = {};
         const extracted = pageResults.map((value, index) => {
           const page = parseModelJson(value);
           if (page && Array.isArray(page.cost_rows)) page.cost_rows = page.cost_rows.map(row => ({...row, source_page: index + 1}));
           return page;
         });
-        // Page 1 is the invoice summary. Prefer its explicitly stated annual totals
-        // over readings or partial-period amounts extracted from detail pages.
-        const summary = extracted.find(p => p?.page_type === "summary") || {};
-        const summaryFields = ["supplier","period","billing_period","electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3","electricity_total_eur","gas_total_eur","total_energy_costs_eur","advances_paid_eur","discount_eur","refund_or_amount_due_eur"];
-        for (const field of summaryFields) {
-          if (summary[field] !== null && summary[field] !== undefined && summary[field] !== "") analysis[field] = summary[field];
-        }
-        // Advances can appear as an annual total on the summary and as monthly
-        // or partial-period totals elsewhere. If pages explicitly claim different
-        // annual totals, do not silently prefer page 1: mark the value unresolved.
-        const advanceTotals = [...new Set(extracted
-          .filter(p => Array.isArray(p?.annual_total_fields) && p.annual_total_fields.includes("advances_paid_eur") &&
-            typeof p.advances_paid_eur === "number" && Number.isFinite(p.advances_paid_eur))
-          .map(p => Number(p.advances_paid_eur.toFixed(2))))];
-        if (advanceTotals.length > 1) {
-          analysis.advances_paid_eur = null;
-          analysis.observations = [...(Array.isArray(analysis.observations) ? analysis.observations : []),
-            "Voorschotbedragen verschillen tussen pagina's. Het totaal is daarom niet automatisch gekozen; controleer de regel 'In mindering gebrachte termijnbedragen' op de eindafrekening."];
-          analysis.missing_data = [...(Array.isArray(analysis.missing_data) ? analysis.missing_data : []), "advances_paid_eur"];
-        } else if (advanceTotals.length === 1) {
-          analysis.advances_paid_eur = advanceTotals[0];
-        }
-        const fields = ["electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3","electricity_total_eur","gas_total_eur","total_energy_costs_eur","advances_paid_eur","discount_eur","refund_or_amount_due_eur","feed_in_costs_eur","network_costs_eur","gas_network_costs_eur","electricity_tax_eur","gas_tax_eur","tax_reduction_eur","fixed_electricity_costs_eur","fixed_gas_costs_eur"];
-        for (const field of fields) {
-          const totals = [...new Set(extracted.filter(p => Array.isArray(p?.annual_total_fields) && p.annual_total_fields.includes(field) && typeof p[field] === "number" && Number.isFinite(p[field])).map(p => p[field]))];
-          if (totals.length === 1 && (summary[field] === null || summary[field] === undefined)) analysis[field] = totals[0];
-          if (totals.length > 1 && (summary[field] === null || summary[field] === undefined)) {
-            analysis[field] = null;
-            analysis.missing_data = [...(Array.isArray(analysis.missing_data) ? analysis.missing_data : []), field];
-          }
-        }
+        const merged = mergeSourceFields(extracted);
+        Object.assign(analysis, merged);
         // If page 1 omits the billing period, combine only explicit period fields
         // extracted from the individual pages (not contract tariff-validity dates).
-        if (!analysis.billing_period && !analysis.period) {
-          const ranges = extracted.flatMap(p => [p?.billing_period, p?.period])
+        if (!analysis.billing_period && !analysis.observations.some(x=>x.includes("billing_period"))) {
+          const ranges = extracted.flatMap(p => [p?.billing_period])
             .filter(value => typeof value === "string")
             .flatMap(value => {
               const match = value.match(/(\d{2}-\d{2}-\d{4})\s+tot\s+(\d{2}-\d{2}-\d{4})/i);
