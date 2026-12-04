@@ -18,6 +18,8 @@ export async function readJsonBodyLimited(request, maxBytes) {
       }
       chunks.push(value);
     }
+  } catch {
+    return { error: "invalid" };
   } finally {
     try { reader.releaseLock(); } catch {}
   }
