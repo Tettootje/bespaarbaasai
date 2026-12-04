@@ -242,8 +242,8 @@ export function readBudgetPage(text) {
   // one imperfect layout to contain every required field.
   const layouts=[...new Set(text.split("\n---PDF-LAYOUT---\n"))];
   const lines=[...new Set(layouts.flatMap(layout=>layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)))];
-  const layout=lines.join("\n");
-  {
+  const mergedLayout=lines.join("\n");
+  for(const layout of [mergedLayout]){
     const hasBudgetBrand=/\bBudget\s+Energie\b|budgetthuis\.nl\/energie/i.test(layout);
     const hasBudgetLayout=/^Netbeheer\s*\(transport\)/im.test(layout)&&/^Vaste leveringskosten\b/im.test(layout)&&/^Totaal\s+(?:elektriciteit|gas)\s*€/im.test(layout);
     const hasBudgetSummary=/^EINDNOTA$/im.test(layout)&&/^In mindering gebrachte termijnbedragen\b/im.test(layout);
