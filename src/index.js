@@ -196,6 +196,21 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields")
         for (const field of summaryFields) {
           if (summary[field] !== null && summary[field] !== undefined && summary[field] !== "") analysis[field] = summary[field];
         }
+        // Advances can appear as an annual total on the summary and as monthly
+        // or partial-period totals elsewhere. If pages explicitly claim different
+        // annual totals, do not silently prefer page 1: mark the value unresolved.
+        const advanceTotals = [...new Set(extracted
+          .filter(p => Array.isArray(p?.annual_total_fields) && p.annual_total_fields.includes("advances_paid_eur") &&
+            typeof p.advances_paid_eur === "number" && Number.isFinite(p.advances_paid_eur))
+          .map(p => Number(p.advances_paid_eur.toFixed(2))))];
+        if (advanceTotals.length > 1) {
+          analysis.advances_paid_eur = null;
+          analysis.observations = [...(Array.isArray(analysis.observations) ? analysis.observations : []),
+            "Voorschotbedragen verschillen tussen pagina's. Het totaal is daarom niet automatisch gekozen; controleer de regel 'In mindering gebrachte termijnbedragen' op de eindafrekening."];
+          analysis.missing_data = [...(Array.isArray(analysis.missing_data) ? analysis.missing_data : []), "advances_paid_eur"];
+        } else if (advanceTotals.length === 1) {
+          analysis.advances_paid_eur = advanceTotals[0];
+        }
         const fields = ["electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3","electricity_total_eur","gas_total_eur","total_energy_costs_eur","advances_paid_eur","discount_eur","refund_or_amount_due_eur","feed_in_costs_eur","network_costs_eur","gas_network_costs_eur","electricity_tax_eur","gas_tax_eur","tax_reduction_eur","fixed_electricity_costs_eur","fixed_gas_costs_eur"];
         for (const field of fields) {
           const totals = [...new Set(extracted.filter(p => Array.isArray(p?.annual_total_fields) && p.annual_total_fields.includes(field) && typeof p[field] === "number" && Number.isFinite(p[field])).map(p => p[field]))];
