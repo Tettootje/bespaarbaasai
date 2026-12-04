@@ -59,6 +59,16 @@ function normalizeCredits(a) {
       a.observations = notes;
     }
   }
+  // Vision models may serialize visible zero/decimal amounts as strings.
+  // Normalize only unambiguous numeric strings; never convert null or blanks to zero.
+  if (Array.isArray(a.cost_rows)) for (const row of a.cost_rows) {
+    if (!row || typeof row.amount !== "string") continue;
+    const raw = row.amount.trim().replace(/^€\\s*/i, "").replace(/\\s/g, "").replace(/−/g, "-");
+    let parsed = null;
+    if (/^-?\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,6})?$/.test(raw)) parsed = Number(raw.replace(/\\./g, "").replace(",", "."));
+    else if (/^-?\\d+(?:[,.]\\d{1,6})?$/.test(raw)) parsed = Number(raw.replace(",", "."));
+    if (Number.isFinite(parsed)) row.amount = parsed;
+  }
   return a;
 }
 
@@ -170,22 +180,25 @@ export function mergeSourceFields(pages) {
     result.billing_period=null;
     result.observations.push("Tegenstrijdige bronwaarden voor billing_period.");
   } else {
-    const meterPages=pages.filter(p=>p?.page_type==="meter_readings");
+    const meterPages=pages.filter(p=>p && (p.page_type==="meter_readings" || Array.isArray(p.meter_period_ranges)));
     const ranges=meterPages.flatMap(p=>[
       ...(Array.isArray(p.meter_period_ranges)?p.meter_period_ranges:[]),
       ...[p.billing_period,p.period].filter(v=>typeof v==="string").flatMap(v=>{
-        const match=v.match(/(\d{2}-\d{2}-\d{4})\s+tot\s+(\d{2}-\d{2}-\d{4})/i);
+        const match=v.match(/(\\d{2}-\\d{2}-\\d{4})\\s+(?:tot|to)\\s+(\\d{2}-\\d{2}-\\d{4})/i);
         return match?[{start:match[1],end:match[2]}]:[];
       })
     ]);
-    const toDate=value=>{const [d,m,y]=value.split("-").map(Number);return Date.UTC(y,m-1,d);};
-    if(ranges.length) {
-      const starts=ranges.filter(r=>r&&typeof r.start==="string"&&typeof r.end==="string");
-      if(starts.length) {
-        const first=starts.reduce((a,b)=>toDate(a.start)<=toDate(b.start)?a:b).start;
-        const last=starts.reduce((a,b)=>toDate(a.end)>=toDate(b.end)?a:b).end;
-        result.billing_period=first+" tot "+last;
-      }
+    const toDate=value=>{
+      if(typeof value!=="string"||!/^\\d{2}-\\d{2}-\\d{4}$/.test(value))return NaN;
+      const [d,m,y]=value.split("-").map(Number);
+      const timestamp=Date.UTC(y,m-1,d),check=new Date(timestamp);
+      return check.getUTCFullYear()===y&&check.getUTCMonth()===m-1&&check.getUTCDate()===d?timestamp:NaN;
+    };
+    const validRanges=ranges.filter(r=>r&&typeof r.start==="string"&&typeof r.end==="string"&&Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>=toDate(r.start));
+    if(validRanges.length) {
+      const first=validRanges.reduce((a,b)=>toDate(a.start)<=toDate(b.start)?a:b).start;
+      const last=validRanges.reduce((a,b)=>toDate(a.end)>=toDate(b.end)?a:b).end;
+      result.billing_period=first+" tot "+last;
     }
   }
   if(!result.billing_period) result.missing_data.push("billing_period");
@@ -231,12 +244,22 @@ export function reconcileCostRows(analysis, pages) {
     const isAggregate = r=>/^(?:totale kosten (?:elektriciteit|stroom|gas)|(?:sub)?totaal (?:elektriciteit|stroom|gas)(?:\s*\(\d+\s*\/\s*\d+\))?)$/i.test(String(r.label||"").trim());
     const rows=allRows.filter(r=>!isAggregate(r));
     const validPeriod=p=>typeof p==="string"&&/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/.test(p.trim());
+    const pagePeriodByNumber=new Map();
+    pages.forEach((page,index)=>{
+      const values=[page?.period,page?.cost_period].filter(v=>typeof v==="string");
+      const periods=[...new Set(values.flatMap(value=>{
+        const match=value.match(/(\\d{2}-\\d{2}-\\d{4})\\s+(?:tot|to)\\s+(\\d{2}-\\d{2}-\\d{4})/i);
+        return match?[match[1]+" tot "+match[2]]:[];
+      }))];
+      if(periods.length===1)pagePeriodByNumber.set(index+1,periods[0]);
+    });
     for(const row of rows){
-      // Only repair a missing period on an explicitly zero tax row, using a unique
-      // period on that same cost page. Never convert a missing amount to zero.
-      if(row.amount===0&&inferKind(row,commodity)==="tax"&&!validPeriod(row.period)&&row._type===(commodity==="gas"?"gas_costs":"electricity_costs")){
-        const periods=[...new Set(rows.filter(r=>r._page===row._page&&validPeriod(r.period)).map(r=>r.period.trim()))];
-        if(periods.length===1)row.period=periods[0];
+      // A table heading applies to all rows on that page. Restore a missing row
+      // period only when peer rows or page metadata provide one unique date range.
+      if(!validPeriod(row.period)&&row._type===(commodity==="gas"?"gas_costs":"electricity_costs")){
+        const peerPeriods=[...new Set(rows.filter(r=>r._page===row._page&&validPeriod(r.period)).map(r=>r.period.trim()))];
+        const inferred=peerPeriods.length===1?peerPeriods[0]:peerPeriods.length===0?pagePeriodByNumber.get(row._page):null;
+        if(inferred)row.period=inferred;
       }
     }
     const fields = Object.values(mapping[commodity]);
@@ -249,7 +272,7 @@ export function reconcileCostRows(analysis, pages) {
       const kind = inferKind(row,commodity);
       if (!kind || typeof row.amount !== "number" || !Number.isFinite(row.amount) || Math.abs(row.amount)>1e7 || typeof row.period !== "string" || !row.period.trim() || typeof row.label !== "string" || !row.label.trim()) {
         invalid=true;
-        reasons.push("ongeldige regel op pagina "+(row._page||"?")+": "+String(row.label||"zonder omschrijving")+" ("+String(row.kind||"onbekend")+")");
+        reasons.push("ongeldige regel op pagina "+(row._page||"?")+": "+String(row.label||"zonder omschrijving")+" ("+String(row.kind||"onbekend")+", bedrag "+String(row.amount)+", periode "+String(row.period)+")");
         continue;
       }
       const key=JSON.stringify([row.period.trim().replace(/\s+/g," "),kind,row.label.trim().toLowerCase().replace(/\s+/g," ")]);
@@ -364,7 +387,7 @@ export default {
 
       if (pageOnly && body.pages.length !== 1) return json({error:"Verstuur één pagina."},400);
       }
-      const prompt = `Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening. De pagina's kunnen delen van één jaarafrekening tonen, meterwisselingen bevatten en een korte tweede contractperiode bevatten. Zoek eerst expliciet naar de volledige rekeningperiode, bijvoorbeeld bij Periode, Afrekenperiode, Verbruiksperiode of Van/tot in de kop van de factuur. Neem beide datums letterlijk over in billing_period, bij voorkeur DD-MM-JJJJ tot DD-MM-JJJJ. Gebruik geen factuurdatum, contracteinddatum of tariefperiode als vervanging. Lees alleen gegevens die duidelijk zichtbaar zijn. Verzin nooit bedragen, eenheden, datums of tarieven. Als iets niet zichtbaar of onzeker is, gebruik null en zet het in missing_data. Tel deelperioden alleen op wanneer de factuur duidelijk maakt dat ze bij elkaar horen. Gebruik het expliciet vermelde totaal op de eindafrekening boven een zelf berekende som. Maak onderscheid tussen bruto stroomafname, teruglevering en netto stroomverbruik. Maak onderscheid tussen totaal gasverbruik en het verbruik waarop een kostenregel is gebaseerd; kleine verschillen kunnen door correctie- of calorische factoren ontstaan. Let op meterwisselingen, contractperioden, tariefwijzigingen, terugleverkosten, netbeheerkosten voor stroom én gas, energiebelasting voor stroom én gas, vermindering energiebelasting, vaste leveringskosten, voorschotten en specifiek de regel “In mindering gebrachte termijnbedragen”, korting en terugbetaling/bijbetaling. Neem voorschotten als positief betaald bedrag op in advances_paid_eur, ook als de factuur ze als negatief bedrag toont. Tel elektriciteitskosten en gaskosten op voor total_energy_costs_eur.
+      const prompt = `Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening. De pagina's kunnen delen van één jaarafrekening tonen, meterwisselingen bevatten en een korte tweede contractperiode bevatten. Zoek eerst expliciet naar de volledige rekeningperiode, bijvoorbeeld bij Periode, Afrekenperiode, Verbruiksperiode of Van/tot in de kop van de factuur. Neem beide datums letterlijk over in billing_period, bij voorkeur DD-MM-JJJJ tot DD-MM-JJJJ. Gebruik geen factuurdatum, contracteinddatum of tariefperiode als vervanging. Lees alleen gegevens die duidelijk zichtbaar zijn. Verzin nooit bedragen, eenheden, datums of tarieven. Als iets niet zichtbaar of onzeker is, gebruik null en zet het in missing_data. Tel deelperioden alleen op wanneer de factuur duidelijk maakt dat ze bij elkaar horen. Gebruik het expliciet vermelde totaal op de eindafrekening boven een zelf berekende som. Maak onderscheid tussen bruto stroomafname, teruglevering en netto stroomverbruik. Maak onderscheid tussen totaal gasverbruik en het verbruik waarop een kostenregel is gebaseerd; kleine verschillen kunnen door correctie- of calorische factoren ontstaan. Classificeer iedere pagina met meterstanden en Startdatum/Einddatum als meter_readings en vul meter_period_ranges met ieder zichtbaar paar als {start:"DD-MM-JJJJ",end:"DD-MM-JJJJ"}; neem ook meerdere meterwisselperioden op en lees datums over als ze in verschillende tekstregels of kolommen staan. Gebruik nooit contract- of tariefperioden als meterperiode. Voor iedere kostentabel: neem de periode uit de kop exact over in elke cost_rows-regel, ook wanneer dezelfde datum niet naast de regel staat. Een zichtbaar bedrag van € 0,00 is een geldig bedrag: geef amount als het getal 0 en laat de regel niet weg. Zet bedragen nooit op null alleen omdat ze nul zijn. Vul tariff_rows voor iedere zichtbare leveringstarief- en energiebelastingregel met een expliciete eenheid per kWh of m³, inclusief meerdere tarieven uit verschillende perioden. Let op meterwisselingen, contractperioden, tariefwijzigingen, terugleverkosten, netbeheerkosten voor stroom én gas, energiebelasting voor stroom én gas, vermindering energiebelasting, vaste leveringskosten, voorschotten en specifiek de regel “In mindering gebrachte termijnbedragen”, korting en terugbetaling/bijbetaling. Neem voorschotten als positief betaald bedrag op in advances_paid_eur, ook als de factuur ze als negatief bedrag toont. Tel elektriciteitskosten en gaskosten op voor total_energy_costs_eur.
 
 Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst, met exact deze velden:
 {
@@ -448,7 +471,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
             messages: [
               { role: "system", content: "Je bent een nauwkeurige uitlezer van Nederlandse energierekeningen. Je bent voorzichtig met onzekerheid en geeft nooit verzonnen cijfers." },
               { role: "user", content: [
-                { type: "text", text: retryCosts ? "Lees uitsluitend de zichtbare kostentabel op deze Nederlandse energiefactuur. Negeer meterstanden, voorschotten en tarieven per eenheid. Geef uitsluitend geldig JSON met exact deze structuur. page_type moet exact één van deze waarden zijn: electricity_costs, gas_costs, other. Iedere cost_rows-regel moet commodity exact electricity of gas bevatten. kind moet exact één van deze waarden zijn: supply, feed_in, network, tax, reduction, fixed. Voorbeeld van één regel: {\"page_type\":\"electricity_costs\",\"cost_rows\":[{\"commodity\":\"electricity\",\"kind\":\"network\",\"period\":\"07-08-2025 tot 08-08-2026\",\"label\":\"Distributiesysteembeheer\",\"amount\":123.45}]}. Gebruik geen andere waarden en schrijf geen uitleg buiten het JSON-object. Lees de laatste geldkolom per afzonderlijke kostenregel, niet het eenheidstarief. Neem alle zichtbare deelperioden en alle afzonderlijke regels mee. Gebruik het bedrag inclusief btw als dat zo op de factuur staat. Neem negatieve vermindering van energiebelasting met minteken over. Geen subtotalen of eindtotalen opnemen. Als de pagina geen kostentabel bevat, geef page_type other en een lege cost_rows-array. Gebruik uitsluitend zichtbare bedragen en periodes; verzin niets." : pagePrompt },
+                { type: "text", text: retryCosts ? "Lees uitsluitend de zichtbare kostentabel op deze Nederlandse energiefactuur. Negeer meterstanden, voorschotten en tarieven per eenheid. Geef uitsluitend geldig JSON met exact deze structuur. page_type moet exact één van deze waarden zijn: electricity_costs, gas_costs, other. Iedere cost_rows-regel moet commodity exact electricity of gas bevatten. kind moet exact één van deze waarden zijn: supply, feed_in, network, tax, reduction, fixed. Voorbeeld van één regel: {\"page_type\":\"electricity_costs\",\"cost_rows\":[{\"commodity\":\"electricity\",\"kind\":\"network\",\"period\":\"07-08-2025 tot 08-08-2026\",\"label\":\"Distributiesysteembeheer\",\"amount\":123.45}]}. Gebruik geen andere waarden en schrijf geen uitleg buiten het JSON-object. Lees de laatste geldkolom per afzonderlijke kostenregel, niet het eenheidstarief. Neem alle zichtbare deelperioden en alle afzonderlijke regels mee. Gebruik de periode uit de tabelkop exact voor iedere regel. Een zichtbare € 0,00 is amount:0 en mag nooit null of weggelaten worden. Vul ook alle zichtbare leveringstarieven en energiebelasting per kWh of m³ in tariff_rows, inclusief verschillende perioden. Gebruik het bedrag inclusief btw als dat zo op de factuur staat. Neem negatieve vermindering van energiebelasting met minteken over. Geen subtotalen of eindtotalen opnemen. Als de pagina geen kostentabel bevat, geef page_type other en een lege cost_rows-array. Gebruik uitsluitend zichtbare bedragen en periodes; verzin niets." : pagePrompt },
                 { type: "image_url", image_url: { url: body.pages[index] } }
               ] }
             ],
