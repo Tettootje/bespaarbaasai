@@ -335,7 +335,12 @@ export function reconcileCostRows(analysis, pages) {
   };
   for (const commodity of ["electricity","gas"]) {
     const expectedPageType=commodity==="gas"?"gas_costs":"electricity_costs";
-    const allRows = pages.flatMap((p,i) => Array.isArray(p?.cost_rows) ? p.cost_rows.filter(r=>r&&typeof r==="object").map(row=>({...row,_page:row.source_page||i+1,_type:p.page_type})) : []).filter(r=>r.commodity===commodity);
+    const verifiedPages=pages.filter(p=>p?.page_type===expectedPageType&&p.pdf_cost_rows_verified===true&&Array.isArray(p.cost_rows)&&typeof p.pdf_cost_subtotal_eur==="number"&&Number.isFinite(p.pdf_cost_subtotal_eur));
+    const verifiedSubtotalCents=verifiedPages.reduce((sum,p)=>sum+Math.round(p.pdf_cost_subtotal_eur*100),0);
+    const invoiceTotal=analysis[commodity==="gas"?"gas_total_eur":"electricity_total_eur"];
+    const useVerifiedPages=verifiedPages.length>0&&typeof invoiceTotal==="number"&&verifiedSubtotalCents===Math.round(invoiceTotal*100);
+    const sourcePages=useVerifiedPages?verifiedPages:pages;
+    const allRows = sourcePages.flatMap((p,i) => Array.isArray(p?.cost_rows) ? p.cost_rows.filter(r=>r&&typeof r==="object").map(row=>({...row,_page:row.source_page||i+1,_type:p.page_type})) : []).filter(r=>r.commodity===commodity);
     // These explicitly labelled totals belong to the invoice summary, never to the cost breakdown.
     const isAggregate = r=>/^(?:totale kosten (?:elektriciteit|stroom|gas)|(?:sub)?totaal (?:elektriciteit|stroom|gas)(?:\s*\(\d+\s*\/\s*\d+\))?)$/i.test(String(r.label||"").trim());
     const rows=allRows.filter(r=>!isAggregate(r)&&(!r._type||r._type===expectedPageType));
@@ -363,7 +368,7 @@ export function reconcileCostRows(analysis, pages) {
     const total = analysis[commodity==="gas"?"gas_total_eur":"electricity_total_eur"];
     const unique = new Map();
     const reasons = [];
-    let invalid = pages.some(p=>p?.cost_conflict && (p.page_type === (commodity==="gas"?"gas_costs":"electricity_costs") || !["gas_costs","electricity_costs"].includes(p.page_type)));
+    let invalid = sourcePages.some(p=>p?.cost_conflict && (p.page_type === expectedPageType || !["gas_costs","electricity_costs"].includes(p.page_type)));
     if(invalid) reasons.push("tegenstrijdige heranalyse");
     for (const row of rows) {
       const kind = inferKind(row,commodity);
@@ -384,7 +389,7 @@ export function reconcileCostRows(analysis, pages) {
     }
     const items=[...unique.values()];
     const sum=items.reduce((a,r)=>a+r.cents,0);
-    analysis.cost_diagnostics = {...analysis.cost_diagnostics, [commodity]: {rows:rows.length, unique_rows:items.length, ignored_aggregate_rows:ignoredAggregateRows, invalid, reasons, difference_eur:typeof total==="number" ? (Math.round(total*100)-sum)/100 : null, pages:pages.map((p,i)=>({page:i+1,type:p?.page_type||"unknown",rows:Array.isArray(p?.cost_rows)?p.cost_rows.filter(r=>r?.commodity===commodity).length:0}))}};
+    analysis.cost_diagnostics = {...analysis.cost_diagnostics, [commodity]: {rows:rows.length, unique_rows:items.length, ignored_aggregate_rows:ignoredAggregateRows, invalid, reasons, difference_eur:typeof total==="number" ? (Math.round(total*100)-sum)/100 : null, verified_pages_count:verifiedPages.length,verified_subtotal_eur:verifiedPages.length?verifiedSubtotalCents/100:null,used_pdf_verified_pages:useVerifiedPages,pages:pages.map((p,i)=>({page:i+1,type:p?.page_type||"unknown",verified:p?.pdf_cost_rows_verified===true,subtotal:typeof p?.pdf_cost_subtotal_eur==="number"?p.pdf_cost_subtotal_eur:null,rows:Array.isArray(p?.cost_rows)?p.cost_rows.filter(r=>r?.commodity===commodity).length:0}))}};
     if (!invalid && items.length && typeof total==="number" && Number.isFinite(total) && sum===Math.round(total*100)) {
       for (const [kind,field] of Object.entries(mapping[commodity])) {
         const matching=items.filter(r=>r.kind===kind);
