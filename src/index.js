@@ -80,6 +80,27 @@ function parseModelJson(text) {
   try { return normalizeCredits(JSON.parse(cleaned.slice(first, last + 1))); } catch { return null; }
 }
 
+export function extractCostPageEvidence(text){
+ if(typeof text!=="string"||!text.trim()||text.length>30000)return null;
+ const layouts=[...new Set(text.split("\n---PDF-LAYOUT---\n"))].slice(0,4),found=[];
+ for(const layout of layouts){
+  const lines=layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const heading=lines.map(x=>x.match(/^Specificatie\s+(Elektriciteit|Gas)\s*$/i)).find(Boolean);
+  if(!heading)continue;
+  const commodity=heading[1].toLowerCase()==="gas"?"gas":"electricity",periods=[];
+  for(let i=0;i<lines.length;i++){
+   if(!/^Kosten\s*\(\s*\d+\s*\/\s*\d+\s*\)/i.test(lines[i]))continue;
+   for(const line of [lines[i],lines[i-1],lines[i+1],lines[i+2]].filter(Boolean)){
+    const m=line.match(/(\d{2}-\d{2}-\d{4})\s+tot\s+(\d{2}-\d{2}-\d{4})/i);
+    if(m)periods.push(m[1]+" tot "+m[2]);
+   }
+  }
+  const unique=[...new Set(periods)];if(unique.length===1)found.push({page_type:commodity+"_costs",period:unique[0]});
+ }
+ const unique=[...new Map(found.map(x=>[JSON.stringify(x),x])).values()];
+ return unique.length===1?unique[0]:null;
+}
+
 // An explicit invoice-wide credit is independent of page classification.
 export function readAdvanceEvidence(text){
   if(typeof text!=="string"||text.length>30000)return [];
@@ -127,29 +148,15 @@ export function mergeTariffEvidence(rows){
   return result;
 }
 
-export function combineRetryRows(original, retry) {
-  if (original?.pdf_cost_rows_verified) return original;
-  if (!original || !retry || !["electricity_costs","gas_costs"].includes(retry.page_type) ||
-      ["summary","meter_readings","advances"].includes(original.page_type)) return original;
-  const before = Array.isArray(original.cost_rows) ? original.cost_rows : [];
-  const after = Array.isArray(retry.cost_rows) ? retry.cost_rows : [];
-  const commodity = retry.page_type === "gas_costs" ? "gas" : "electricity";
-  // Preserve competing evidence rather than choosing an amount to force a balance.
-  const key = r => {
-    let label=String(r?.label||"").toLowerCase().trim().replace(/\s+/g," ");
-    if(r?.kind==="fixed"&&/^(?:vaste leveringskosten(?: (?:stroom|elektriciteit|gas))?|vastrecht(?: (?:stroom|elektriciteit|gas))?|vaste kosten levering(?: (?:stroom|elektriciteit|gas))?)$/.test(label))label="vaste leveringskosten";
-    return JSON.stringify([r?.commodity,r?.kind,String(r?.period||"").trim().replace(/\s+/g," "),label,r?.amount]);
-  };
-  // Preserve all rows in the original reading. Only suppress a one-to-one
-  // match in the second reading; repeated lines in a single reading may be real.
-  const rows=[...before], matched=new Map();
-  for(const row of before)matched.set(key(row),(matched.get(key(row))||0)+1);
-  for(const row of after)if(row?.commodity===commodity){
-    const k=key(row),n=matched.get(k)||0;
-    if(n)matched.set(k,n-1);else rows.push(row);
-  }
-  const tariffRows=[...(Array.isArray(original.tariff_rows)?original.tariff_rows:[]),...(Array.isArray(retry.tariff_rows)?retry.tariff_rows:[])].map(canonicalTariff);
-  return {...original,page_type:retry.page_type,cost_rows:rows,tariff_rows:tariffRows};
+export function combineRetryRows(original,retry){
+ if(!original||!retry||!["electricity_costs","gas_costs"].includes(retry.page_type)||["summary","meter_readings","advances"].includes(original.page_type))return original;
+ if(original.pdf_cost_rows_verified)return original;
+ if(retry.pdf_cost_rows_verified)return {...original,...retry};
+ const before=Array.isArray(original.cost_rows)?original.cost_rows:[];
+ const after=Array.isArray(retry.cost_rows)?retry.cost_rows:[];
+ const chosen=after.length>before.length?retry:original;
+ const tariffRows=mergeTariffEvidence([...(original.tariff_rows||[]),...(retry.tariff_rows||[])]);
+ return {...chosen,page_type:retry.page_type,cost_rows:chosen.cost_rows||[],tariff_rows:tariffRows};
 }
 
 export function extractVerifiedCostRows(text, tariffsOnly=false) {
@@ -324,7 +331,8 @@ export function reconcileCostRows(analysis, pages) {
     return allowed.includes(row?.kind) ? row.kind : null;
   };
   for (const commodity of ["electricity","gas"]) {
-    const allRows = pages.flatMap((p,i) => Array.isArray(p?.cost_rows) ? p.cost_rows.filter(r=>r&&typeof r==="object").map(row=>({...row,_page:row.source_page||i+1,_type:p.page_type})) : []).filter(r=>r.commodity===commodity);
+    const expectedPageType=commodity==="gas"?"gas_costs":"electricity_costs";
+    const allRows = pages.flatMap((p,i) => p?.page_type===expectedPageType&&Array.isArray(p.cost_rows) ? p.cost_rows.filter(r=>r&&typeof r==="object").map(row=>({...row,_page:row.source_page||i+1,_type:p.page_type})) : []).filter(r=>r.commodity===commodity);
     // These explicitly labelled totals belong to the invoice summary, never to the cost breakdown.
     const isAggregate = r=>/^(?:totale kosten (?:elektriciteit|stroom|gas)|(?:sub)?totaal (?:elektriciteit|stroom|gas)(?:\s*\(\d+\s*\/\s*\d+\))?)$/i.test(String(r.label||"").trim());
     const rows=allRows.filter(r=>!isAggregate(r));
@@ -360,7 +368,8 @@ export function reconcileCostRows(analysis, pages) {
         reasons.push("ongeldige regel op pagina "+(row._page||"?")+": "+String(row.label||"zonder omschrijving")+" ("+String(row.kind||"onbekend")+", bedrag "+String(row.amount)+", periode "+String(row.period)+")");
         continue;
       }
-      const key=JSON.stringify([row.period.trim().replace(/\s+/g," "),kind,row.label.trim().toLowerCase().replace(/\s+/g," ")]);
+      const normalizedLabel=kind==="fixed"?"vaste leveringskosten":row.label.trim().toLowerCase().replace(/\s+/g," ");
+      const key=JSON.stringify([row.period.trim().replace(/\s+/g," "),kind,normalizedLabel]);
       const cents=Math.round(row.amount*100);
       if(unique.has(key) && unique.get(key).cents!==cents) {
         invalid=true;
@@ -582,21 +591,17 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         if (pageOnly) {
           const parsed = parseModelJson(pageResults[0]);
           if (!parsed) return json({error:"Pagina gaf geen geldig resultaat."},502);
-          if (!retryCosts) {
-            const pageText = Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string" ? body.pageTexts[0] : "";
-            const verifiedCosts = extractVerifiedCostRows(pageText);
-            if (verifiedCosts) Object.assign(parsed,verifiedCosts);
-            else {
-              const directTariffs=extractVerifiedCostRows(pageText,true)?.tariff_rows||[];
-              if(directTariffs.length)parsed.tariff_rows=[...(Array.isArray(parsed.tariff_rows)?parsed.tariff_rows:[]),...directTariffs];
-            }
-            const meterRanges = extractMeterPeriodRanges(pageText);
-            if (meterRanges.length) {
-              parsed.meter_period_ranges = meterRanges;
-              parsed.page_type="meter_readings";
-            }
+          const pageText = Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string" ? body.pageTexts[0] : "";
+          if(pageText){
+            if(/Btw[- ]specificatie/i.test(pageText)){parsed.page_type="other";parsed.cost_rows=[];parsed.tariff_rows=[];}
+            else {const costEvidence=extractCostPageEvidence(pageText);if(costEvidence){parsed.page_type=costEvidence.page_type;parsed.period=costEvidence.period;parsed.cost_period=costEvidence.period;if(Array.isArray(parsed.cost_rows))parsed.cost_rows=parsed.cost_rows.map(row=>({...row,period:costEvidence.period}));if(Array.isArray(parsed.tariff_rows))parsed.tariff_rows=parsed.tariff_rows.map(row=>({...row,period:costEvidence.period}));}}
           }
-          return json({pageResult:JSON.stringify(retryCosts ? combineRetryRows(parseModelJson(body.original), parsed) : applyPdfEvidence(parsed))});
+          const verifiedCosts=pageText?extractVerifiedCostRows(pageText):null;
+          if(verifiedCosts)Object.assign(parsed,verifiedCosts);
+          else if(pageText){const directTariffs=extractVerifiedCostRows(pageText,true)?.tariff_rows||[];if(directTariffs.length)parsed.tariff_rows=mergeTariffEvidence([...(Array.isArray(parsed.tariff_rows)?parsed.tariff_rows:[]),...directTariffs]);}
+          if(!retryCosts){const meterRanges=extractMeterPeriodRanges(pageText);if(meterRanges.length){parsed.meter_period_ranges=meterRanges;parsed.page_type="meter_readings";}}
+          const finalPage=retryCosts?combineRetryRows(parseModelJson(body.original),parsed):applyPdfEvidence(parsed);
+          return json({pageResult:JSON.stringify(finalPage)});
         }
         if (pageResults.length === 1) {
           const analysis = parseModelJson(pageResults[0]);
