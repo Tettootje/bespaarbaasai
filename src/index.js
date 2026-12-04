@@ -221,26 +221,31 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields")
             analysis.billing_period = startDate + " tot " + endDate;
           }
         }
-        // Reconcile advances against the explicit settlement amount on the invoice.
-        // For a refund: refund = advances + discount - energy costs.
-        // For an amount due: due = energy costs - advances - discount.
+        // Never rewrite an extracted advance-payment amount to force the invoice
+        // settlement to balance. Keep source values intact and report discrepancies.
+        const addObservation = message => {
+          if (!Array.isArray(analysis.observations)) analysis.observations = [];
+          if (!analysis.observations.includes(message)) analysis.observations.push(message);
+        };
         if (typeof analysis.total_energy_costs_eur === "number" &&
-            typeof analysis.discount_eur === "number" &&
-            typeof analysis.refund_or_amount_due_eur === "number") {
-          const refundAdvances = Number((analysis.total_energy_costs_eur + analysis.refund_or_amount_due_eur - analysis.discount_eur).toFixed(2));
-          const dueAdvances = Number((analysis.total_energy_costs_eur - analysis.refund_or_amount_due_eur - analysis.discount_eur).toFixed(2));
-          if (analysis.settlement_direction === "refund" || (analysis.settlement_direction == null && refundAdvances >= 0 && dueAdvances < 0)) {
-            if (refundAdvances >= 0) analysis.advances_paid_eur = refundAdvances;
-          } else if (analysis.settlement_direction === "due" || (analysis.settlement_direction == null && dueAdvances >= 0 && refundAdvances < 0)) {
-            if (dueAdvances >= 0) analysis.advances_paid_eur = dueAdvances;
+            typeof analysis.electricity_total_eur === "number" &&
+            typeof analysis.gas_total_eur === "number") {
+          const costDifference = Number((analysis.electricity_total_eur + analysis.gas_total_eur - analysis.total_energy_costs_eur).toFixed(2));
+          if (Math.abs(costDifference) > 0.02) {
+            addObservation("De elektriciteitskosten en gaskosten tellen niet op tot de vermelde totale energiekosten. Controleer of alle bedragen volledige jaartotalen zijn.");
           }
         }
-        // If the summary explicitly gives the full invoice total and electricity subtotal,
-        // reconcile gas as the remainder rather than retaining a partial-period gas subtotal.
-        if (typeof summary.total_energy_costs_eur === "number" && typeof summary.electricity_total_eur === "number" &&
-            (typeof summary.gas_total_eur !== "number" || Math.abs(summary.electricity_total_eur + summary.gas_total_eur - summary.total_energy_costs_eur) > 0.02)) {
-          const remainder = Number((summary.total_energy_costs_eur - summary.electricity_total_eur).toFixed(2));
-          if (remainder >= 0) analysis.gas_total_eur = remainder;
+        if (typeof analysis.total_energy_costs_eur === "number" &&
+            typeof analysis.advances_paid_eur === "number" &&
+            typeof analysis.discount_eur === "number" &&
+            typeof analysis.refund_or_amount_due_eur === "number") {
+          const calculated = analysis.settlement_direction === "due"
+            ? Number((analysis.total_energy_costs_eur - analysis.advances_paid_eur - analysis.discount_eur).toFixed(2))
+            : Number((analysis.advances_paid_eur + analysis.discount_eur - analysis.total_energy_costs_eur).toFixed(2));
+          const difference = Number((calculated - analysis.refund_or_amount_due_eur).toFixed(2));
+          if (Math.abs(difference) > 1) {
+            addObservation("De eindafrekening sluit niet aan op de uitgelezen voorschotten, korting en energiekosten. De oorspronkelijke bedragen zijn behouden; controleer eventuele overige posten en de voorschotregels op de factuur.");
+          }
         }
         return json({ analysis: validateAnalysis(analysis) });
       } catch (error) {
