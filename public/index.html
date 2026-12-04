@@ -45,14 +45,14 @@
 <div class="panel"><h3>Upload je energierekening</h3><p class="muted">PDF, foto's (JPG, PNG, WebP, TIFF, HEIC/HEIF), Word (DOCX), Excel (XLS/XLSX), ODS, PowerPoint (PPTX), OpenDocument (ODT), RTF, CSV, TXT, EML, HTML, JSON en XML/UBL. Maximaal 10 MB per bestand en 9 pagina's in totaal. Gebruik alleen bestanden van dezelfde rekening. Bij bewegende afbeeldingen wordt één beeld gelezen.</p>
 <label class="drop" id="drop"><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.bmp,.gif,.avif,.heic,.heif,.tif,.tiff,.docx,.xls,.xlsx,.ods,.csv,.txt,.eml,.xml,.ubl,.rtf,.odt,.pptx,.html,.htm,.json,.md" multiple><div style="font-size:32px">📄</div><strong>Klik om een bestand te kiezen</strong><span>Of sleep je PDF of foto hierheen</span></label>
 <div class="fileinfo" id="info"></div>
-<label class="analysis-consent"><input id="consent" type="checkbox"><span>Ik geef toestemming om de rekeningafbeelding(en) en relevante factuurtekst naar Cloudflare te sturen voor analyse, zo nodig met Workers AI. De bestanden worden door deze website niet opgeslagen. Deel bij voorkeur geen BSN, bankrekeningnummer of andere gegevens die niet nodig zijn.</span></label>
-<div class="privacy"><b>Privacy:</b> je bestand wordt in je browser omgezet naar afbeeldingen en voor de analyse tijdelijk naar Cloudflare Workers AI verstuurd. Bespaarbaas slaat de factuur niet op. Controleer de uitkomst altijd met je originele rekening; AI kan bedragen verkeerd lezen.</div>
+<label class="analysis-consent"><input id="consent" type="checkbox"><span>Ik geef toestemming om de rekeningafbeeldingen en relevante factuurtekst naar Cloudflare te sturen voor de aangevraagde analyse, zo nodig met Workers AI. Maak vooraf een kopie en verwijder onnodige persoonsgegevens, zoals je naam, adres, klantnummer en IBAN. Laat de verbruiks- en kostengegevens zichtbaar.</span></label>
+<div class="privacy"><b>Privacy:</b> Je browser bereidt de pagina’s voor. Pagina-afbeeldingen en geselecteerde tekstregels worden naar Cloudflare verstuurd; zo nodig worden de afbeeldingen door Workers AI geanalyseerd. De applicatie heeft geen factuuropslag. De bewaartermijnen en verwerkingsinstellingen van de dienstverlener zijn nog niet volledig gecontroleerd. Gebruik bij voorkeur een geanonimiseerde rekening. Controleer de uitkomst altijd met je origineel.</div>
 <div class="analysis-actions"><button class="btn primary" id="analyze" type="button" disabled>Analyseer mijn rekening</button><button class="btn light" id="clear" type="button">Bestand wissen</button></div>
 <div class="status" id="status" role="status" aria-live="polite"></div><div class="analysis-error" id="error" role="alert"></div>
 <div class="analysis-result" id="result" aria-live="polite"><h4>Je energieoverzicht</h4><div id="metrics" class="analysis-grid"></div><div id="observations"></div><p class="analysis-note">Dit is een automatische uitlezing, geen offerte of persoonlijk financieel advies. Controleer de bedragen op je originele factuur. Bespaarbaas toont pas concrete overstapbesparingen wanneer actuele tarieven en contractvoorwaarden betrouwbaar kunnen worden vergeleken.</p></div>
 </div></div></section>
 
-<section class="section soft"><div class="wrap"><div class="heading"><div class="kicker">Goed om te weten</div><h2>Veelgestelde vragen</h2></div><div class="faq"><details><summary>Kan ik al een rekening laten analyseren?</summary><p>Ja, voor energierekeningen is de eerste analyse beschikbaar. De uitlezing kan fouten bevatten; controleer bedragen altijd met de originele factuur.</p></details><details><summary>Wordt mijn rekening opgeslagen?</summary><p>Bespaarbaas slaat je factuur niet op. Voor de analyse worden de geselecteerde pagina-afbeeldingen tijdelijk naar Cloudflare Workers AI verstuurd.</p></details><details><summary>Is een besparing gegarandeerd?</summary><p>Nee. Mogelijke besparingen moeten zorgvuldig worden onderbouwd en hangen af van je persoonlijke voorwaarden.</p></details></div></div></section>
+<section class="section soft"><div class="wrap"><div class="heading"><div class="kicker">Goed om te weten</div><h2>Veelgestelde vragen</h2></div><div class="faq"><details><summary>Kan ik al een rekening laten analyseren?</summary><p>Ja, voor energierekeningen is de eerste analyse beschikbaar. De uitlezing kan fouten bevatten; controleer bedragen altijd met de originele factuur.</p></details><details><summary>Wordt mijn rekening opgeslagen?</summary><p>De applicatie heeft geen factuuropslag. Voor analyse worden pagina-afbeeldingen en geselecteerde tekstregels naar Cloudflare verstuurd. Zo nodig worden de afbeeldingen door Workers AI verwerkt. De instellingen en bewaartermijnen bij de dienstverlener zijn nog niet volledig gecontroleerd.</p></details><details><summary>Is een besparing gegarandeerd?</summary><p>Nee. Mogelijke besparingen moeten zorgvuldig worden onderbouwd en hangen af van je persoonlijke voorwaarden.</p></details></div></div></section>
 </main><footer class="footer"><div class="wrap"><b>Bespaarbaas AI</b> · In ontwikkeling<br><br>Eerste AI-prototype: controleer alle uitgelezen gegevens. Geen financieel advies en geen gegarandeerde besparing.</div></footer>
 
 <script>
@@ -293,7 +293,7 @@ function costProjectionRows(data){
  ['Korting','discount_eur']
  ];
  const rows=fields.filter(([,key])=>typeof data[key]==='number'&&Number.isFinite(data[key])).map(([label,key])=>({label,period:data[key],monthly:data[key]*p.monthlyFactor,annual:data[key]*p.annualFactor,key}));
- return {days:p.days,rows};
+ return {...p,rows};
 }
 function renderCostDashboard(data,projection,observations){
  if(!projection)return;
@@ -308,7 +308,7 @@ function renderCostDashboard(data,projection,observations){
  for(const item of totals){
   const card=document.createElement('section');card.style.cssText='border:1px solid var(--line);border-radius:12px;padding:14px;background:#fff;min-width:0';
   const label=document.createElement('div');label.style.cssText='font-size:13px;color:var(--muted);font-weight:700';label.textContent=item.icon+' '+item.label;
-  const monthly=document.createElement('div');monthly.style.cssText='font-size:21px;font-weight:800;color:var(--navy);margin-top:5px';monthly.textContent=euro(item.key==='total_energy_costs_eur'?itemValue(data,item.key)*projection.monthlyFactor:itemValue(data,item.key)*projection.monthlyFactor);
+  const monthly=document.createElement('div');monthly.style.cssText='font-size:21px;font-weight:800;color:var(--navy);margin-top:5px';monthly.textContent=euro(itemValue(data,item.key)*projection.monthlyFactor);
   const monthlyLabel=document.createElement('div');monthlyLabel.style.cssText='font-size:12px;color:var(--muted)';monthlyLabel.textContent='gemiddeld per maand';
   const annual=document.createElement('div');annual.style.cssText='font-size:15px;font-weight:700;margin-top:8px';annual.textContent=euro(itemValue(data,item.key)*projection.annualFactor)+' per jaar';
   card.append(label,monthly,monthlyLabel,annual);grid.append(card);
@@ -448,7 +448,7 @@ function renderAnalysis(data){
       prefillNote.textContent=suggestion.electricity===null||suggestion.gas===null?'Niet alle verbruiksgegevens konden veilig worden overgenomen. Controleer de rekeningperiode, teruglevering en ontbrekende velden.':'Jaarverbruik overgenomen. Controleer of dit nog representatief is voor het komende jaar.';
     }catch{prefillNote.textContent='Overnemen niet beschikbaar; vul het verbruik zelf in.';}
   });
-  const labels={electricityRate:'Stroomprijs (€/kWh)',gasRate:'Gasprijs (€/m³)',fixed:'Vaste leveringskosten per jaar (€)',feedCosts:'Terugleverkosten per jaar (€)',feedCredit:'Terugleververgoeding per jaar (€ positief)',discount:'Eenmalige korting (€)',exitFee:'Eenmalige opzegkosten (€)'};
+  const labels={electricityRate:'Stroomprijs (€/kWh)',gasRate:'Gasprijs (€/m³)',fixed:'Vaste leveringskosten per jaar (€)',feedCosts:'Terugleverkosten per jaar (€)',feedCredit:'Terugleververgoeding per jaar (€ positief)',discount:'Eenmalige korting (€)',exitFee:'Eenmalige kosten in dit scenario (€; bij overstap: opzegkosten oud contract bij nieuw)'};
   const contracts=['Huidig contract','Nieuw contract'].map(title=>{
     const group=document.createElement('fieldset');const legend=document.createElement('legend');legend.textContent=title;group.append(legend);compare.append(group);
     return Object.fromEntries(Object.entries(labels).map(([k,label])=>[k,field(group,label)]));
@@ -488,7 +488,7 @@ analyzeButton.addEventListener('click',async()=>{
       
     }
     // Only use OCR for pages without existing digital evidence.
-    // Tesseract runs locally in a browser worker; only filtered invoice rows leave the browser.
+    // Tesseract runs locally in a browser worker. Filtered text and page images are sent to the analysis endpoint.
     if(pages.some((_,i)=>!pageTexts[i]?.trim())){
       let worker,ocrSuccess=0,ocrFailed=0;
       try{

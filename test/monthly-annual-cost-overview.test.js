@@ -64,3 +64,19 @@ test('dashboard has separate electricity, gas and total cost cards',()=>{
  assert.equal(result.rows.find(x=>x.key==='gas_total_eur').monthly.toFixed(2),'52.52');
  assert.equal(result.rows.find(x=>x.key==='total_energy_costs_eur').monthly.toFixed(2),'61.14');
 });
+
+test('dashboard renders actual monthly and annual amounts instead of unknown values',()=>{
+ const source=html.slice(html.indexOf('function periodCostProjection('),html.indexOf('function renderAnalysis('));
+ const element=()=>({style:{},children:[],textContent:'',append(...children){this.children.push(...children)}});
+ const document={createElement:element};
+ const euro=n=>Number.isFinite(n)?n.toFixed(2):'Niet gevonden';
+ const {costProjectionRows,renderCostDashboard}=Function('document','euro',source+';return {costProjectionRows,renderCostDashboard};')(document,euro);
+ const data={billing_period:'05-09-2023 tot 07-08-2024',electricity_total_eur:95.43,gas_total_eur:581.48,total_energy_costs_eur:676.91};
+ const root=element();
+ renderCostDashboard(data,costProjectionRows(data),root);
+ const cards=root.children[1].children;
+ assert.equal(cards[0].children[1].textContent,'8.62');
+ assert.equal(cards[1].children[1].textContent,'52.52');
+ assert.equal(cards[2].children[1].textContent,'61.14');
+ assert.equal(cards[2].children[3].textContent,'733.64 per jaar');
+});
