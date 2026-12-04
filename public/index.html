@@ -168,6 +168,10 @@ function filterOcrEvidence(lines){
 function filterPdfEvidence(lines){
   return lines.filter(x=>
     /^EINDNOTA\s*$/i.test(x) ||
+    /^Meetperiodes elektriciteit en gas\s*$/i.test(x) ||
+    /^Eindafrekening periode\s+\d{1,2}(?:[-./]\d{1,2}[-./]|\s+[a-z]+\s+)\d{4}\s+tot\s+\d{1,2}(?:[-./]\d{1,2}[-./]|\s+[a-z]+\s+)\d{4}\s*$/i.test(x) ||
+    /^Periode Datum Reden Totaal\s*incl\.?\s*btw\s*$/i.test(x) ||
+    /^=?\s*Totaal\s+(?:elektriciteit|gas)\s+€?\s*[−-]?[\d.]+,\d{2}\s*$/i.test(x) ||
     /^Budget Energie\s*$/i.test(x) ||
     /^Budget Energie\b.*Reguliersdwarsstraat\b/i.test(x) ||
     /^www\.budgetthuis\.nl\/energie\b/i.test(x) ||
