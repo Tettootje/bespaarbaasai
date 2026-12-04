@@ -1,3 +1,4 @@
+import {readPeriodCostTable,sumCoveredElectricityMeters} from "./period-cost-table.js";
 import {readPeriodOverview,normalizeInvoicePeriod,verifiedOverview} from "./period-overview.js";
 const MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
 const MAX_BODY_BYTES = 20 * 1024 * 1024;
@@ -420,6 +421,16 @@ export function mergeSourceFields(pages) {
     }
   }
   if(!result.billing_period) result.missing_data.push("billing_period");
+  const coveredMeters=overview?sumCoveredElectricityMeters(pages,result.billing_period):null;
+  if(coveredMeters){
+    if(Number.isFinite(result.electricity_net_kwh)&&result.electricity_net_kwh!==coveredMeters.electricity_net_kwh){
+      result.electricity_import_kwh=null;result.electricity_feed_in_kwh=null;result.electricity_net_kwh=null;
+      result.observations.push("Meterstanden en vermeld netto verbruik sluiten niet aan; controleer de factuur.");
+    }else{
+      Object.assign(result,coveredMeters);
+      result.observations.push("Bruto afname, teruglevering en netto verbruik berekend uit aansluitende meterperioden.");
+    }
+  }
   if(result.total_energy_costs_eur===null && !result.observations.some(x=>x.includes("total_energy_costs_eur")) && Number.isFinite(result.electricity_total_eur) && Number.isFinite(result.gas_total_eur)) result.total_energy_costs_eur=Math.round((result.electricity_total_eur+result.gas_total_eur)*100)/100;
   for(const [commodity,field,unit] of [["electricity","electricity_rate_eur_kwh","kWh"],["gas","gas_rate_eur_m3","m³"]]){
     const supplyLabel=/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering/i;
@@ -451,7 +462,7 @@ export function reconcileCostRows(analysis, pages) {
     // Classify only invoice cost labels. A feed-in reimbursement is income,
     // not a cost, and must never be added to feed_in_costs_eur.
     if (/terugleververgoeding|vergoeding\s+(?:voor\s+)?teruglever/.test(label)) return commodity==="electricity" && typeof row.amount==="number" && row.amount<=0 ? "feed_in_credit" : null;
-    if (/terugleverkosten|kosten\s+teruglevering|teruglevering\s+kosten/.test(label)) return commodity==="electricity" ? "feed_in" : null;
+    if (/terugleverkosten|terugleveringskosten|kosten\s+teruglevering|teruglevering\s+kosten/.test(label)) return commodity==="electricity" ? "feed_in" : null;
     if (/netbeheer|netwerkkosten|distributiesysteembeheer|transportkosten|transporttarief|systeembeheerkosten/.test(label)) return "network";
     if (/energiebelasting|overheidsheffing|belasting/.test(label)) return "tax";
     if (/vaste leveringskosten|vastrecht|vaste kosten|vast bedrag levering/.test(label)) return "fixed";
@@ -689,6 +700,8 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           const pageEvidence=body.pageTexts[0];
           const overview=readPeriodOverview(pageEvidence);
           if(overview)return json({pageResult:JSON.stringify(overview),revision:"production-13"});
+          const periodTable=readPeriodCostTable(pageEvidence);
+          if(periodTable)return json({pageResult:JSON.stringify(periodTable),revision:"production-14"});
           const budget=readBudgetPage(pageEvidence);
           if(budget)return json({pageResult:JSON.stringify(applyPdfEvidence(budget)),revision:"production-12"});
           const verified=extractVerifiedCostRows(pageEvidence);
