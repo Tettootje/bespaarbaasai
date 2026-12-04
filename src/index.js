@@ -242,7 +242,7 @@ export function readBudgetPage(text) {
     const hasBudgetLayout=/^Netbeheer\s*\(transport\)/im.test(layout)&&/^Vaste leveringskosten\b/im.test(layout)&&/^Totaal\s+(?:elektriciteit|gas)\s*€/im.test(layout);
     const hasBudgetSummary=/^EINDNOTA$/im.test(layout)&&/^In mindering gebrachte termijnbedragen\b/im.test(layout);
     if(!hasBudgetBrand&&!hasBudgetLayout&&!hasBudgetSummary)continue;
-    const supplier=hasBudgetBrand||hasBudgetLayout||hasBudgetSummary?"Budget Energie":null;
+    const supplier=hasBudgetBrand?"Budget Energie":null;
     const money=line=>[...String(line||"").matchAll(/€\s*([−-]?\s*[\d.]+,\d{2,6})(?!\d)/g)].map(m=>Number(m[1].replace(/\s/g,"").replace(/−/g,"-").replace(/\./g,"").replace(",",".")));
     const num=x=>Number(x.replace(/\./g,"").replace(",",".").replace(/−/g,"-"));
     const find=regex=>lines.find(x=>regex.test(x));
