@@ -109,9 +109,13 @@ async function pdfToDataUrls(file){
   const pdfjs=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs');
   pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
   const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
-  const pages=[];
+  const pages=[],pageTexts=[];
   for(let pageNumber=1;pageNumber<=Math.min(pdf.numPages,9);pageNumber++){
     const page=await pdf.getPage(pageNumber);
+    // Only send matching settlement lines, never the entire PDF text layer.
+    let evidence='';
+    try { const content=await page.getTextContent(); let line=''; const lines=[]; for(const item of content.items){if(typeof item.str!=='string')continue;line+=item.str+' ';if(item.hasEOL){lines.push(line.trim());line='';}}if(line.trim())lines.push(line.trim());evidence=lines.filter(x=>/^In mindering gebrachte termijnbedragen\s*[:]?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:\.\d{3})*|\d+),\d{2}\s*[-−]?\s*$/i.test(x)).join('\n').slice(0,1000); } catch {} 
+    pageTexts.push(evidence);
     const viewport=page.getViewport({scale:1.5});
     const scale=Math.min(1,1400/viewport.width,1900/viewport.height);
     const finalViewport=page.getViewport({scale:1.5*scale});
@@ -121,7 +125,7 @@ async function pdfToDataUrls(file){
     pages.push(canvas.toDataURL('image/jpeg',0.72));
     canvas.width=0;canvas.height=0;
   }
-  return {pages,total:pdf.numPages};
+  return {pages,pageTexts,total:pdf.numPages};
 }
 function euro(value){
   if(value===null||value===undefined||value==="")return "Niet gevonden";
@@ -228,18 +232,18 @@ analyzeButton.addEventListener('click',async()=>{
   hideError();resultBox.style.display='none';analyzeButton.disabled=true;
   statusBox.style.display='block';statusBox.textContent='Je rekening wordt voorbereid. Dit kan even duren…';
   try{
-    let pages=[],totalPages=0;
+    let pages=[],pageTexts=[],totalPages=0;
     const selectedFile=selectedFiles[0];
     if(selectedFile.type==='application/pdf'||selectedFile.name.toLowerCase().endsWith('.pdf')){
       statusBox.textContent='PDF-pagina’s worden in je browser klaargemaakt…';
-      const converted=await pdfToDataUrls(selectedFile);pages=converted.pages;totalPages=converted.total;
+      const converted=await pdfToDataUrls(selectedFile);pages=converted.pages;pageTexts=converted.pageTexts;totalPages=converted.total;
     }else{
       statusBox.textContent='Afbeeldingen worden in je browser klaargemaakt…';
       for(const file of selectedFiles){pages.push(await imageToDataUrl(file));}
       totalPages=pages.length;
     }
     statusBox.textContent='De AI analyseert '+pages.length+' pagina'+(pages.length===1?'':'’s')+'…';
-    const response=await fetch('/api/analyze-energy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pages})});
+    const response=await fetch('/api/analyze-energy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pages,pageTexts})});
     const payload=await response.json().catch(()=>({error:'De server gaf geen geldig antwoord.'}));
     if(!response.ok)throw new Error((payload.error||'De analyse is niet gelukt.')+(payload.diagnostic?' Technische melding: '+payload.diagnostic:''));
     if(payload.analysis && typeof payload.analysis==='object')renderAnalysis(payload.analysis);
