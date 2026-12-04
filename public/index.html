@@ -248,6 +248,27 @@ const fieldLabels={supplier:'Leverancier',billing_period:'Rekeningperiode',perio
 function effectiveUnitRate(total,usage){
   return typeof total==='number'&&Number.isFinite(total)&&typeof usage==='number'&&Number.isFinite(usage)&&usage>0?total/usage:null;
 }
+function combinedVariableTariffs(rows){
+ const groups=new Map();
+ for(const row of Array.isArray(rows)?rows:[]){
+  if(!row||!['electricity','gas'].includes(row.commodity)||row.basis!=='per_unit')continue;
+  const unit=row.commodity==='gas'?'m³':'kWh';if(row.unit!==unit||typeof row.period!=='string')continue;
+  const label=String(row.label||'');
+  const tax=/energiebelasting|belasting/i.test(label);
+  const supply=/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering/i.test(label)&&!tax;
+  if(!tax&&!supply)continue;
+  const value=tax?row.tax:row.supply;
+  if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>5)continue;
+  const key=row.commodity+'|'+row.period;
+  if(!groups.has(key))groups.set(key,{commodity:row.commodity,period:row.period,unit,supply:null,tax:null,vat:row.vat_included,conflict:false});
+  const g=groups.get(key);
+  if(typeof row.vat_included==='boolean'&&typeof g.vat==='boolean'&&g.vat!==row.vat_included)g.conflict=true;
+  if(typeof row.vat_included==='boolean')g.vat=row.vat_included;
+  const kind=tax?'tax':'supply';
+  if(g[kind]!==null&&Math.abs(g[kind]-value)>0.0000005)g.conflict=true;else g[kind]=value;
+ }
+ return [...groups.values()].filter(g=>!g.conflict&&g.supply!==null&&g.tax!==null&&typeof g.vat==='boolean').map(g=>({...g,total:Number((g.supply+g.tax).toFixed(6))}));
+}
 function renderAnalysis(data){
   data={...data};
   const num=value=>typeof value==="number"&&Number.isFinite(value)?value:null;
@@ -328,6 +349,13 @@ function renderAnalysis(data){
     const heading=document.createElement('h4');heading.textContent='Leveringstarieven en energiebelasting';observations.append(heading);
     const rows=document.createElement('ul');rows.className='analysis-list';
     for(const row of data.tariff_rows){if(!row||!['electricity','gas'].includes(row.commodity))continue;const unit=row.commodity==='gas'?'m³':'kWh';if(row.basis!=='per_unit'||row.unit!==unit)continue;const li=document.createElement('li');const label=String(row.label||'');if(/teruglever|distributie|netbeheer|transport|vast|vermindering|per dag|per maand|\/dag|\/maand/i.test(label))continue;const isTax=/energiebelasting|belasting/i.test(label);if(!isTax&&!/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|variabel|levering/i.test(label))continue;const amount=isTax?num(row.tax)!==null?row.tax:row.supply:num(row.supply);if(num(amount)===null||amount<0||amount>5)continue;let value=(row.commodity==='gas'?'Gas':'Stroom')+' – '+(row.period||'periode onbekend')+' '+label+': '+(isTax?'energiebelasting ':'leveringstarief ')+tariff(amount,unit);if(typeof row.vat_included==='boolean')value+=row.vat_included?' (incl. btw)':' (excl. btw)';li.textContent=value;rows.append(li);}if(rows.childElementCount)observations.append(rows);else heading.remove();
+  }
+  const combined=combinedVariableTariffs(data.tariff_rows);
+  if(combined.length){
+    const combinedHeading=document.createElement('h4');combinedHeading.textContent='Variabel tarief inclusief energiebelasting';observations.append(combinedHeading);
+    const combinedList=document.createElement('ul');combinedList.className='analysis-list';
+    for(const row of combined){const li=document.createElement('li');li.textContent=(row.commodity==='gas'?'Gas':'Stroom')+' – '+row.period+': levering '+tariff(row.supply,row.unit)+' + energiebelasting '+tariff(row.tax,row.unit)+' = '+tariff(row.total,row.unit)+(row.vat?' (incl. btw)':' (excl. btw)');combinedList.append(li);}
+    observations.append(combinedList);
   }
   // Do not display free-text tariff_details: model-generated strings can attach
   // an incorrect unit (for example per kWh instead of per day). Only structured,
