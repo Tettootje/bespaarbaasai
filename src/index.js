@@ -90,7 +90,7 @@ export function mergeSourceFields(pages) {
     const valid = v => ["supplier","billing_period","settlement_direction"].includes(field) ? typeof v === "string" && v.trim() !== "" : typeof v === "number" && Number.isFinite(v);
     const explicit = pages.filter(p=>p && (p.page_type==="summary" || (Array.isArray(p.annual_total_fields) && p.annual_total_fields.includes(field))) && valid(p[field]));
     const summaryValues = explicit.filter(p=>p.page_type==="summary");
-    const candidates = field==="billing_period" && summaryValues.length ? summaryValues : explicit.length ? explicit : ["supplier","billing_period"].includes(field) ? pages.filter(p=>p && valid(p[field])) : [];
+    const candidates = field==="billing_period" ? summaryValues : explicit.length ? explicit : field==="supplier" ? pages.filter(p=>p && valid(p[field])) : [];
     const values = [...new Set(candidates.map(p=>p[field]))];
     result[field] = values.length===1 ? values[0] : null;
     if(values.length>1) result.observations.push("Tegenstrijdige bronwaarden voor "+field+".");
