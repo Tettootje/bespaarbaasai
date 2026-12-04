@@ -43,7 +43,7 @@
 
 <section class="section" id="upload"><div class="wrap"><div class="heading"><div class="kicker">Eerste werkende analyse</div><h2>Analyseer je energierekening</h2><p>Upload een energierekening als PDF, JPG of PNG. Bespaarbaas AI haalt de zichtbare gegevens eruit en legt ze uit.</p></div>
 <div class="panel"><h3>Upload je energierekening</h3><p class="muted">PDF, JPG of PNG · maximaal 10 MB · bij PDF worden maximaal 9 pagina's bekeken</p>
-<label class="drop" id="drop"><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><div style="font-size:32px">📄</div><strong>Klik om een bestand te kiezen</strong><span>Of sleep je PDF of foto hierheen</span></label>
+<label class="drop" id="drop"><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple><div style="font-size:32px">📄</div><strong>Klik om een bestand te kiezen</strong><span>Of sleep je PDF of foto hierheen</span></label>
 <div class="fileinfo" id="info"></div>
 <label class="analysis-consent"><input id="consent" type="checkbox"><span>Ik geef toestemming om de rekeningafbeelding(en) naar Cloudflare Workers AI te sturen voor analyse. De bestanden worden door deze website niet opgeslagen. Deel bij voorkeur geen BSN, bankrekeningnummer of andere gegevens die niet nodig zijn.</span></label>
 <div class="privacy"><b>Privacy:</b> je bestand wordt in je browser omgezet naar afbeeldingen en voor de analyse tijdelijk naar Cloudflare Workers AI verstuurd. Bespaarbaas slaat de factuur niet op. Controleer de uitkomst altijd met je originele rekening; AI kan bedragen verkeerd lezen.</div>
@@ -64,30 +64,36 @@ const drop=document.getElementById('drop');
 const consent=document.getElementById('consent');
 const analyzeButton=document.getElementById('analyze');
 const resultBox=document.getElementById('result');
-let selectedFile=null;
+let selectedFiles=[];
 
 function showError(message){errorBox.textContent=message;errorBox.style.display='block';}
 function hideError(){errorBox.textContent='';errorBox.style.display='none';}
-function refreshButton(){analyzeButton.disabled=!(selectedFile && consent.checked);}
-function selectFile(file){
-  hideError(); resultBox.style.display='none'; statusBox.style.display='none';
-  selectedFile=null;
-  if(!file){info.style.display='none';refreshButton();return;}
-  const ext=file.name.split('.').pop().toLowerCase();
-  if(!['pdf','jpg','jpeg','png'].includes(ext)){showError('Kies een PDF, JPG of PNG-bestand.');input.value='';info.style.display='none';refreshButton();return;}
-  if(file.size>10*1024*1024){showError('Dit bestand is groter dan 10 MB. Kies een kleiner bestand.');input.value='';info.style.display='none';refreshButton();return;}
-  selectedFile=file;
-  info.style.display='block';info.textContent='Geselecteerd: '+file.name+' ('+(file.size/1024/1024).toFixed(2).replace('.',',')+' MB)';
+function refreshButton(){analyzeButton.disabled=!(selectedFiles.length>0 && consent.checked);}
+function selectFiles(fileList){
+  hideError();resultBox.style.display='none';statusBox.style.display='none';
+  selectedFiles=[];
+  const files=Array.from(fileList||[]);
+  if(!files.length){info.style.display='none';refreshButton();return;}
+  if(files.length>9){showError('Selecteer maximaal 9 bestanden tegelijk.');input.value='';info.style.display='none';refreshButton();return;}
+  for(const file of files){
+    const ext=file.name.split('.').pop().toLowerCase();
+    if(!['pdf','jpg','jpeg','png'].includes(ext)){showError('Kies alleen PDF-, JPG- of PNG-bestanden.');input.value='';info.style.display='none';refreshButton();return;}
+    if(file.size>10*1024*1024){showError(file.name+' is groter dan 10 MB. Kies een kleiner bestand.');input.value='';info.style.display='none';refreshButton();return;}
+    if(ext==='pdf' && files.length>1){showError('Selecteer één PDF tegelijk, of meerdere losse afbeeldingen.');input.value='';info.style.display='none';refreshButton();return;}
+    selectedFiles.push(file);
+  }
+  info.style.display='block';
+  info.textContent='Geselecteerd: '+files.map(f=>f.name).join(', ');
   refreshButton();
 }
-input.addEventListener('change',()=>selectFile(input.files[0]));
+input.addEventListener('change',()=>selectFiles(input.files));
 consent.addEventListener('change',refreshButton);
 document.getElementById('clear').addEventListener('click',()=>{
-  input.value='';selectedFile=null;consent.checked=false;selectFile(null);statusBox.style.display='none';resultBox.style.display='none';hideError();
+  input.value='';selectedFiles=[];consent.checked=false;selectFiles([]);statusBox.style.display='none';resultBox.style.display='none';hideError();
 });
 ['dragover','dragenter'].forEach(eventName=>drop.addEventListener(eventName,event=>{event.preventDefault();drop.style.borderColor='#20a66a';}));
 ['dragleave','drop'].forEach(eventName=>drop.addEventListener(eventName,event=>{event.preventDefault();drop.style.borderColor='';}));
-drop.addEventListener('drop',event=>{const file=event.dataTransfer.files[0];if(file){input.files=event.dataTransfer.files;selectFile(file);}});
+drop.addEventListener('drop',event=>{if(event.dataTransfer.files.length){input.files=event.dataTransfer.files;selectFiles(input.files);}});
 
 async function imageToDataUrl(file){
   const bitmap=await createImageBitmap(file);
@@ -164,17 +170,19 @@ function renderAnalysis(data){
   resultBox.style.display='block';
 }
 analyzeButton.addEventListener('click',async()=>{
-  if(!selectedFile||!consent.checked)return;
+  if(!selectedFiles.length||!consent.checked)return;
   hideError();resultBox.style.display='none';analyzeButton.disabled=true;
   statusBox.style.display='block';statusBox.textContent='Je rekening wordt voorbereid. Dit kan even duren…';
   try{
-    let pages,totalPages=1;
+    let pages=[],totalPages=0;
+    const selectedFile=selectedFiles[0];
     if(selectedFile.type==='application/pdf'||selectedFile.name.toLowerCase().endsWith('.pdf')){
       statusBox.textContent='PDF-pagina’s worden in je browser klaargemaakt…';
       const converted=await pdfToDataUrls(selectedFile);pages=converted.pages;totalPages=converted.total;
     }else{
-      statusBox.textContent='Afbeelding wordt in je browser klaargemaakt…';
-      pages=[await imageToDataUrl(selectedFile)];
+      statusBox.textContent='Afbeeldingen worden in je browser klaargemaakt…';
+      for(const file of selectedFiles){pages.push(await imageToDataUrl(file));}
+      totalPages=pages.length;
     }
     statusBox.textContent='De AI analyseert '+pages.length+' pagina'+(pages.length===1?'':'’s')+'…';
     const response=await fetch('/api/analyze-energy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pages})});
