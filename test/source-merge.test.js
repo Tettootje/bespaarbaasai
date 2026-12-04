@@ -453,3 +453,79 @@ test("Budget Thuis two-period arithmetic reconciles exactly without duplicated p
  assert.equal(merged.gas_rate_eur_m3_status,"multiple");
  assert.equal(a.tariff_rows.filter(r=>r.commodity==="gas"&&r.supply!==null).length,2);
 });
+
+test("Budget Thuis original four cost pages reconcile from PDF subtotals and ignore an AI duplicate",async()=>{
+ const budgetPages=[
+  [
+   "Specificatie Elektriciteit","Kosten (1/2)","07-08-2025 tot 07-08-2026",
+   "(Gemiddeld)","tarief incl.","btw","Type contract Hoeveelheid btw Bedrag",
+   "Elektriciteit normaal/enkel tarief 765 kWh € 0,07924 € 60,62",
+   "Terugleverkosten 365 dagen € 0,95 € 348,04",
+   "Distributiesysteembeheer (transport) 365 dagen € 1,28512 € 469,07",
+   "Energiebelasting 765 kWh € 0,11620 € 88,89",
+   "Vermindering energiebelasting 365 dagen € -1,73005 € -631,47",
+   "Vaste leveringskosten € 8,99 € 107,88",
+   "Subtotaal elektriciteit (1/2) € 443,03"
+  ].join("\n"),
+  [
+   "Specificatie Elektriciteit","Kosten (2/2)","07-08-2026 tot 08-08-2026",
+   "(Gemiddeld)","tarief incl.","btw","Type contract Hoeveelheid btw Bedrag",
+   "Terugleverkosten Budget Energie Variabel 1 dagen € 0,70 € 0,70",
+   "Distributiesysteembeheer (transport) Budget Energie Variabel 1 dagen € 1,31000 € 1,31",
+   "Energiebelasting Budget Energie Variabel 0 kWh € 0,00000 € 0,00",
+   "Vermindering energiebelasting Budget Energie Variabel 1 dagen € -1,72000 € -1,72",
+   "Vaste leveringskosten Budget Energie Variabel aug 2026 € 7,99 € 7,99",
+   "Subtotaal elektriciteit (2/2) € 8,28"
+  ].join("\n"),
+  [
+   "Specificatie Gas","Kosten (1/2)","07-08-2025 tot 07-08-2026",
+   "(Gemiddeld)","tarief incl.","btw","Type contract Hoeveelheid btw Bedrag",
+   "Gastarief 434,28 m³ € 0,45924 € 199,44",
+   "Distributiesysteembeheer (transport) 365 dagen € 0,50685 € 185,00",
+   "Energiebelasting 434,28 m³ € 0,71656 € 311,19",
+   "Vaste leveringskosten € 8,99 € 107,88",
+   "Subtotaal gas (1/2) € 803,51"
+  ].join("\n"),
+  [
+   "Specificatie Gas","Kosten (2/2)","07-08-2026 tot 08-08-2026",
+   "(Gemiddeld)","tarief incl.","btw","Type contract Hoeveelheid btw Bedrag",
+   "Gastarief Budget Energie Variabel 1,03 m³ € 0,69004 € 0,71",
+   "Distributiesysteembeheer (transport) Budget Energie Variabel 1 dagen € 0,52000 € 0,52",
+   "Energiebelasting Budget Energie Variabel 1,03 m³ € 0,72892 € 0,75",
+   "Vaste leveringskosten Budget Energie Variabel aug 2026 € 7,99 € 7,99",
+   "Subtotaal gas (2/2) € 9,97"
+  ].join("\n")
+ ];
+ const parsed=[];
+ for(const pageText of budgetPages){
+  const response=await call({mode:"page",pages:["data:image/jpeg;base64,AA=="],pageTexts:[pageText]},async()=>{throw Error("AI should not run when the PDF cost subtotal verifies");});
+  assert.equal(response.status,200);
+  const page=JSON.parse((await response.json()).pageResult);
+  assert.equal(page.pdf_cost_rows_verified,true);
+  parsed.push(page);
+ }
+ const summary={page_type:"summary",supplier:"Budget Thuis",billing_period:"07-08-2025 tot 08-08-2026",
+  electricity_import_kwh:3656,electricity_feed_in_kwh:2891,electricity_net_kwh:765,gas_m3:435.31,
+  electricity_total_eur:451.31,gas_total_eur:813.48,total_energy_costs_eur:1264.79,
+  advances_paid_eur:2210,discount_eur:200,refund_or_amount_due_eur:1145.21,settlement_direction:"refund"};
+ const duplicate={page_type:"gas_costs",cost_rows:[row("gas","fixed",107.88,"Vaste leveringskosten","01-01-2025 tot 31-12-2025")]};
+ const merged=await call({mode:"merge",results:[...parsed.map(p=>JSON.stringify(p)),JSON.stringify(duplicate),JSON.stringify(summary)]});
+ assert.equal(merged.status,200);
+ const {analysis}=await merged.json();
+ assert.equal(analysis.electricity_supply_costs_eur,60.62);
+ assert.equal(analysis.feed_in_costs_eur,348.74);
+ assert.equal(analysis.network_costs_eur,470.38);
+ assert.equal(analysis.electricity_tax_eur,88.89);
+ assert.equal(analysis.tax_reduction_eur,-633.19);
+ assert.equal(analysis.fixed_electricity_costs_eur,115.87);
+ assert.equal(analysis.gas_supply_costs_eur,200.15);
+ assert.equal(analysis.gas_network_costs_eur,185.52);
+ assert.equal(analysis.gas_tax_eur,311.94);
+ assert.equal(analysis.fixed_gas_costs_eur,115.87);
+ assert.equal(analysis.cost_diagnostics.electricity.difference_eur,0);
+ assert.equal(analysis.cost_diagnostics.gas.difference_eur,0);
+ assert.equal(analysis.cost_diagnostics.gas.rows,8);
+ assert.equal(analysis.cost_diagnostics.gas.used_pdf_verified_pages,true);
+ assert.equal(analysis.refund_or_amount_due_eur,1145.21);
+ assert.equal(analysis.gas_rate_eur_m3_status,"multiple");
+});
