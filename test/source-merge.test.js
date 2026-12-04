@@ -126,3 +126,53 @@ test("derives full invoice period from meter pages, ignoring contract tariff per
  assert.ok(!merged.observations.some(x=>x.includes("billing_period")));
  assert.ok(!merged.missing_data.includes("billing_period"));
 });
+
+test("reconciles the actual two-period Budget Thuis electricity and gas cost pages",()=>{
+ const a={electricity_total_eur:451.31,gas_total_eur:813.48,observations:[]};
+ const p1="07-08-2025 tot 07-08-2026",p2="07-08-2026 tot 08-08-2026";
+ const make=(commodity,items,period)=>({page_type:commodity==="gas"?"gas_costs":"electricity_costs",cost_rows:items.map(([kind,label,amount])=>({...row(commodity,kind,amount),label,period}))});
+ const pages=[
+  make("electricity",[
+   ["supply","Elektriciteit normaal/enkel tarief",60.62],
+   ["feed_in","Terugleverkosten",348.04],
+   ["network","Distributiesysteembeheer (transport)",469.07],
+   ["tax","Energiebelasting",88.89],
+   ["reduction","Vermindering energiebelasting",-631.47],
+   ["fixed","Vaste leveringskosten",107.88]
+  ],p1),
+  make("electricity",[
+   ["feed_in","Terugleverkosten",0.70],
+   ["network","Distributiesysteembeheer (transport)",1.31],
+   ["tax","Energiebelasting",0],
+   ["reduction","Vermindering energiebelasting",-1.72],
+   ["fixed","Vaste leveringskosten",7.99]
+  ],p2),
+  make("gas",[
+   ["supply","Gastarief",199.44],
+   ["network","Distributiesysteembeheer (transport)",185],
+   ["tax","Energiebelasting",311.19],
+   ["fixed","Vaste leveringskosten",107.88]
+  ],p1),
+  make("gas",[
+   ["supply","Gastarief",0.71],
+   ["network","Distributiesysteembeheer (transport)",0.52],
+   ["tax","Energiebelasting",0.75],
+   ["fixed","Vaste leveringskosten",7.99]
+  ],p2)
+ ];
+ reconcileCostRows(a,pages);
+ assert.equal(a.cost_diagnostics.electricity.difference_eur,0);
+ assert.equal(a.cost_diagnostics.gas.difference_eur,0);
+ assert.equal(a.cost_diagnostics.electricity.invalid,false);
+ assert.equal(a.cost_diagnostics.gas.invalid,false);
+ assert.equal(a.electricity_supply_costs_eur,60.62);
+ assert.equal(a.feed_in_costs_eur,348.74);
+ assert.equal(a.network_costs_eur,470.38);
+ assert.equal(a.electricity_tax_eur,88.89);
+ assert.equal(a.tax_reduction_eur,-633.19);
+ assert.equal(a.fixed_electricity_costs_eur,115.87);
+ assert.equal(a.gas_supply_costs_eur,200.15);
+ assert.equal(a.gas_network_costs_eur,185.52);
+ assert.equal(a.gas_tax_eur,311.94);
+ assert.equal(a.fixed_gas_costs_eur,115.87);
+});
