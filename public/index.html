@@ -42,8 +42,8 @@
 <section class="section soft" id="hoe"><div class="wrap"><div class="heading"><div class="kicker">Eenvoudig beginnen</div><h2>Zo werkt Bespaarbaas AI</h2><p>Van een onduidelijke rekening naar een helder overzicht.</p></div><div class="steps"><div class="step"><div class="num">1</div><h3>Upload je rekening</h3><p class="muted">Upload een PDF, foto of screenshot en controleer daarna de uitgelezen gegevens.</p></div><div class="step"><div class="num">2</div><h3>Laat de rekening uitleggen</h3><p class="muted">De AI leest de rekening uit en zet de belangrijkste gegevens overzichtelijk op een rij.</p></div><div class="step"><div class="num">3</div><h3>Bekijk bespaarkansen</h3><p class="muted">Ontvang uitleg en mogelijke aandachtspunten.</p></div></div></div></section>
 
 <section class="section" id="upload"><div class="wrap"><div class="heading"><div class="kicker">Eerste werkende analyse</div><h2>Analyseer je energierekening</h2><p>Upload een energierekening als PDF, foto of screenshot. Bespaarbaas AI haalt de zichtbare gegevens eruit en legt ze uit.</p></div>
-<div class="panel"><h3>Upload je energierekening</h3><p class="muted">PDF, foto's (ook TIFF en HEIC/HEIF), Word (DOCX), Excel (XLS/XLSX), ODS, CSV, TXT, EML en XML/UBL. Maximaal 10 MB per bestand en 9 pagina's in totaal. Gebruik alleen bestanden van dezelfde rekening. Bij bewegende afbeeldingen wordt één beeld gelezen.</p>
-<label class="drop" id="drop"><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.bmp,.gif,.avif,.heic,.heif,.tif,.tiff,.docx,.xls,.xlsx,.ods,.csv,.txt,.eml,.xml,.ubl" multiple><div style="font-size:32px">📄</div><strong>Klik om een bestand te kiezen</strong><span>Of sleep je PDF of foto hierheen</span></label>
+<div class="panel"><h3>Upload je energierekening</h3><p class="muted">PDF, foto's (JPG, PNG, WebP, TIFF, HEIC/HEIF), Word (DOCX), Excel (XLS/XLSX), ODS, PowerPoint (PPTX), OpenDocument (ODT), RTF, CSV, TXT, EML, HTML, JSON en XML/UBL. Maximaal 10 MB per bestand en 9 pagina's in totaal. Gebruik alleen bestanden van dezelfde rekening. Bij bewegende afbeeldingen wordt één beeld gelezen.</p>
+<label class="drop" id="drop"><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.bmp,.gif,.avif,.heic,.heif,.tif,.tiff,.docx,.xls,.xlsx,.ods,.csv,.txt,.eml,.xml,.ubl,.rtf,.odt,.pptx,.html,.htm,.json,.md" multiple><div style="font-size:32px">📄</div><strong>Klik om een bestand te kiezen</strong><span>Of sleep je PDF of foto hierheen</span></label>
 <div class="fileinfo" id="info"></div>
 <label class="analysis-consent"><input id="consent" type="checkbox"><span>Ik geef toestemming om de rekeningafbeelding(en) en relevante factuurtekst naar Cloudflare te sturen voor analyse, zo nodig met Workers AI. De bestanden worden door deze website niet opgeslagen. Deel bij voorkeur geen BSN, bankrekeningnummer of andere gegevens die niet nodig zijn.</span></label>
 <div class="privacy"><b>Privacy:</b> je bestand wordt in je browser omgezet naar afbeeldingen en voor de analyse tijdelijk naar Cloudflare Workers AI verstuurd. Bespaarbaas slaat de factuur niet op. Controleer de uitkomst altijd met je originele rekening; AI kan bedragen verkeerd lezen.</div>
@@ -75,7 +75,7 @@ function uploadKind(file){
   const ext=String(file.name||'').split('.').pop().toLowerCase();
   if(ext==='pdf')return 'pdf';
   if(['jpg','jpeg','png','webp','bmp','gif','avif','heic','heif'].includes(ext))return 'image';
-  if(['tif','tiff','docx','xls','xlsx','ods','csv','txt','eml','xml','ubl'].includes(ext))return 'document';
+  if(['tif','tiff','docx','xls','xlsx','ods','csv','txt','eml','xml','ubl','rtf','odt','pptx','html','htm','json','md'].includes(ext))return 'document';
   return null;
 }
 function validateUploadFiles(files){
