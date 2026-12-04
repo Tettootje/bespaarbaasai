@@ -61,3 +61,33 @@ test("billing period stays unknown if only tariff validity periods exist",()=>{
  assert.equal(merged.billing_period,null);
  assert.ok(merged.missing_data.includes("billing_period"));
 });
+
+test("reconciles multi-period electricity and gas rows without mixing periods",()=>{
+ const a={electricity_total_eur:200,gas_total_eur:160,observations:[]};
+ const p1="07-08-2025 tot 31-12-2025",p2="01-01-2026 tot 07-08-2026";
+ const pages=[
+  {page_type:"electricity_costs",cost_rows:[
+   row("electricity","supply",60),row("electricity","network",15),row("electricity","tax",20),row("electricity","reduction",-10),row("electricity","fixed",10),row("electricity","feed_in",5)
+  ].map(r=>({...r,period:p1}))},
+  {page_type:"electricity_costs",cost_rows:[
+   row("electricity","supply",60),row("electricity","network",15),row("electricity","tax",20),row("electricity","reduction",-10),row("electricity","fixed",10),row("electricity","feed_in",5)
+  ].map(r=>({...r,period:p2}))},
+  {page_type:"gas_costs",cost_rows:[
+   row("gas","supply",50),row("gas","network",10),row("gas","tax",15),row("gas","fixed",5)
+  ].map(r=>({...r,period:p1}))},
+  {page_type:"gas_costs",cost_rows:[
+   row("gas","supply",50),row("gas","network",10),row("gas","tax",15),row("gas","fixed",5)
+  ].map(r=>({...r,period:p2}))}
+ ];
+ reconcileCostRows(a,pages);
+ assert.equal(a.network_costs_eur,30);
+ assert.equal(a.electricity_tax_eur,40);
+ assert.equal(a.tax_reduction_eur,-20);
+ assert.equal(a.feed_in_costs_eur,10);
+ assert.equal(a.fixed_electricity_costs_eur,20);
+ assert.equal(a.gas_network_costs_eur,20);
+ assert.equal(a.gas_tax_eur,30);
+ assert.equal(a.fixed_gas_costs_eur,10);
+ assert.equal(a.cost_diagnostics.electricity.invalid,false);
+ assert.equal(a.cost_diagnostics.gas.invalid,false);
+});
