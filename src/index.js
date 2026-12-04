@@ -59,6 +59,10 @@ function parseModelJson(text) {
 function validateAnalysis(a) {
   const numeric = v => typeof v === "number" && Number.isFinite(v);
   const notes = Array.isArray(a.observations) ? a.observations : [];
+  if (numeric(a.electricity_import_kwh) && numeric(a.electricity_feed_in_kwh) && !numeric(a.electricity_net_kwh)) {
+    a.electricity_net_kwh = Math.round((a.electricity_import_kwh - a.electricity_feed_in_kwh)*1000)/1000;
+    notes.push("Netto stroomverbruik berekend uit afname min teruglevering.");
+  }
   if (numeric(a.electricity_import_kwh) && numeric(a.electricity_feed_in_kwh) && numeric(a.electricity_net_kwh) &&
       Math.abs(a.electricity_import_kwh - a.electricity_feed_in_kwh - a.electricity_net_kwh) > 1) {
     notes.push("Stroomverbruik sluit rekenkundig niet aan. Controleer afname, teruglevering en netto verbruik op de jaarafrekening.");
@@ -97,7 +101,7 @@ export default {
         }
       }
 
-      const prompt = `Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening. De pagina's kunnen delen van één jaarafrekening tonen, meterwisselingen bevatten en een korte tweede contractperiode bevatten. Lees alleen gegevens die duidelijk zichtbaar zijn. Verzin nooit bedragen, eenheden, datums of tarieven. Als iets niet zichtbaar of onzeker is, gebruik null en zet het in missing_data. Tel deelperioden alleen op wanneer de factuur duidelijk maakt dat ze bij elkaar horen. Gebruik het expliciet vermelde totaal op de eindafrekening boven een zelf berekende som. Maak onderscheid tussen bruto stroomafname, teruglevering en netto stroomverbruik. Maak onderscheid tussen totaal gasverbruik en het verbruik waarop een kostenregel is gebaseerd; kleine verschillen kunnen door correctie- of calorische factoren ontstaan. Let op meterwisselingen, contractperioden, tariefwijzigingen, terugleverkosten, netbeheerkosten voor stroom én gas, energiebelasting voor stroom én gas, vermindering energiebelasting, vaste leveringskosten, voorschotten en specifiek de regel “In mindering gebrachte termijnbedragen”, korting en terugbetaling/bijbetaling. Neem voorschotten als positief betaald bedrag op in advances_paid_eur, ook als de factuur ze als negatief bedrag toont. Tel elektriciteitskosten en gaskosten op voor total_energy_costs_eur.
+      const prompt = `Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening. De pagina's kunnen delen van één jaarafrekening tonen, meterwisselingen bevatten en een korte tweede contractperiode bevatten. Zoek eerst expliciet naar de volledige rekeningperiode, bijvoorbeeld bij Periode, Afrekenperiode, Verbruiksperiode of Van/tot in de kop van de factuur. Neem beide datums letterlijk over in billing_period, bij voorkeur DD-MM-JJJJ tot DD-MM-JJJJ. Gebruik geen factuurdatum, contracteinddatum of tariefperiode als vervanging. Lees alleen gegevens die duidelijk zichtbaar zijn. Verzin nooit bedragen, eenheden, datums of tarieven. Als iets niet zichtbaar of onzeker is, gebruik null en zet het in missing_data. Tel deelperioden alleen op wanneer de factuur duidelijk maakt dat ze bij elkaar horen. Gebruik het expliciet vermelde totaal op de eindafrekening boven een zelf berekende som. Maak onderscheid tussen bruto stroomafname, teruglevering en netto stroomverbruik. Maak onderscheid tussen totaal gasverbruik en het verbruik waarop een kostenregel is gebaseerd; kleine verschillen kunnen door correctie- of calorische factoren ontstaan. Let op meterwisselingen, contractperioden, tariefwijzigingen, terugleverkosten, netbeheerkosten voor stroom én gas, energiebelasting voor stroom én gas, vermindering energiebelasting, vaste leveringskosten, voorschotten en specifiek de regel “In mindering gebrachte termijnbedragen”, korting en terugbetaling/bijbetaling. Neem voorschotten als positief betaald bedrag op in advances_paid_eur, ook als de factuur ze als negatief bedrag toont. Tel elektriciteitskosten en gaskosten op voor total_energy_costs_eur.
 
 Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst, met exact deze velden:
 {
@@ -171,7 +175,7 @@ Uitlezingen per pagina:
 ${pageResults.map((value, index) => "PAGINA " + (index + 1) + ":\\n" + value).join("\\n\\n")}
 
 Schema:
-${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nGebruik") + 1)}`;
+${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields") + 1)}`;
         const mergedResult = await env.AI.run(MODEL, {
           messages: [
             { role: "system", content: "Je combineert nauwkeurig uitlezingen van Nederlandse energierekeningen. Verzin geen gegevens en tel geen totalen dubbel." },
@@ -207,7 +211,7 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nGebruik") + 1)}`;
           const ranges = extracted.flatMap(p => [p?.billing_period, p?.period])
             .filter(value => typeof value === "string")
             .flatMap(value => {
-              const match = value.match(/(\\d{2}-\\d{2}-\\d{4})\\s+tot\\s+(\\d{2}-\\d{2}-\\d{4})/i);
+              const match = value.match(/(\d{2}-\d{2}-\d{4})\s+tot\s+(\d{2}-\d{2}-\d{4})/i);
               return match ? [{ start: match[1], end: match[2] }] : [];
             });
           if (ranges.length) {
