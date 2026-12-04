@@ -265,7 +265,7 @@ analyzeButton.addEventListener('click',async()=>{
     // by the strict reconciliation check. Prefer pages with the richest table.
     const parsedPages=results.map((value,i)=>({i,data:JSON.parse(value)}));
     const costPageCandidates=type=>parsedPages
-      .filter(({data})=>data.page_type===type)
+      .filter(({data})=>data.page_type===type&&data.pdf_cost_rows_verified!==true)
       .sort((a,b)=>(Array.isArray(b.data.cost_rows)?b.data.cost_rows.length:0)-
                    (Array.isArray(a.data.cost_rows)?a.data.cost_rows.length:0)||a.i-b.i);
     const candidates=[];
