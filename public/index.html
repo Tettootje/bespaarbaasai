@@ -334,6 +334,32 @@ analyzeButton.addEventListener('click',async()=>{
       conversionNotes.push(...(converted.notes||[]));
       
     }
+    // Only use OCR for pages without existing digital evidence.
+    // Tesseract runs locally in a browser worker; only filtered invoice rows leave the browser.
+    if(pages.some((_,i)=>!pageTexts[i]?.trim())){
+      let worker;
+      try{
+        statusBox.textContent='Tekstherkenning wordt geladen…';
+        const {createWorker}=await import('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/+esm');
+        worker=await createWorker('nld+eng',1,{
+          workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
+          corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
+          langPath:'https://tessdata.projectnaptha.com/4.0.0'
+        });
+        for(let i=0;i<pages.length;i++){
+          if(pageTexts[i]?.trim())continue;
+          statusBox.textContent='Tekstherkenning pagina '+(i+1)+' van '+pages.length+'…';
+          try{
+            const {data}=await worker.recognize(pages[i]);
+            const lines=String(data.text||'').split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
+            pageTexts[i]=filterPdfEvidence(lines);
+          }catch{}
+        }
+        conversionNotes.push('Afbeeldingen zijn ook met lokale tekstherkenning gecontroleerd. Controleer onzekere bedragen op de originele rekening.');
+      }catch{
+        conversionNotes.push('Lokale tekstherkenning was niet beschikbaar. De analyse gebruikt beeldherkenning.');
+      }finally{if(worker)try{await worker.terminate();}catch{}}
+    }
     const send=async(body)=>{
       const response=await fetch('/api/analyze-energy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       const payload=await response.json().catch(()=>({error:'De server gaf geen geldig antwoord.'}));
