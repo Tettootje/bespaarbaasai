@@ -90,7 +90,7 @@ export function extractMeterPeriodRanges(text) {
     const date = new Date(Date.UTC(year,month-1,day));
     return date.getUTCFullYear()===year && date.getUTCMonth()===month-1 && date.getUTCDate()===day;
   };
-  return [...text.matchAll(/Startdatum\\s+(\\d{2}-\\d{2}-\\d{4})\\s+Einddatum\\s+(\\d{2}-\\d{2}-\\d{4})/gi)]
+  return [...text.matchAll(/Startdatum\s+(\d{2}-\d{2}-\d{4})\s+Einddatum\s+(\d{2}-\d{2}-\d{4})/gi)]
     .map(match=>({start:match[1],end:match[2]}))
     .filter(range=>validDate(range.start)&&validDate(range.end));
 }
@@ -119,7 +119,7 @@ export function mergeSourceFields(pages) {
     const ranges=meterPages.flatMap(p=>[
       ...(Array.isArray(p.meter_period_ranges)?p.meter_period_ranges:[]),
       ...[p.billing_period,p.period].filter(v=>typeof v==="string").flatMap(v=>{
-        const match=v.match(/(\\d{2}-\\d{2}-\\d{4})\\s+tot\\s+(\\d{2}-\\d{2}-\\d{4})/i);
+        const match=v.match(/(\d{2}-\d{2}-\d{4})\s+tot\s+(\d{2}-\d{2}-\d{4})/i);
         return match?[{start:match[1],end:match[2]}]:[];
       })
     ]);
