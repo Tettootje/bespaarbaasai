@@ -76,18 +76,10 @@ export function combineRetryRows(original, retry) {
   const before = Array.isArray(original.cost_rows) ? original.cost_rows : [];
   const after = Array.isArray(retry.cost_rows) ? retry.cost_rows : [];
   const commodity = retry.page_type === "gas_costs" ? "gas" : "electricity";
-  const key = r => JSON.stringify([r?.commodity,r?.kind,r?.period,r?.label]);
+  // Preserve competing evidence rather than choosing an amount to force a balance.
+  const key = r => JSON.stringify([r?.commodity,r?.kind,r?.period,r?.label,r?.amount]);
   const rows = new Map(before.map(r=>[key(r),r]));
-  for (const row of after) {
-    if (!row || row.commodity !== commodity) continue;
-    // Keep the first reading when the same source line conflicts, but do not
-    // discard other independently recovered rows from this retry.
-    if (rows.has(key(row))) {
-      if (rows.get(key(row)).amount !== row.amount) return {...original, cost_rows:before, cost_conflict:true};
-      continue;
-    }
-    rows.set(key(row),row);
-  }
+  for (const row of after) if(row?.commodity===commodity) rows.set(key(row),row);
   return {...original,page_type:retry.page_type,cost_rows:[...rows.values()]};
 }
 
@@ -126,11 +118,12 @@ export function reconcileCostRows(analysis, pages) {
     const unique = new Map();
     const reasons = [];
     let invalid = pages.some(p=>p?.cost_conflict && (p.page_type === (commodity==="gas"?"gas_costs":"electricity_costs") || !["gas_costs","electricity_costs"].includes(p.page_type)));
+    if(invalid) reasons.push("tegenstrijdige heranalyse");
     for (const r of rows) {
       if (!["supply",...Object.keys(mapping[commodity])].includes(r.kind) || typeof r.amount !== "number" || !Number.isFinite(r.amount) || Math.abs(r.amount)>1e7 || typeof r.period !== "string" || !r.period.trim() || typeof r.label !== "string" || !r.label.trim()) { invalid=true; reasons.push("ongeldige regel op pagina "+(r.source_page||"?")+" ("+String(r.kind||"onbekend")+")"); continue; }
-      const key=JSON.stringify([r.period.trim(),r.kind,r.label.trim().toLowerCase()]);
+      const key=JSON.stringify([r.period.trim().replace(/\s+/g," "),r.kind,r.label.trim().toLowerCase().replace(/\s+/g," ")]);
       const cents=Math.round(r.amount*100);
-      if(unique.has(key) && unique.get(key).cents!==cents) { invalid=true; reasons.push("afwijkend dubbel bedrag op pagina "+(r.source_page||"?")+" ("+r.kind+")"); }
+      if(unique.has(key) && unique.get(key).cents!==cents) { invalid=true; reasons.push("afwijkend dubbel bedrag op pagina "+(r.source_page||"?")+" ("+r.kind+")"); continue; }
       unique.set(key,{kind:r.kind,cents});
     }
     const items=[...unique.values()];
