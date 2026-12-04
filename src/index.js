@@ -692,7 +692,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         const pageResults = mergeOnly ? [...body.results] : [];
         const analysePage = async index => {
           const pagePrompt = prompt.replace(
-            "Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening.",
+            "Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening, ongeacht energieleverancier.",
             "Analyseer uitsluitend deze ene pagina (" + (index + 1) + " van " + body.pages.length + ") van een Nederlandse energierekening. Haal alleen gegevens uit deze pagina. Laat velden die niet op deze pagina staan null en zet ze niet in missing_data als ze mogelijk op een andere pagina staan."
           );
           const pageResult = await env.AI.run(MODEL, {
