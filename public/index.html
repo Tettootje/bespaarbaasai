@@ -342,7 +342,7 @@ analyzeButton.addEventListener('click',async()=>{
       .sort((a,b)=>{
         const missingRate=x=>Array.isArray(x.data.cost_rows)&&x.data.cost_rows.some(r=>r?.kind==='supply'&&r.amount!==0)&&!(Array.isArray(x.data.tariff_rows)&&x.data.tariff_rows.some(r=>typeof r?.supply==='number'&&r.basis==='per_unit'));
         return Number(missingRate(b))-Number(missingRate(a))||
-          (Array.isArray(a.data.cost_rows)?a.data.cost_rows.length:0)-(Array.isArray(b.data.cost_rows)?b.data.cost_rows.length:0)||a.i-b.i;
+          (Array.isArray(b.data.cost_rows)?b.data.cost_rows.length:0)-(Array.isArray(a.data.cost_rows)?a.data.cost_rows.length:0)||a.i-b.i;
       });
     const candidates=[];
     for(const type of ['electricity_costs','gas_costs']){
