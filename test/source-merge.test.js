@@ -204,6 +204,18 @@ test("page endpoint classifies meter pages even when AI misclassifies them",asyn
  assert.equal(response.status,200);const p=JSON.parse((await response.json()).pageResult);
  assert.equal(p.page_type,"meter_readings");assert.equal(p.meter_period_ranges.length,2);
 });
+test("analyzes pages in bounded parallel batches of three",async()=>{
+ let active=0,maximum=0,calls=0;
+ const model=async()=>{
+  active++;calls++;maximum=Math.max(maximum,active);
+  await new Promise(resolve=>setTimeout(resolve,3));
+  active--;
+  return {response:JSON.stringify({page_type:"other"})};
+ };
+ const pages=Array.from({length:7},()=>"data:image/jpeg;base64,AA==");
+ const response=await call({mode:"analyze",pages,pageTexts:Array(7).fill("")},model);
+ assert.equal(response.status,200);assert.equal(calls,7);assert.equal(maximum,3);
+});
 test("full synthetic nine-page merge derives period and all costs without additional AI",async()=>{
  const meter={page_type:"meter_readings",meter_period_ranges:[{start:"01-03-2024",end:"15-09-2024"},{start:"15-09-2024",end:"02-03-2025"}]};
  const pages=[invoiceSummary,meter,...samplePages(),meter,{page_type:"other"},{page_type:"other"}];
