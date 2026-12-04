@@ -111,3 +111,11 @@ assert.match(kept,/269,81/);
 assert.match(kept,/159,83/);
 assert.doesNotMatch(kept,/Pagina 4 van 6/);
 });
+
+test('AI invoice instructions support visible supplier recognition without guessing',()=>{
+const source=readFileSync(new URL('../src/index.js',import.meta.url),'utf8');
+for(const supplier of ['Eneco','Essent','Vattenfall','Greenchoice','Vandebron','Pure Energie','Oxxio','Energiedirect','ENGIE','DELTA Energie','UnitedConsumers','Mega','Frank Energie']){
+assert.ok(source.includes(supplier),supplier+' ontbreekt in leveranciersherkenning');
+}
+assert.match(source,/Herken de leveranciersnaam uitsluitend wanneer die zichtbaar op de factuur staat/);
+});
