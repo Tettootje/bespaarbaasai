@@ -118,7 +118,7 @@ export function reconcileCostRows(analysis, pages) {
     if (/netbeheer|distributiesysteembeheer|transportkosten/.test(label)) return "network";
     if (/energiebelasting|belasting/.test(label)) return "tax";
     if (/vaste leveringskosten|vastrecht|vaste kosten/.test(label)) return "fixed";
-    if (/leveringstarief|leveringskosten|levering stroom|levering elektriciteit|levering gas|gasverbruik|stroomverbruik/.test(label)) return "supply";
+    if (/leveringstarief|leveringskosten|levering stroom|levering elektriciteit|levering gas|normaal.*tarief|enkel.*tarief|daltarief|gastarief|stroomtarief/.test(label)) return "supply";
     const allowed = commodity==="gas" ? ["supply","network","tax","fixed"] : ["supply","feed_in","network","tax","reduction","fixed"];
     return allowed.includes(row?.kind) ? row.kind : null;
   };
