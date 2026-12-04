@@ -538,21 +538,31 @@ analyzeButton.addEventListener('click',async()=>{
       if(!response.ok){const error=new Error(payload.error||'De analyse is niet gelukt.');error.status=response.status;throw error;}
       return payload;
     };
-    const results=[];
-    const diagnostics=[];
-    for(let i=0;i<pages.length;i++){
-      statusBox.textContent='Pagina '+(i+1)+' van '+pages.length+' wordt geanalyseerd…';
-      const body={mode:'page',pages:[pages[i]],pageTexts:[pageTexts[i]||'']};
-      let result;
-      try{result=await send(body);}catch(error){
-        if(error.status && error.status!==502)throw error;
-        statusBox.textContent='Pagina '+(i+1)+' wordt één keer opnieuw geprobeerd…';
-        result=await send(body);
-      }
-      if(typeof result.pageResult!=='string')throw new Error('Geen geldig resultaat voor pagina '+(i+1));
-      results.push(result.pageResult);
-      const p=JSON.parse(result.pageResult),e=pageTexts[i]||'';
-      diagnostics.push('Pagina '+(i+1)+': tekstregels '+e.split('\n').filter(Boolean).length+', categorie '+(['summary','electricity_costs','gas_costs','meter_readings','advances','other'].includes(p.page_type)?p.page_type:'onbekend')+', kostenregels '+(Array.isArray(p.cost_rows)?p.cost_rows.length:0)+', PDF-controle '+(p.pdf_cost_rows_verified===true?'ja':'nee')+', leverancier '+(p.supplier?'ja':'nee')+', server '+(result.revision==='diagnose-10'?'diagnose-10':'onbekend'));
+    const results=new Array(pages.length);
+    const diagnostics=new Array(pages.length);
+    // Reserve one API request for the final merge. Keep the existing server limit.
+    let remainingRetries=Math.max(0,12-pages.length-1);
+    let completed=0;
+    for(let start=0;start<pages.length;start+=3){
+      const indices=Array.from({length:Math.min(3,pages.length-start)},(_,offset)=>start+offset);
+      statusBox.textContent='Pagina’s worden geanalyseerd: '+completed+' van '+pages.length+' gereed…';
+      const batch=await Promise.allSettled(indices.map(async i=>{
+        const body={mode:'page',pages:[pages[i]],pageTexts:[pageTexts[i]||'']};
+        let result;
+        try{result=await send(body);}catch(error){
+          if((error.status&&error.status!==502)||remainingRetries<=0)throw error;
+          remainingRetries--;
+          result=await send(body);
+        }
+        if(typeof result.pageResult!=='string')throw new Error('Geen geldig resultaat voor pagina '+(i+1));
+        results[i]=result.pageResult;
+        const p=JSON.parse(result.pageResult),e=pageTexts[i]||'';
+        diagnostics[i]='Pagina '+(i+1)+': tekstregels '+e.split('\n').filter(Boolean).length+', categorie '+(['summary','electricity_costs','gas_costs','meter_readings','advances','other'].includes(p.page_type)?p.page_type:'onbekend')+', kostenregels '+(Array.isArray(p.cost_rows)?p.cost_rows.length:0)+', PDF-controle '+(p.pdf_cost_rows_verified===true?'ja':'nee')+', leverancier '+(p.supplier?'ja':'nee');
+        completed++;
+        statusBox.textContent='Pagina’s worden geanalyseerd: '+completed+' van '+pages.length+' gereed…';
+      }));
+      const failure=batch.find(r=>r.status==='rejected');
+      if(failure)throw failure.reason;
     }
     // Retry one electricity and one gas cost page even when the first pass
     // found some rows: partial tables were previously skipped and then nulled
@@ -569,6 +579,8 @@ analyzeButton.addEventListener('click',async()=>{
         (isCostPage||(hasPdfCostTable&&!['summary','meter_readings','advances'].includes(data.page_type)));
     }).sort((a,b)=>a.i-b.i).slice(0,3);
     for(const {i} of candidates){
+      if(remainingRetries<=0){conversionNotes.push('Extra heranalyse beperkt om ruimte te houden voor het samenvoegen. Controleer ontbrekende kostenregels.');break;}
+      remainingRetries--;
       statusBox.textContent='Kostenregels op pagina '+(i+1)+' worden gericht opnieuw bekeken…';
       try{
         const retry=await send({mode:'retry_costs',pages:[pages[i]],original:results[i],pageTexts:[pageTexts[i]||'']});
