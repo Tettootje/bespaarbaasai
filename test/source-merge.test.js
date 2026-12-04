@@ -1,4 +1,6 @@
 import test from "node:test";
+import {readFileSync} from "node:fs";
+import vm from "node:vm";
 import assert from "node:assert/strict";
 import worker,{mergeSourceFields,combineRetryRows,reconcileCostRows,extractMeterPeriodRanges,extractVerifiedCostRows} from "../src/index.js";
 const summary={page_type:"summary",supplier:"Voorbeeld Energie",electricity_total_eur:120,gas_total_eur:80,advances_paid_eur:250,discount_eur:10,refund_or_amount_due_eur:60,settlement_direction:"refund"};
@@ -267,4 +269,11 @@ test("page endpoint classifies meter pages from narrow PDF date evidence",async(
  const payload=await response.json();const page=JSON.parse(payload.pageResult);
  assert.equal(page.page_type,"meter_readings");
  assert.equal(page.meter_period_ranges.length,2);
+});
+
+test("public frontend inline scripts have valid JavaScript syntax",()=>{
+ const html=readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
+ const scripts=[...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)].map(match=>match[1]).filter(code=>code.trim());
+ assert.ok(scripts.length>0);
+ for(const script of scripts) new vm.Script(script);
 });
