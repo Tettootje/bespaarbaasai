@@ -258,15 +258,27 @@ analyzeButton.addEventListener('click',async()=>{
       if(typeof result.pageResult!=='string')throw new Error('Geen geldig resultaat voor pagina '+(i+1));
       results.push(result.pageResult);
     }
-    // Retry at most two cost pages with no extracted rows. Do not retry failed retries.
+    // Retry one electricity and one gas cost page even when the first pass
+    // found some rows: partial tables were previously skipped and then nulled
+    // by the strict reconciliation check. Prefer pages with the richest table.
     const parsedPages=results.map((value,i)=>({i,data:JSON.parse(value)}));
-    const emptyCostPages=parsedPages.filter(({data})=>
-      !['summary','meter_readings','advances'].includes(data.page_type)&&
+    const costPageCandidates=type=>parsedPages
+      .filter(({data})=>data.page_type===type)
+      .sort((a,b)=>(Array.isArray(b.data.cost_rows)?b.data.cost_rows.length:0)-
+                   (Array.isArray(a.data.cost_rows)?a.data.cost_rows.length:0)||a.i-b.i);
+    const candidates=[];
+    for(const type of ['electricity_costs','gas_costs']){
+      const candidate=costPageCandidates(type)[0];
+      if(candidate)candidates.push(candidate);
+    }
+    const emptyOtherPages=parsedPages.filter(({data})=>
+      !['summary','meter_readings','advances','electricity_costs','gas_costs'].includes(data.page_type)&&
       (!Array.isArray(data.cost_rows)||data.cost_rows.length===0));
-    const candidates=emptyCostPages
-      .filter(({data})=>['electricity_costs','gas_costs'].includes(data.page_type))
-      .concat(emptyCostPages.filter(({data})=>!['electricity_costs','gas_costs'].includes(data.page_type)))
-      .slice(0,2);
+    for(const candidate of emptyOtherPages){
+      if(candidates.length>=2)break;
+      if(!candidates.some(item=>item.i===candidate.i))candidates.push(candidate);
+    }
+    candidates.sort((a,b)=>a.i-b.i);
     for(const {i} of candidates){
       statusBox.textContent='Kostenregels op pagina '+(i+1)+' worden gericht opnieuw bekeken…';
       try{
