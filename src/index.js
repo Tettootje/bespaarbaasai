@@ -238,8 +238,11 @@ export function readBudgetPage(text) {
   const results=[];
   for(const layout of new Set(text.split("\n---PDF-LAYOUT---\n"))){
     const lines=layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-    if(!/\bBudget\s+Energie\b|budgetthuis\.nl\/energie/i.test(layout))continue;
-    const supplier="Budget Energie";
+    const hasBudgetBrand=/\bBudget\s+Energie\b|budgetthuis\.nl\/energie/i.test(layout);
+    const hasBudgetLayout=/^Netbeheer\s*\(transport\)/im.test(layout)&&/^Vaste leveringskosten\b/im.test(layout)&&/^Totaal\s+(?:elektriciteit|gas)\s*€/im.test(layout);
+    const hasBudgetSummary=/^EINDNOTA$/im.test(layout)&&/^In mindering gebrachte termijnbedragen\b/im.test(layout);
+    if(!hasBudgetBrand&&!hasBudgetLayout&&!hasBudgetSummary)continue;
+    const supplier=hasBudgetBrand?"Budget Energie":null;
     const money=line=>[...String(line||"").matchAll(/€\s*([−-]?\s*[\d.]+,\d{2,6})(?!\d)/g)].map(m=>Number(m[1].replace(/\s/g,"").replace(/−/g,"-").replace(/\./g,"").replace(",",".")));
     const num=x=>Number(x.replace(/\./g,"").replace(",",".").replace(/−/g,"-"));
     const find=regex=>lines.find(x=>regex.test(x));
