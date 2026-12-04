@@ -190,7 +190,7 @@ test("a missing first-period supply rate cannot be presented as the sole annual 
 });
 const call=(body,model)=>worker.fetch(new Request("https://example.test/api/analyze-energy",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:model|| (async()=>{throw Error("unexpected AI call");})}});
 test("page endpoint applies verified PDF evidence over erroneous AI cost rows",async()=>{
- const response=await call({mode:"page",pages:["data:image/jpeg;base64,AA=="],pageTexts:[sampleTexts[0]]},async()=>({response:JSON.stringify({page_type:"other",cost_rows:[]})}));
+ const response=await call({mode:"page",pages:["data:image/jpeg;base64,AA=="],pageTexts:[sampleTexts[0]]},async()=>{throw Error("AI should not run on verified digital cost page");});
  assert.equal(response.status,200);const p=JSON.parse((await response.json()).pageResult);
  assert.equal(p.pdf_cost_rows_verified,true);assert.equal(p.cost_rows.length,6);
 });
