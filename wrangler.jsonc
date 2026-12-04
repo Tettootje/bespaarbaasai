@@ -18,7 +18,7 @@
       "name": "RATE_LIMITER",
       "namespace_id": "1001",
       "simple": {
-        "limit": 3,
+        "limit": 12,
         "period": 60
       }
     }
