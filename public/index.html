@@ -188,9 +188,13 @@ analyzeButton.addEventListener('click',async()=>{
     const response=await fetch('/api/analyze-energy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pages})});
     const payload=await response.json().catch(()=>({error:'De server gaf geen geldig antwoord.'}));
     if(!response.ok)throw new Error(payload.error||'De analyse is niet gelukt.');
-    if(payload.analysis)renderAnalysis(payload.analysis);
-    else if(payload.analysisText){const pre=document.createElement('pre');pre.textContent=payload.analysisText;document.getElementById('observations').replaceChildren(pre);resultBox.style.display='block';}
-    else throw new Error('De analyse gaf geen leesbaar resultaat terug.');
+    if(payload.analysis && typeof payload.analysis==='object')renderAnalysis(payload.analysis);
+    else if(typeof payload.analysisText==='string' && payload.analysisText.trim()){
+      const pre=document.createElement('pre');pre.textContent=payload.analysisText;document.getElementById('observations').replaceChildren(pre);resultBox.style.display='block';
+    } else {
+      const fields=Object.keys(payload||{}).join(', ')||'geen JSON-velden';
+      throw new Error('De server gaf een onverwacht antwoord terug ('+fields+'). Maak een screenshot van deze melding en stuur die door.');
+    }
     statusBox.textContent='Analyse afgerond. '+(totalPages>9?'De eerste 9 van '+totalPages+' PDF-pagina’s zijn bekeken.':'Controleer de uitgelezen bedragen met je originele rekening.');
   }catch(error){
     showError(error.message||'Er ging iets mis tijdens de analyse. Probeer het later opnieuw.');
