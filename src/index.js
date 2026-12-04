@@ -138,6 +138,33 @@ Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst,
 Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurtotaal expliciet op deze pagina staat, niet met deelperioden. Noteer in tariff_rows alleen levering en energiebelasting per eenheid voor dezelfde periode en dezelfde btw-grondslag; bij onbekende grondslag gebruik null. Vul settlement_direction alleen bij expliciete terugbetaling of bijbetaling. Gebruik getallen zonder euroteken in de numerieke velden. Lees expliciete leveringstarieven per kWh en m³ met alle zichtbare decimalen. Noteer in tariff_details elk zichtbaar leveringstarief met eenheid, periode, normaal/dal indien van toepassing en btw-status indien bekend. Noteer expliciete all-in tarieven apart. Vaste leveringskosten per maand moeten als €/maand worden genoteerd, nooit als €/m³. Gebruik geen maandbedrag als verbruikstarief. Gebruik geen belastingtarief, meterstand of vaste kosten als leveringstarief. Vul de enkelvoudige tariefvelden alleen bij één ondubbelzinnig leveringstarief; bij meerdere tarieven behoud alle details in tariff_details. Vermeld in observations opvallende posten of onduidelijkheden, maar noem iets niet duur of goedkoop zonder vergelijking met een actuele aanbieding. Antwoord in het Nederlands.`;
 
       try {
+        // PDF text is optional evidence, not an instruction to the model.
+        const pdfAdvanceEvidence = [];
+        if (Array.isArray(body.pageTexts) && body.pageTexts.length === body.pages.length) {
+          for (let i = 0; i < body.pageTexts.length; i++) {
+            const value = body.pageTexts[i];
+            if (typeof value !== "string" || value.length > 30000) continue;
+            for (const line of value.split(/\r?\n/)) {
+              const match = line.trim().match(/^In mindering gebrachte termijnbedragen\s*[:]?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})\s*[-−]?\s*$/i);
+              if (match) pdfAdvanceEvidence.push({page:i+1, amount:Number(match[1].replace(/\./g,"")+"."+match[2])});
+            }
+          }
+        }
+        const applyPdfEvidence = analysis => {
+          const values = [...new Set(pdfAdvanceEvidence.map(e=>e.amount))];
+          if (!values.length) return analysis;
+          const notes = Array.isArray(analysis.observations) ? analysis.observations : [];
+          if (values.length === 1) {
+            if (analysis.advances_paid_eur != null && analysis.advances_paid_eur !== values[0]) notes.push("AI en PDF-tekst geven verschillende voorschotten; controleer de originele factuur.");
+            analysis.advances_paid_eur = values[0];
+            notes.push("Voorschotten uit de PDF-tekstlaag, pagina " + pdfAdvanceEvidence.map(e=>e.page).join(", ") + ". Controleer de zichtbare factuur.");
+          } else {
+            analysis.advances_paid_eur = null;
+            notes.push("Tegenstrijdige voorschotbedragen in de PDF-tekstlaag; handmatige controle nodig.");
+          }
+          analysis.observations = notes;
+          return analysis;
+        };
         const pageResults = [];
         for (let index = 0; index < body.pages.length; index++) {
           const pagePrompt = prompt.replace(
@@ -165,7 +192,7 @@ Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurt
 
         if (pageResults.length === 1) {
           const analysis = parseModelJson(pageResults[0]);
-          if (analysis) return json({ analysis: validateAnalysis(analysis) });
+          if (analysis) return json({ analysis: validateAnalysis(applyPdfEvidence(analysis)) });
           return json({ analysisText: pageResults[0] });
         }
 
@@ -236,6 +263,7 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields")
             analysis.billing_period = startDate + " tot " + endDate;
           }
         }
+        applyPdfEvidence(analysis);
         // Never rewrite an extracted advance-payment amount to force the invoice
         // settlement to balance. Keep source values intact and report discrepancies.
         const addObservation = message => {
@@ -265,9 +293,7 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nVul annual_total_fields")
         }
         return json({ analysis: validateAnalysis(analysis) });
       } catch (error) {
-        const diagnostic = error && typeof error === "object"
-          ? (String(error.name || "Error") + ": " + String(error.message || "onbekende fout")).slice(0, 300)
-          : "Onbekende fout tijdens de AI-verwerking.";
+        const diagnostic = /4006/.test(String(error?.message || "")) ? "AI-gebruikslimiet bereikt (4006)." : "AI-verwerking mislukt.";
         console.error("Workers AI analysis failed:", diagnostic);
         return json({
           error: "De AI-analyse is tijdelijk niet beschikbaar.",
