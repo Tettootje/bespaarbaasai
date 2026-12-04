@@ -436,7 +436,7 @@ test("Budget Thuis two-period arithmetic reconciles exactly without duplicated p
   ]}
  ];
  const merged=mergeSourceFields(pages);
- a.tariff_rows=merged.tariff_rows;
+ a.tariff_rows=mergeTariffEvidence(pages.flatMap(p=>p.tariff_rows||[]));
  reconcileCostRows(a,pages);
  assert.equal(a.cost_diagnostics.electricity.difference_eur,0);
  assert.equal(a.cost_diagnostics.gas.difference_eur,0);
@@ -451,5 +451,5 @@ test("Budget Thuis two-period arithmetic reconciles exactly without duplicated p
  assert.equal(a.gas_tax_eur,311.94);
  assert.equal(a.fixed_gas_costs_eur,115.87);
  assert.equal(merged.gas_rate_eur_m3_status,"multiple");
- assert.equal(merged.tariff_rows.filter(r=>r.commodity==="gas"&&r.supply!==null).length,2);
+ assert.equal(a.tariff_rows.filter(r=>r.commodity==="gas"&&r.supply!==null).length,2);
 });
