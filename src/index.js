@@ -62,9 +62,7 @@ function validateAnalysis(a) {
   if (numeric(a.electricity_import_kwh) && numeric(a.electricity_feed_in_kwh) && numeric(a.electricity_net_kwh) &&
       Math.abs(a.electricity_import_kwh - a.electricity_feed_in_kwh - a.electricity_net_kwh) > 1) {
     notes.push("Stroomverbruik sluit rekenkundig niet aan. Controleer afname, teruglevering en netto verbruik op de jaarafrekening.");
-    a.electricity_import_kwh = null;
-    a.electricity_feed_in_kwh = null;
-    a.electricity_net_kwh = null;
+    // Preserve the invoice values; report the discrepancy instead of erasing all readings.
   }
   a.observations = notes;
   return a;
@@ -167,7 +165,7 @@ Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurt
           return json({ analysisText: pageResults[0] });
         }
 
-        const mergePrompt = `Je krijgt hieronder de afzonderlijke uitlezingen van alle pagina's van één Nederlandse energierekening. Combineer ze tot één resultaat. Gebruik uitsluitend gegevens uit deze uitlezingen. Vul advances_paid_eur uit de regel “In mindering gebrachte termijnbedragen” (als positief bedrag) en discount_eur uit “Budget korting” of vergelijkbare kortingsregel. Tel electricity_total_eur en gas_total_eur op tot total_energy_costs_eur. Gebruik network_costs_eur uitsluitend voor stroomnetbeheerkosten en gas_network_costs_eur uitsluitend voor gasnetbeheerkosten. Tel energiebelasting stroom en gas niet samen: gebruik electricity_tax_eur en gas_tax_eur afzonderlijk. Herken dat deelperioden, meterwisselingen en dagtarieven bij dezelfde factuur kunnen horen. Tel alleen bedragen op als duidelijk is dat het afzonderlijke deelperioden zijn. Tel nooit een subtotaal en het bijbehorende totaal dubbel. Geef voorkeur aan expliciet vermelde eindtotalen. Houd bruto afname, teruglevering en netto verbruik uit elkaar. Gebruik expliciete jaartotalen uit het factuuroverzicht boven specificaties; tel nooit meterstanden als verbruik. Bewaar alle verschillende expliciete tarieven uit tariff_details inclusief periode en eenheid; verwijder alleen exacte duplicaten. Een deelperiode is geen tegenstrijdigheid met het jaartotaal. Behoud alle tariff_rows per periode, ook de korte laatste periode. Gebruik annual_total_fields uitsluitend voor expliciet vermelde volledige totalen. Neem settlement_direction over als die expliciet is vermeld. Als waarden elkaar tegenspreken, kies niet zelf: zet de tegenstrijdigheid in observations en gebruik null voor het onzekere veld. Geef uitsluitend één geldig JSON-object terug met exact het schema uit de opdracht. Antwoord in het Nederlands.
+        const mergePrompt = `Je krijgt hieronder de afzonderlijke uitlezingen van alle pagina's van één Nederlandse energierekening. Combineer ze tot één resultaat. Gebruik uitsluitend gegevens uit deze uitlezingen. Vul advances_paid_eur uit de regel “In mindering gebrachte termijnbedragen” (als positief bedrag) en discount_eur uit “Budget korting” of vergelijkbare kortingsregel. Tel electricity_total_eur en gas_total_eur op tot total_energy_costs_eur. Gebruik network_costs_eur uitsluitend voor stroomnetbeheerkosten en gas_network_costs_eur uitsluitend voor gasnetbeheerkosten. Tel energiebelasting stroom en gas niet samen: gebruik electricity_tax_eur en gas_tax_eur afzonderlijk. Herken dat deelperioden, meterwisselingen en dagtarieven bij dezelfde factuur kunnen horen. Tel alleen bedragen op als duidelijk is dat het afzonderlijke deelperioden zijn. Tel nooit een subtotaal en het bijbehorende totaal dubbel. Geef voorkeur aan expliciet vermelde eindtotalen. Houd bruto afname, teruglevering en netto verbruik uit elkaar. Gebruik expliciete jaartotalen uit het factuuroverzicht boven specificaties; tel nooit meterstanden als verbruik. Bewaar alle verschillende expliciete tarieven uit tariff_details inclusief periode en eenheid; verwijder alleen exacte duplicaten. Een deelperiode is geen tegenstrijdigheid met het jaartotaal. Behoud alle tariff_rows per periode, ook de korte laatste periode. Gebruik annual_total_fields uitsluitend voor expliciet vermelde volledige totalen. Neem settlement_direction over als die expliciet is vermeld. Als een pagina 1 expliciet jaartotaal bevat, gebruik dat voor de jaartotalen en negeer deelperioden op detailpagina’s voor diezelfde velden. Gebruik detailpagina’s voor specificaties en controle, niet om het jaartotaal te vervangen. Als pagina 1 geen totaal bevat en waarden elkaar tegenspreken, zet de tegenstrijdigheid in observations en gebruik null voor het onzekere veld. Geef uitsluitend één geldig JSON-object terug met exact het schema uit de opdracht. Antwoord in het Nederlands.
 
 Uitlezingen per pagina:
 ${pageResults.map((value, index) => "PAGINA " + (index + 1) + ":\\n" + value).join("\\n\\n")}
@@ -186,15 +184,29 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nGebruik") + 1)}`;
         if (!mergedText) return json({ error: "De afzonderlijke pagina's zijn gelezen, maar het samenvoegen van de resultaten is mislukt." }, 502);
         const analysis = parseModelJson(mergedText);
         if (!analysis) return json({ analysisText: mergedText });
-        const extracted = pageResults.map(parseModelJson).filter(Boolean);
+        const extracted = pageResults.map(parseModelJson);
+        // Page 1 is the invoice summary. Prefer its explicitly stated annual totals
+        // over readings or partial-period amounts extracted from detail pages.
+        const summary = extracted[0] || {};
+        const summaryFields = ["supplier","period","billing_period","electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3","electricity_total_eur","gas_total_eur","total_energy_costs_eur","advances_paid_eur","discount_eur","refund_or_amount_due_eur"];
+        for (const field of summaryFields) {
+          if (summary[field] !== null && summary[field] !== undefined && summary[field] !== "") analysis[field] = summary[field];
+        }
         const fields = ["electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3","electricity_total_eur","gas_total_eur","total_energy_costs_eur","advances_paid_eur","discount_eur","refund_or_amount_due_eur","feed_in_costs_eur","network_costs_eur","gas_network_costs_eur","electricity_tax_eur","gas_tax_eur","tax_reduction_eur","fixed_electricity_costs_eur","fixed_gas_costs_eur"];
         for (const field of fields) {
-          const totals = [...new Set(extracted.filter(p => Array.isArray(p.annual_total_fields) && p.annual_total_fields.includes(field) && typeof p[field] === "number" && Number.isFinite(p[field])).map(p => p[field]))];
-          if (totals.length === 1) analysis[field] = totals[0];
-          if (totals.length > 1) {
+          const totals = [...new Set(extracted.filter(p => Array.isArray(p?.annual_total_fields) && p.annual_total_fields.includes(field) && typeof p[field] === "number" && Number.isFinite(p[field])).map(p => p[field]))];
+          if (totals.length === 1 && (summary[field] === null || summary[field] === undefined)) analysis[field] = totals[0];
+          if (totals.length > 1 && (summary[field] === null || summary[field] === undefined)) {
             analysis[field] = null;
             analysis.missing_data = [...(Array.isArray(analysis.missing_data) ? analysis.missing_data : []), field];
           }
+        }
+        // If the summary explicitly gives the full invoice total and electricity subtotal,
+        // reconcile gas as the remainder rather than retaining a partial-period gas subtotal.
+        if (typeof summary.total_energy_costs_eur === "number" && typeof summary.electricity_total_eur === "number" &&
+            (typeof summary.gas_total_eur !== "number" || Math.abs(summary.electricity_total_eur + summary.gas_total_eur - summary.total_energy_costs_eur) > 0.02)) {
+          const remainder = Number((summary.total_energy_costs_eur - summary.electricity_total_eur).toFixed(2));
+          if (remainder >= 0) analysis.gas_total_eur = remainder;
         }
         return json({ analysis: validateAnalysis(analysis) });
       } catch (error) {
