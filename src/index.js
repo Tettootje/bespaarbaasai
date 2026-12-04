@@ -113,6 +113,7 @@ export function combineRetryRows(original, retry) {
 }
 
 export function extractVerifiedCostRows(text, tariffsOnly=false) {
+  tariffsOnly=tariffsOnly===true;
   if (typeof text !== "string" || !text.trim() || text.length>30000) return null;
   const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   const commodity=lines.some(x=>/^Specificatie\s+elektriciteit\b/i.test(x))?"electricity":
