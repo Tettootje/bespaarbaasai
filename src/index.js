@@ -115,28 +115,61 @@ Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst,
 }
 Gebruik getallen zonder euroteken in de numerieke velden. Als een tarief uit meerdere componenten bestaat, geef dan alleen een duidelijk expliciet leveringstarief weer. Vermeld in observations opvallende posten of onduidelijkheden, maar noem iets niet duur of goedkoop zonder vergelijking met een actuele aanbieding. Antwoord in het Nederlands.`;
 
-      const content = [{ type: "text", text: prompt }];
-      for (const page of body.pages) content.push({ type: "image_url", image_url: { url: page } });
-
       try {
-        const result = await env.AI.run(MODEL, {
+        const pageResults = [];
+        for (let index = 0; index < body.pages.length; index++) {
+          const pagePrompt = prompt.replace(
+            "Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening.",
+            "Analyseer uitsluitend deze ene pagina (" + (index + 1) + " van " + body.pages.length + ") van een Nederlandse energierekening. Haal alleen gegevens uit deze pagina. Laat velden die niet op deze pagina staan null en zet ze niet in missing_data als ze mogelijk op een andere pagina staan."
+          );
+          const pageResult = await env.AI.run(MODEL, {
+            messages: [
+              { role: "system", content: "Je bent een nauwkeurige uitlezer van Nederlandse energierekeningen. Je bent voorzichtig met onzekerheid en geeft nooit verzonnen cijfers." },
+              { role: "user", content: [
+                { type: "text", text: pagePrompt },
+                { type: "image_url", image_url: { url: body.pages[index] } }
+              ] }
+            ],
+            max_tokens: 1800,
+            temperature: 0.1
+          });
+          const pageText = extractText(pageResult);
+          if (!pageText) {
+            const keys = pageResult && typeof pageResult === "object" ? Object.keys(pageResult).join(", ") : typeof pageResult;
+            return json({ error: "De AI kon pagina " + (index + 1) + " niet uitlezen. Antwoordvelden: " + keys + ". Probeer die pagina afzonderlijk." }, 502);
+          }
+          pageResults.push(pageText);
+        }
+
+        if (pageResults.length === 1) {
+          const analysis = parseModelJson(pageResults[0]);
+          if (analysis) return json({ analysis });
+          return json({ analysisText: pageResults[0] });
+        }
+
+        const mergePrompt = `Je krijgt hieronder de afzonderlijke uitlezingen van alle pagina's van één Nederlandse energierekening. Combineer ze tot één resultaat. Gebruik uitsluitend gegevens uit deze uitlezingen. Herken dat deelperioden, meterwisselingen en dagtarieven bij dezelfde factuur kunnen horen. Tel alleen bedragen op als duidelijk is dat het afzonderlijke deelperioden zijn. Tel nooit een subtotaal en het bijbehorende totaal dubbel. Geef voorkeur aan expliciet vermelde eindtotalen. Houd bruto afname, teruglevering en netto verbruik uit elkaar. Als waarden elkaar tegenspreken, kies niet zelf: zet de tegenstrijdigheid in observations en gebruik null voor het onzekere veld. Geef uitsluitend één geldig JSON-object terug met exact het schema uit de opdracht. Antwoord in het Nederlands.
+
+Uitlezingen per pagina:
+${pageResults.map((value, index) => "PAGINA " + (index + 1) + ":\\n" + value).join("\\n\\n")}
+
+Schema:
+${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\\nGebruik"))}`;
+        const mergedResult = await env.AI.run(MODEL, {
           messages: [
-            { role: "system", content: "Je bent een nauwkeurige uitlezer van Nederlandse energierekeningen. Je bent voorzichtig met onzekerheid en geeft nooit verzonnen cijfers." },
-            { role: "user", content }
+            { role: "system", content: "Je combineert nauwkeurig uitlezingen van Nederlandse energierekeningen. Verzin geen gegevens en tel geen totalen dubbel." },
+            { role: "user", content: mergePrompt }
           ],
           max_tokens: 2200,
           temperature: 0.1
         });
-        const text = extractText(result);
-        if (!text) {
-          const keys = result && typeof result === "object" ? Object.keys(result).join(", ") : typeof result;
-          return json({ error: "Cloudflare heeft geen tekstveld teruggegeven dat Bespaarbaas kan uitlezen. Ontvangen antwoordtype: " + keys + ". Dit is geen aanwijzing dat je foto onscherp is." }, 502);
-        }
-        const analysis = parseModelJson(text);
-        if (!analysis) return json({ analysisText: text });
+        const mergedText = extractText(mergedResult);
+        if (!mergedText) return json({ error: "De afzonderlijke pagina's zijn gelezen, maar het samenvoegen van de resultaten is mislukt." }, 502);
+        const analysis = parseModelJson(mergedText);
+        if (!analysis) return json({ analysisText: mergedText });
         return json({ analysis });
       } catch (error) {
-        return json({ error: "De AI-analyse is tijdelijk niet beschikbaar. Probeer het later opnieuw." }, 502);
+        console.error("Workers AI analysis failed", error);
+        return json({ error: "De AI-analyse is tijdelijk niet beschikbaar: " + String(error?.message || "onbekende fout").slice(0, 240) }, 502);
       }
     }
 
