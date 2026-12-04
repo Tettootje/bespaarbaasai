@@ -310,7 +310,6 @@ export function readBudgetPage(text) {
   }
   if(best.tariff_rows)best.tariff_rows=mergeTariffEvidence(results.flatMap(p=>p.tariff_rows||[]));
   return best;
-  }
 }
 
 export function extractMeterPeriodRanges(text) {
