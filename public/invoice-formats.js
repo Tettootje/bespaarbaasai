@@ -92,7 +92,7 @@ async function tiffPages(file,remaining){
  checkPageCount(ifds.length,remaining);const pages=[];
  for(const ifd of ifds){
   const w=Number(ifd.t256[0]),h=Number(ifd.t257[0]);
-  if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w*h>25000000||Number(ifd.t274?.[0]||1)!==1)throw Error("TIFF-afmetingen of oriëntatie niet ondersteund. Gebruik PDF.");
+  if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w*h>16000000||Number(ifd.t274?.[0]||1)!==1)throw Error("TIFF-afmetingen of oriëntatie niet ondersteund. Gebruik PDF.");
   UTIF.decodeImage(buffer,ifd);const rgba=UTIF.toRGBA8(ifd);
   if(rgba.length!==w*h*4)throw Error("TIFF-pagina is onleesbaar.");
   const source=document.createElement("canvas"),dest=document.createElement("canvas");
@@ -171,7 +171,7 @@ function xmlParagraphText(source,kind){
  return nodes.map(n=>(n.textContent||"").replace(/\s+/g," ").trim()).filter(Boolean).join("\n");
 }
 export async function zipText(buffer,kind){
- const JSZip=await library("zip"),zip=await JSZip.loadAsync(buffer,{checkCRC32:true});
+ const JSZip=await library("zip"),zip=await JSZip.loadAsync(buffer);
  const entries=Object.values(zip.files).filter(f=>!f.dir);
  if(entries.length>2000)throw Error("Document bevat te veel onderdelen.");
  const total=entries.reduce((sum,f)=>sum+Number(f._data?.uncompressedSize||0),0);
@@ -185,7 +185,7 @@ export async function zipText(buffer,kind){
  if(!sections.length)throw Error("Geen leesbare tekst gevonden in document.");
  return sections.join("\n\n");
 }
-async function documentText(file,ext){
+export async function documentText(file,ext){
  if(ext==="txt"||ext==="csv"||ext==="md")return file.text();
  if(ext==="rtf")return rtfText(await file.text());
  if(ext==="json")return jsonText(await file.text());
@@ -243,8 +243,9 @@ export async function convertFile(file,remaining,{image,pdf},depth=0){
    }
    return result(pages,pageTexts,["Alleen bijlagen uit de e-mail verwerkt; controleer dat zij bij dezelfde rekening horen.",...notes]);
   }
-  if(!mail.text?.trim())throw Error("E-mail bevat alleen HTML of geen leesbare tekst. Gebruik PDF.");
-  return result(textPages(mail.text,remaining),undefined,["Platte e-mailtekst verwerkt."]);
+  const bodyText=mail.text?.trim()||(mail.html?htmlText(mail.html):"");
+  if(!bodyText)throw Error("E-mail bevat geen leesbare tekst. Gebruik PDF.");
+  return result(textPages(bodyText,remaining),undefined,[mail.text?.trim()?"Platte e-mailtekst verwerkt.":"HTML-tekst uit e-mail verwerkt."]);
  }
  const value=await documentText(file,ext);
  return result(textPages(value,remaining),undefined,["Tekstweergave van "+ext.toUpperCase()+"; afbeeldingen, opmaak en niet-berekende formules worden niet overgenomen. Controleer het origineel."]);
