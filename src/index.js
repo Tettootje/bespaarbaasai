@@ -56,6 +56,20 @@ function parseModelJson(text) {
   try { return JSON.parse(cleaned.slice(first, last + 1)); } catch { return null; }
 }
 
+function validateAnalysis(a) {
+  const numeric = v => typeof v === "number" && Number.isFinite(v);
+  const notes = Array.isArray(a.observations) ? a.observations : [];
+  if (numeric(a.electricity_import_kwh) && numeric(a.electricity_feed_in_kwh) && numeric(a.electricity_net_kwh) &&
+      Math.abs(a.electricity_import_kwh - a.electricity_feed_in_kwh - a.electricity_net_kwh) > 1) {
+    notes.push("Stroomverbruik sluit rekenkundig niet aan. Controleer afname, teruglevering en netto verbruik op de jaarafrekening.");
+    a.electricity_import_kwh = null;
+    a.electricity_feed_in_kwh = null;
+    a.electricity_net_kwh = null;
+  }
+  a.observations = notes;
+  return a;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -101,6 +115,7 @@ Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst,
   "total_energy_costs_eur": number|null,
   "electricity_rate_eur_kwh": number|null,
   "gas_rate_eur_m3": number|null,
+  "tariff_details": string[],
   "feed_in_costs_eur": number|null,
   "network_costs_eur": number|null,
   "electricity_tax_eur": number|null,
@@ -115,7 +130,7 @@ Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst,
   "observations": string[],
   "missing_data": string[]
 }
-Gebruik getallen zonder euroteken in de numerieke velden. Als een tarief uit meerdere componenten bestaat, geef dan alleen een duidelijk expliciet leveringstarief weer. Vermeld in observations opvallende posten of onduidelijkheden, maar noem iets niet duur of goedkoop zonder vergelijking met een actuele aanbieding. Antwoord in het Nederlands.`;
+Gebruik getallen zonder euroteken in de numerieke velden. Lees expliciete leveringstarieven per kWh en m³ met alle zichtbare decimalen. Noteer in tariff_details elk zichtbaar leveringstarief met eenheid, periode, normaal/dal indien van toepassing en btw-status indien bekend. Noteer expliciete all-in tarieven apart. Gebruik geen belastingtarief, meterstand of vaste kosten als leveringstarief. Vul de enkelvoudige tariefvelden alleen bij één ondubbelzinnig leveringstarief; bij meerdere tarieven behoud alle details in tariff_details. Vermeld in observations opvallende posten of onduidelijkheden, maar noem iets niet duur of goedkoop zonder vergelijking met een actuele aanbieding. Antwoord in het Nederlands.`;
 
       try {
         const pageResults = [];
@@ -145,17 +160,17 @@ Gebruik getallen zonder euroteken in de numerieke velden. Als een tarief uit mee
 
         if (pageResults.length === 1) {
           const analysis = parseModelJson(pageResults[0]);
-          if (analysis) return json({ analysis });
+          if (analysis) return json({ analysis: validateAnalysis(analysis) });
           return json({ analysisText: pageResults[0] });
         }
 
-        const mergePrompt = `Je krijgt hieronder de afzonderlijke uitlezingen van alle pagina's van één Nederlandse energierekening. Combineer ze tot één resultaat. Gebruik uitsluitend gegevens uit deze uitlezingen. Vul advances_paid_eur uit de regel “In mindering gebrachte termijnbedragen” (als positief bedrag) en discount_eur uit “Budget korting” of vergelijkbare kortingsregel. Tel electricity_total_eur en gas_total_eur op tot total_energy_costs_eur. Tel netbeheerkosten van stroom en gas samen in network_costs_eur, en vermeld gasnetbeheerkosten apart in gas_network_costs_eur. Tel energiebelasting stroom en gas niet samen: gebruik electricity_tax_eur en gas_tax_eur afzonderlijk. Herken dat deelperioden, meterwisselingen en dagtarieven bij dezelfde factuur kunnen horen. Tel alleen bedragen op als duidelijk is dat het afzonderlijke deelperioden zijn. Tel nooit een subtotaal en het bijbehorende totaal dubbel. Geef voorkeur aan expliciet vermelde eindtotalen. Houd bruto afname, teruglevering en netto verbruik uit elkaar. Als waarden elkaar tegenspreken, kies niet zelf: zet de tegenstrijdigheid in observations en gebruik null voor het onzekere veld. Geef uitsluitend één geldig JSON-object terug met exact het schema uit de opdracht. Antwoord in het Nederlands.
+        const mergePrompt = `Je krijgt hieronder de afzonderlijke uitlezingen van alle pagina's van één Nederlandse energierekening. Combineer ze tot één resultaat. Gebruik uitsluitend gegevens uit deze uitlezingen. Vul advances_paid_eur uit de regel “In mindering gebrachte termijnbedragen” (als positief bedrag) en discount_eur uit “Budget korting” of vergelijkbare kortingsregel. Tel electricity_total_eur en gas_total_eur op tot total_energy_costs_eur. Gebruik network_costs_eur uitsluitend voor stroomnetbeheerkosten en gas_network_costs_eur uitsluitend voor gasnetbeheerkosten. Tel energiebelasting stroom en gas niet samen: gebruik electricity_tax_eur en gas_tax_eur afzonderlijk. Herken dat deelperioden, meterwisselingen en dagtarieven bij dezelfde factuur kunnen horen. Tel alleen bedragen op als duidelijk is dat het afzonderlijke deelperioden zijn. Tel nooit een subtotaal en het bijbehorende totaal dubbel. Geef voorkeur aan expliciet vermelde eindtotalen. Houd bruto afname, teruglevering en netto verbruik uit elkaar. Gebruik expliciete jaartotalen uit het factuuroverzicht boven specificaties; tel nooit meterstanden als verbruik. Bewaar alle verschillende expliciete tarieven uit tariff_details inclusief periode en eenheid; verwijder alleen exacte duplicaten. Een deelperiode is geen tegenstrijdigheid met het jaartotaal. Als waarden elkaar tegenspreken, kies niet zelf: zet de tegenstrijdigheid in observations en gebruik null voor het onzekere veld. Geef uitsluitend één geldig JSON-object terug met exact het schema uit de opdracht. Antwoord in het Nederlands.
 
 Uitlezingen per pagina:
 ${pageResults.map((value, index) => "PAGINA " + (index + 1) + ":\\n" + value).join("\\n\\n")}
 
 Schema:
-${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nGebruik"))}`;
+${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nGebruik") + 1)}`;
         const mergedResult = await env.AI.run(MODEL, {
           messages: [
             { role: "system", content: "Je combineert nauwkeurig uitlezingen van Nederlandse energierekeningen. Verzin geen gegevens en tel geen totalen dubbel." },
@@ -168,7 +183,7 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nGebruik"))}`;
         if (!mergedText) return json({ error: "De afzonderlijke pagina's zijn gelezen, maar het samenvoegen van de resultaten is mislukt." }, 502);
         const analysis = parseModelJson(mergedText);
         if (!analysis) return json({ analysisText: mergedText });
-        return json({ analysis });
+        return json({ analysis: validateAnalysis(analysis) });
       } catch (error) {
         console.error("Workers AI analysis failed", error);
         return json({ error: "De AI-analyse is tijdelijk niet beschikbaar: " + String(error?.message || "onbekende fout").slice(0, 240) }, 502);
