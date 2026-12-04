@@ -42,6 +42,29 @@ assert.equal(gas.page_type,'gas_costs');
 assert.equal(gas.pdf_cost_subtotal_eur,581.48);
 assert.equal(gas.cost_rows.reduce((sum,row)=>sum+Math.round(row.amount*100),0),58148);
 });
+test('PDF layout variants are merged before parsing complete Budget gas evidence',()=>{
+const fragmented=[
+'Budget Energie',
+'Verbruik Gas',
+'Startdatum 05-09-2023 Einddatum 07-08-2024 Verbruik in m³',
+'Meterstanden 67.896 (K) 68.304 (K) 408',
+'Totaal verbruik * 407,47',
+'Leveringskosten',
+'Hoeveelheid (Gemiddeld) tarief incl. btw Bedrag',
+'Gastarief 407,47 m³ € 0,20330 € 82,84',
+'Energiebelasting 407,47 m³ € 0,66215 € 269,81',
+'Netbeheer (transport) 337 dagen € 0,47427 € 159,83',
+'Vaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00',
+'Totaal gas € 581,48'
+];
+const split=fragmented.slice(0,5).join('\n')+'\n---PDF-LAYOUT---\n'+fragmented.slice(5).join('\n');
+const parsed=readBudgetPage(split);
+assert.ok(parsed);
+assert.equal(parsed.page_type,'gas_costs');
+assert.equal(parsed.gas_m3,407.47);
+assert.equal(parsed.gas_total_eur,581.48);
+assert.equal(parsed.cost_rows.reduce((sum,row)=>sum+Math.round(row.amount*100),0),58148);
+});
 test('supplier footer evidence excludes remaining footer text',()=>{
 assert.equal(filter(['Budget Energie Reguliersdwarsstraat 58A IBAN example','www.budgetthuis.nl/energie 1017 BM Amsterdam']), 'Budget Energie\nBudget Energie');
 });
