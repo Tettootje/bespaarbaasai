@@ -328,6 +328,34 @@ function renderAnalysis(data){
   if(missingLabels.length){
     const missing=document.createElement('p');missing.className='analysis-note';missing.textContent='Niet duidelijk op de rekening: '+missingLabels.join(', ');observations.append(missing);
   }
+  const compare=document.createElement('details');compare.style.margin='20px 0';
+  const compareTitle=document.createElement('summary');compareTitle.textContent='Vergelijk twee energiecontracten';compare.append(compareTitle);
+  const intro=document.createElement('p');intro.textContent='Rekenvoorbeeld met zelf ingevulde actuele contractgegevens, geen live aanbod. Gebruik voor beide contracten hetzelfde verwachte jaarverbruik en dezelfde prijsbasis inclusief btw en energiebelasting. Vul bij saldering uitsluitend de hoeveelheid in die volgens beide contracten tegen het leveringstarief wordt afgerekend. Als de salderingsvoorwaarden verschillen, is deze berekening niet geschikt. Gelijke netbeheerkosten en belastingvermindering zijn buiten beschouwing gelaten. Vul ontbrekende posten niet automatisch als nul in.';compare.append(intro);
+  const field=(parent,label)=>{
+    const wrap=document.createElement('label');wrap.style.display='block';wrap.style.margin='8px 0';wrap.textContent=label+' ';
+    const input=document.createElement('input');input.type='text';input.inputMode='decimal';input.style.maxWidth='100%';wrap.append(input);parent.append(wrap);return input;
+  };
+  const usageFields={electricity:field(compare,'Verwacht jaarlijks afgerekend stroomverbruik (kWh)'),gas:field(compare,'Verwacht jaarlijks gasverbruik (m³)')};
+  const labels={electricityRate:'Stroomprijs (€/kWh)',gasRate:'Gasprijs (€/m³)',fixed:'Vaste leveringskosten per jaar (€)',feedCosts:'Terugleverkosten per jaar (€)',feedCredit:'Terugleververgoeding per jaar (€ positief)',discount:'Eenmalige korting (€)',exitFee:'Eenmalige opzegkosten (€)'};
+  const contracts=['Huidig contract','Nieuw contract'].map(title=>{
+    const group=document.createElement('fieldset');const legend=document.createElement('legend');legend.textContent=title;group.append(legend);compare.append(group);
+    return Object.fromEntries(Object.entries(labels).map(([k,label])=>[k,field(group,label)]));
+  });
+  const button=document.createElement('button');button.type='button';button.className='btn primary';button.textContent='Bereken het verschil';compare.append(button);
+  const output=document.createElement('p');output.setAttribute('role','status');compare.append(output);
+  button.addEventListener('click',async()=>{
+    output.textContent='';
+    try{
+      const read=fields=>Object.fromEntries(Object.entries(fields).map(([k,input])=>{
+        const value=input.value.trim();if(!/^\d+(?:[.,]\d+)?$/.test(value))throw new Error('Vul alle velden in met een positief getal of nul.');
+        return [k,Number(value.replace(',','.'))];
+      }));
+      const {compareContracts}=await import('/contract-calculator.js');
+      const result=compareContracts(read(usageFields),read(contracts[0]),read(contracts[1]));
+      output.textContent='Vergelijkbare jaarlijkse kosten: huidig '+euro(result.current.recurring)+'; nieuw '+euro(result.offer.recurring)+'. Verschil per jaar: '+euro(result.annualSavings)+'. Verschil eerste jaar inclusief eenmalige posten: '+euro(result.firstYearSavings)+'. Positief betekent goedkoper, negatief betekent duurder. Geen volledig factuurtotaal of gegarandeerde besparing.';
+    }catch(error){output.textContent=error.message||'Berekening niet beschikbaar.';}
+  });
+  observations.append(compare);
   resultBox.style.display='block';
 }
 analyzeButton.addEventListener('click',async()=>{
