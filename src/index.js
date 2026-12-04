@@ -97,7 +97,8 @@ export function mergeSourceFields(pages) {
   for (const field of fields) {
     const valid = v => ["supplier","billing_period","settlement_direction"].includes(field) ? typeof v === "string" && v.trim() !== "" : typeof v === "number" && Number.isFinite(v);
     const explicit = pages.filter(p=>p && (p.page_type==="summary" || (Array.isArray(p.annual_total_fields) && p.annual_total_fields.includes(field))) && valid(p[field]));
-    const candidates = explicit.length ? explicit : ["supplier","billing_period"].includes(field) ? pages.filter(p=>p && valid(p[field])) : [];
+    const summaryValues = explicit.filter(p=>p.page_type==="summary");
+    const candidates = field==="billing_period" && summaryValues.length ? summaryValues : explicit.length ? explicit : ["supplier","billing_period"].includes(field) ? pages.filter(p=>p && valid(p[field])) : [];
     const values = [...new Set(candidates.map(p=>p[field]))];
     result[field] = values.length===1 ? values[0] : null;
     if(values.length>1) result.observations.push("Tegenstrijdige bronwaarden voor "+field+".");
@@ -123,17 +124,18 @@ export function reconcileCostRows(analysis, pages) {
     const fields = Object.values(mapping[commodity]);
     const total = analysis[commodity==="gas"?"gas_total_eur":"electricity_total_eur"];
     const unique = new Map();
+    const reasons = [];
     let invalid = pages.some(p=>p?.cost_conflict && (p.page_type === (commodity==="gas"?"gas_costs":"electricity_costs") || !["gas_costs","electricity_costs"].includes(p.page_type)));
     for (const r of rows) {
-      if (!["supply",...Object.keys(mapping[commodity])].includes(r.kind) || typeof r.amount !== "number" || !Number.isFinite(r.amount) || Math.abs(r.amount)>1e7 || typeof r.period !== "string" || !r.period.trim() || typeof r.label !== "string" || !r.label.trim()) { invalid=true; continue; }
+      if (!["supply",...Object.keys(mapping[commodity])].includes(r.kind) || typeof r.amount !== "number" || !Number.isFinite(r.amount) || Math.abs(r.amount)>1e7 || typeof r.period !== "string" || !r.period.trim() || typeof r.label !== "string" || !r.label.trim()) { invalid=true; reasons.push("ongeldige regel op pagina "+(r.source_page||"?")+" ("+String(r.kind||"onbekend")+")"); continue; }
       const key=JSON.stringify([r.period.trim(),r.kind,r.label.trim().toLowerCase()]);
       const cents=Math.round(r.amount*100);
-      if(unique.has(key) && unique.get(key).cents!==cents) invalid=true;
+      if(unique.has(key) && unique.get(key).cents!==cents) { invalid=true; reasons.push("afwijkend dubbel bedrag op pagina "+(r.source_page||"?")+" ("+r.kind+")"); }
       unique.set(key,{kind:r.kind,cents});
     }
     const items=[...unique.values()];
     const sum=items.reduce((a,r)=>a+r.cents,0);
-    analysis.cost_diagnostics = {...analysis.cost_diagnostics, [commodity]: {rows:rows.length, unique_rows:items.length, invalid, difference_eur:typeof total==="number" ? (Math.round(total*100)-sum)/100 : null, pages:pages.map((p,i)=>({page:i+1,type:p?.page_type||"unknown",rows:Array.isArray(p?.cost_rows)?p.cost_rows.filter(r=>r?.commodity===commodity).length:0}))}};
+    analysis.cost_diagnostics = {...analysis.cost_diagnostics, [commodity]: {rows:rows.length, unique_rows:items.length, invalid, reasons, difference_eur:typeof total==="number" ? (Math.round(total*100)-sum)/100 : null, pages:pages.map((p,i)=>({page:i+1,type:p?.page_type||"unknown",rows:Array.isArray(p?.cost_rows)?p.cost_rows.filter(r=>r?.commodity===commodity).length:0}))}};
     if (!invalid && items.length && typeof total==="number" && Number.isFinite(total) && sum===Math.round(total*100)) {
       for (const [kind,field] of Object.entries(mapping[commodity])) {
         const matching=items.filter(r=>r.kind===kind);
@@ -141,7 +143,7 @@ export function reconcileCostRows(analysis, pages) {
       }
     } else {
       for(const field of fields) analysis[field]=null;
-      notes.push("De detailkosten voor "+(commodity==="gas"?"gas":"stroom")+" konden niet volledig worden aangesloten op het factuurtotaal. Onzekere detailbedragen zijn niet getoond. Diagnose: "+rows.length+" regels, "+items.length+" uniek, "+(invalid?"ongeldige of conflicterende regels; ":"")+(typeof total==="number"?"verschil € "+((Math.round(total*100)-sum)/100).toFixed(2):"totaal onbekend")+".");
+      notes.push("De detailkosten voor "+(commodity==="gas"?"gas":"stroom")+" konden niet volledig worden aangesloten op het factuurtotaal. Onzekere detailbedragen zijn niet getoond. Diagnose: "+rows.length+" regels, "+items.length+" uniek, "+(invalid?"ongeldige of conflicterende regels; "+reasons.join("; ")+"; ":"")+(typeof total==="number"?"verschil € "+((Math.round(total*100)-sum)/100).toFixed(2):"totaal onbekend")+".");
     }
   }
   analysis.observations=[...new Set(notes)];
