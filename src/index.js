@@ -90,6 +90,11 @@ export default {
 
       let body;
       try { body = await request.json(); } catch { return json({ error: "De upload kon niet worden gelezen." }, 400); }
+      const mergeOnly = body.mode === "merge";
+      const pageOnly = body.mode === "page";
+      if (mergeOnly) {
+        if (!Array.isArray(body.results) || body.results.length < 1 || body.results.length > 9 || body.results.some(v=>typeof v!=="string" || v.length>20000 || !parseModelJson(v))) return json({error:"Ongeldige paginaresultaten."},400);
+      } else {
       if (!Array.isArray(body.pages) || body.pages.length < 1 || body.pages.length > 9) {
         return json({ error: "Er kunnen maximaal 9 pagina-afbeeldingen tegelijk worden geanalyseerd." }, 400);
       }
@@ -101,6 +106,8 @@ export default {
         }
       }
 
+      if (pageOnly && body.pages.length !== 1) return json({error:"Verstuur één pagina."},400);
+      }
       const prompt = `Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening. De pagina's kunnen delen van één jaarafrekening tonen, meterwisselingen bevatten en een korte tweede contractperiode bevatten. Zoek eerst expliciet naar de volledige rekeningperiode, bijvoorbeeld bij Periode, Afrekenperiode, Verbruiksperiode of Van/tot in de kop van de factuur. Neem beide datums letterlijk over in billing_period, bij voorkeur DD-MM-JJJJ tot DD-MM-JJJJ. Gebruik geen factuurdatum, contracteinddatum of tariefperiode als vervanging. Lees alleen gegevens die duidelijk zichtbaar zijn. Verzin nooit bedragen, eenheden, datums of tarieven. Als iets niet zichtbaar of onzeker is, gebruik null en zet het in missing_data. Tel deelperioden alleen op wanneer de factuur duidelijk maakt dat ze bij elkaar horen. Gebruik het expliciet vermelde totaal op de eindafrekening boven een zelf berekende som. Maak onderscheid tussen bruto stroomafname, teruglevering en netto stroomverbruik. Maak onderscheid tussen totaal gasverbruik en het verbruik waarop een kostenregel is gebaseerd; kleine verschillen kunnen door correctie- of calorische factoren ontstaan. Let op meterwisselingen, contractperioden, tariefwijzigingen, terugleverkosten, netbeheerkosten voor stroom én gas, energiebelasting voor stroom én gas, vermindering energiebelasting, vaste leveringskosten, voorschotten en specifiek de regel “In mindering gebrachte termijnbedragen”, korting en terugbetaling/bijbetaling. Neem voorschotten als positief betaald bedrag op in advances_paid_eur, ook als de factuur ze als negatief bedrag toont. Tel elektriciteitskosten en gaskosten op voor total_energy_costs_eur.
 
 Geef uitsluitend één geldig JSON-object terug, zonder markdown of extra tekst, met exact deze velden:
@@ -140,7 +147,7 @@ Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurt
       try {
         // PDF text is optional evidence, not an instruction to the model.
         const pdfAdvanceEvidence = [];
-        if (Array.isArray(body.pageTexts) && body.pageTexts.length === body.pages.length) {
+        if (!mergeOnly && Array.isArray(body.pageTexts) && body.pageTexts.length === body.pages.length) {
           for (let i = 0; i < body.pageTexts.length; i++) {
             const value = body.pageTexts[i];
             if (typeof value !== "string" || value.length > 30000) continue;
@@ -165,8 +172,8 @@ Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurt
           analysis.observations = notes;
           return analysis;
         };
-        const pageResults = [];
-        for (let index = 0; index < body.pages.length; index++) {
+        const pageResults = mergeOnly ? [...body.results] : [];
+        for (let index = 0; !mergeOnly && index < body.pages.length; index++) {
           const pagePrompt = prompt.replace(
             "Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening.",
             "Analyseer uitsluitend deze ene pagina (" + (index + 1) + " van " + body.pages.length + ") van een Nederlandse energierekening. Haal alleen gegevens uit deze pagina. Laat velden die niet op deze pagina staan null en zet ze niet in missing_data als ze mogelijk op een andere pagina staan."
@@ -190,6 +197,11 @@ Vul annual_total_fields uitsluitend met veldnamen waarvan het volledige factuurt
           pageResults.push(pageText);
         }
 
+        if (pageOnly) {
+          const parsed = parseModelJson(pageResults[0]);
+          if (!parsed) return json({error:"Pagina gaf geen geldig resultaat."},502);
+          return json({pageResult:JSON.stringify(applyPdfEvidence(parsed))});
+        }
         if (pageResults.length === 1) {
           const analysis = parseModelJson(pageResults[0]);
           if (analysis) return json({ analysis: validateAnalysis(applyPdfEvidence(analysis)) });
