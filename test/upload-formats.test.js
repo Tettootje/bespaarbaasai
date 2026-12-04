@@ -102,7 +102,7 @@ test("extracts ODT and PPTX text from safe XML ZIP entries",async()=>{
   "ppt/slides/slide1.xml":"one"
  };
  globalThis.JSZip={loadAsync:async()=>({files:Object.fromEntries(Object.keys(files).map(name=>[name,{dir:false,_data:{uncompressedSize:100}}])),file:name=>({async:async()=>files[name]})})};
- globalThis.DOMParser=class{parseFromString(xml){return {documentElement:{},getElementsByTagName:name=>name==="parsererror"?[]:[],getElementsByTagNameNS:()=>[],...{getElementsByTagName: name=>name==="parsererror"?[]:name==="*"?[{namespaceURI:"urn:oasis:names:tc:opendocument:xmlns:text:1.0",localName:"p",textContent:xml==="odt"?"ODT factuur":"Slide "+xml}]:[]}}}};
+ globalThis.DOMParser=class{parseFromString(xml){return {documentElement:{},getElementsByTagName:name=>name==="parsererror"?[]:name==="*"?[{namespaceURI:xml==="odt"?"urn:oasis:names:tc:opendocument:xmlns:text:1.0":"http://schemas.openxmlformats.org/drawingml/2006/main",localName:"p",textContent:xml==="odt"?"ODT factuur":"Slide "+xml}]:[]}}};
  try{
   assert.equal(await zipText(new ArrayBuffer(1),"odt"),"ODT factuur");
   assert.equal(await zipText(new ArrayBuffer(1),"pptx"),"Slide one\n\nSlide two");
