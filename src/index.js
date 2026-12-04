@@ -82,7 +82,10 @@ export function combineRetryRows(original, retry) {
     if (!row || row.commodity !== commodity) continue;
     // Keep the first reading when the same source line conflicts, but do not
     // discard other independently recovered rows from this retry.
-    if (rows.has(key(row))) continue;
+    if (rows.has(key(row))) {
+      if (rows.get(key(row)).amount !== row.amount) return {...original, cost_rows:before, cost_conflict:true};
+      continue;
+    }
     rows.set(key(row),row);
   }
   return {...original,page_type:retry.page_type,cost_rows:[...rows.values()]};
@@ -93,7 +96,7 @@ export function mergeSourceFields(pages) {
   const fields = ["supplier","billing_period","electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3","electricity_total_eur","gas_total_eur","total_energy_costs_eur","advances_paid_eur","discount_eur","refund_or_amount_due_eur","settlement_direction"];
   for (const field of fields) {
     const valid = v => ["supplier","billing_period","settlement_direction"].includes(field) ? typeof v === "string" && v.trim() !== "" : typeof v === "number" && Number.isFinite(v);
-    const explicit = pages.filter(p=>p && (p.page_type==="summary" || p.annual_total_fields?.includes(field)) && valid(p[field]));
+    const explicit = pages.filter(p=>p && (p.page_type==="summary" || (Array.isArray(p.annual_total_fields) && p.annual_total_fields.includes(field))) && valid(p[field]));
     const candidates = explicit.length ? explicit : ["supplier","billing_period"].includes(field) ? pages.filter(p=>p && valid(p[field])) : [];
     const values = [...new Set(candidates.map(p=>p[field]))];
     result[field] = values.length===1 ? values[0] : null;
@@ -120,7 +123,7 @@ export function reconcileCostRows(analysis, pages) {
     const fields = Object.values(mapping[commodity]);
     const total = analysis[commodity==="gas"?"gas_total_eur":"electricity_total_eur"];
     const unique = new Map();
-    let invalid = false;
+    let invalid = pages.some(p=>p?.cost_conflict && (p.page_type === (commodity==="gas"?"gas_costs":"electricity_costs") || !["gas_costs","electricity_costs"].includes(p.page_type)));
     for (const r of rows) {
       if (!["supply",...Object.keys(mapping[commodity])].includes(r.kind) || typeof r.amount !== "number" || !Number.isFinite(r.amount) || Math.abs(r.amount)>1e7 || typeof r.period !== "string" || !r.period.trim() || typeof r.label !== "string" || !r.label.trim()) { invalid=true; continue; }
       const key=JSON.stringify([r.period.trim(),r.kind,r.label.trim().toLowerCase()]);
