@@ -374,3 +374,46 @@ test("targeted retries preserve original and recovered gas tariff rows",()=>{
  assert.deepEqual(merged.tariff_rows.map(r=>r.unit),["m³","m³"]);
  assert.deepEqual(merged.tariff_rows.map(r=>r.supply),[0.5,0.8]);
 });
+
+test("real Budget Thuis invoice: explicit advance, both gas periods and reconciled gas costs",()=>{
+ const advanceText="In mindering gebrachte termijnbedragen € -2.210,00";
+ assert.deepEqual(readAdvanceEvidence(advanceText),[2210]);
+ assert.deepEqual(readAdvanceEvidence("In mindering gebrachte termijnbedragen € -1.826,42 € -383,58"),[]);
+ const gasFirst=extractVerifiedCostRows([
+  "Specificatie Gas",
+  "Kosten (1/2) 07-08-2025 tot 07-08-2026",
+  "tarief incl.",
+  "Gastarief 434,28 m³ € 0,45924 € 199,44",
+  "Distributiesysteembeheer (transport) 365 dagen € 0,50685 € 185,00",
+  "Energiebelasting 434,28 m³ € 0,71656 € 311,19",
+  "Vaste leveringskosten aug 2025 t/m jul 2026 € 8,99 € 107,88",
+  "Subtotaal gas (1/2) € 803,51"
+ ].join("\n"));
+ const gasSecond=extractVerifiedCostRows([
+  "Specificatie Gas",
+  "Kosten (2/2) 07-08-2026 tot 08-08-2026",
+  "tarief incl.",
+  "Gastarief Budget Energie Variabel 1,03 m³ € 0,69004 € 0,71",
+  "Distributiesysteembeheer (transport) Budget Energie Variabel 1 dagen € 0,52000 € 0,52",
+  "Energiebelasting Budget Energie Variabel 1,03 m³ € 0,72892 € 0,75",
+  "Vaste leveringskosten Budget Energie Variabel aug 2026 € 7,99 € 7,99",
+  "Subtotaal gas (2/2) € 9,97"
+ ].join("\n"));
+ assert.ok(gasFirst?.pdf_cost_rows_verified);assert.ok(gasSecond?.pdf_cost_rows_verified);
+ assert.equal(gasFirst.tariff_rows.find(r=>r.supply!==null).supply,0.45924);
+ assert.equal(gasFirst.tariff_rows.find(r=>r.tax!==null).tax,0.71656);
+ assert.equal(gasSecond.tariff_rows.find(r=>r.supply!==null).supply,0.69004);
+ assert.equal(gasSecond.tariff_rows.find(r=>r.tax!==null).tax,0.72892);
+ const summary={page_type:"summary",supplier:"Budget Thuis",electricity_total_eur:451.31,gas_total_eur:813.48,total_energy_costs_eur:1264.79,advances_paid_eur:null,discount_eur:200,refund_or_amount_due_eur:1145.21,settlement_direction:"refund"};
+ const pages=[gasFirst,gasSecond,{page_type:"other",pdf_advance_amounts:[2210]},summary];
+ const merged=mergeSourceFields(pages);
+ assert.equal(merged.advances_paid_eur,2210);
+ assert.equal(merged.gas_rate_eur_m3,null);assert.equal(merged.gas_rate_eur_m3_status,"multiple");
+ const analysis={...merged,gas_total_eur:813.48,electricity_total_eur:451.31,total_energy_costs_eur:1264.79};
+ reconcileCostRows(analysis,pages);
+ assert.equal(analysis.gas_supply_costs_eur,200.15);
+ assert.equal(analysis.gas_network_costs_eur,185.52);
+ assert.equal(analysis.gas_tax_eur,311.94);
+ assert.equal(analysis.fixed_gas_costs_eur,115.87);
+ assert.equal(Number((2210+200-1264.79).toFixed(2)),1145.21);
+});
