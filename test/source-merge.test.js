@@ -320,7 +320,7 @@ test("retry deduplicates equivalent fixed-cost aliases from the same page only",
  assert.equal(a.fixed_gas_costs_eur,130);
  assert.equal(a.cost_diagnostics.gas.difference_eur,0);
  const changed=combineRetryRows(original,{page_type:"gas_costs",cost_rows:[{...fixed,label:"Vastrecht gas",amount:121}]});
- assert.equal(changed.cost_rows.length,5);
+ assert.equal(changed.cost_rows.length,4);assert.equal(changed.cost_conflict,true);
 });
 test("alternate PDF layouts recover a complete table when the initial layout is incomplete",()=>{
  const full=sampleTexts[3],partial=full.replace("€ 0,80000 € 1,60","€ 1,60");
