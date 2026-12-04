@@ -253,17 +253,21 @@ function combinedVariableTariffs(rows){
  for(const row of Array.isArray(rows)?rows:[]){
   if(!row||!['electricity','gas'].includes(row.commodity)||row.basis!=='per_unit')continue;
   const unit=row.commodity==='gas'?'m³':'kWh';if(row.unit!==unit||typeof row.period!=='string')continue;
+  const period=row.period.trim();
+  if(!/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/.test(period))continue;
   const label=String(row.label||'');
-  const tax=/energiebelasting|belasting/i.test(label);
-  const supply=/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering/i.test(label)&&!tax;
+  if(/teruglever|distributie|netbeheer|transport|vast|vermindering|per dag|per maand|\/dag|\/maand/i.test(label))continue;
+  const tax=/energiebelasting/i.test(label);
+  const supply=/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering/i.test(label)&&!tax&&!/belasting/i.test(label);
   if(!tax&&!supply)continue;
   const value=tax?row.tax:row.supply;
   if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>5)continue;
-  const key=row.commodity+'|'+row.period;
-  if(!groups.has(key))groups.set(key,{commodity:row.commodity,period:row.period,unit,supply:null,tax:null,vat:row.vat_included,conflict:false});
+  const key=row.commodity+'|'+period;
+  if(!groups.has(key))groups.set(key,{commodity:row.commodity,period,unit,supply:null,tax:null,vat:null,conflict:false});
   const g=groups.get(key);
-  if(typeof row.vat_included==='boolean'&&typeof g.vat==='boolean'&&g.vat!==row.vat_included)g.conflict=true;
-  if(typeof row.vat_included==='boolean')g.vat=row.vat_included;
+  if(typeof row.vat_included!=='boolean')g.conflict=true;
+  else if(g.vat!==null&&g.vat!==row.vat_included)g.conflict=true;
+  else g.vat=row.vat_included;
   const kind=tax?'tax':'supply';
   if(g[kind]!==null&&Math.abs(g[kind]-value)>0.0000005)g.conflict=true;else g[kind]=value;
  }
