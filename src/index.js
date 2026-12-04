@@ -154,9 +154,12 @@ export function combineRetryRows(original,retry){
  if(retry.pdf_cost_rows_verified)return {...original,...retry};
  const before=Array.isArray(original.cost_rows)?original.cost_rows:[];
  const after=Array.isArray(retry.cost_rows)?retry.cost_rows:[];
+ const conflicts=before.some(a=>after.some(b=>a?.commodity===b?.commodity&&a?.kind===b?.kind&&
+   String(a?.period||"").trim()===String(b?.period||"").trim()&&
+   typeof a?.amount==="number"&&typeof b?.amount==="number"&&Math.round(a.amount*100)!==Math.round(b.amount*100)));
  const chosen=after.length>before.length?retry:original;
  const tariffRows=mergeTariffEvidence([...(original.tariff_rows||[]),...(retry.tariff_rows||[])]);
- return {...chosen,page_type:retry.page_type,cost_rows:chosen.cost_rows||[],tariff_rows:tariffRows};
+ return {...chosen,page_type:retry.page_type,cost_rows:chosen.cost_rows||[],tariff_rows:tariffRows,cost_conflict:Boolean(original.cost_conflict||retry.cost_conflict||conflicts)};
 }
 
 export function extractVerifiedCostRows(text, tariffsOnly=false) {
@@ -332,10 +335,11 @@ export function reconcileCostRows(analysis, pages) {
   };
   for (const commodity of ["electricity","gas"]) {
     const expectedPageType=commodity==="gas"?"gas_costs":"electricity_costs";
-    const allRows = pages.flatMap((p,i) => p?.page_type===expectedPageType&&Array.isArray(p.cost_rows) ? p.cost_rows.filter(r=>r&&typeof r==="object").map(row=>({...row,_page:row.source_page||i+1,_type:p.page_type})) : []).filter(r=>r.commodity===commodity);
+    const allRows = pages.flatMap((p,i) => Array.isArray(p?.cost_rows) ? p.cost_rows.filter(r=>r&&typeof r==="object").map(row=>({...row,_page:row.source_page||i+1,_type:p.page_type})) : []).filter(r=>r.commodity===commodity);
     // These explicitly labelled totals belong to the invoice summary, never to the cost breakdown.
     const isAggregate = r=>/^(?:totale kosten (?:elektriciteit|stroom|gas)|(?:sub)?totaal (?:elektriciteit|stroom|gas)(?:\s*\(\d+\s*\/\s*\d+\))?)$/i.test(String(r.label||"").trim());
-    const rows=allRows.filter(r=>!isAggregate(r));
+    const rows=allRows.filter(r=>!isAggregate(r)&&(!r._type||r._type===expectedPageType));
+    const ignoredAggregateRows=allRows.filter(isAggregate).length;
     const validPeriod=p=>typeof p==="string"&&/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/.test(p.trim());
     const pagePeriodByNumber=new Map();
     pages.forEach((page,index)=>{
@@ -380,7 +384,7 @@ export function reconcileCostRows(analysis, pages) {
     }
     const items=[...unique.values()];
     const sum=items.reduce((a,r)=>a+r.cents,0);
-    analysis.cost_diagnostics = {...analysis.cost_diagnostics, [commodity]: {rows:rows.length, unique_rows:items.length, ignored_aggregate_rows:allRows.length-rows.length, invalid, reasons, difference_eur:typeof total==="number" ? (Math.round(total*100)-sum)/100 : null, pages:pages.map((p,i)=>({page:i+1,type:p?.page_type||"unknown",rows:Array.isArray(p?.cost_rows)?p.cost_rows.filter(r=>r?.commodity===commodity).length:0}))}};
+    analysis.cost_diagnostics = {...analysis.cost_diagnostics, [commodity]: {rows:rows.length, unique_rows:items.length, ignored_aggregate_rows:ignoredAggregateRows, invalid, reasons, difference_eur:typeof total==="number" ? (Math.round(total*100)-sum)/100 : null, pages:pages.map((p,i)=>({page:i+1,type:p?.page_type||"unknown",rows:Array.isArray(p?.cost_rows)?p.cost_rows.filter(r=>r?.commodity===commodity).length:0}))}};
     if (!invalid && items.length && typeof total==="number" && Number.isFinite(total) && sum===Math.round(total*100)) {
       for (const [kind,field] of Object.entries(mapping[commodity])) {
         const matching=items.filter(r=>r.kind===kind);
