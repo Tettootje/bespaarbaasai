@@ -242,7 +242,7 @@ function quantity(value,unit){
   const n=Number(value);return Number.isFinite(n)?new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}).format(n)+' '+unit:String(value);
 }
 function metric(label,value){const div=document.createElement('div');div.className='analysis-metric';const small=document.createElement('small');small.textContent=label;const strong=document.createElement('strong');strong.textContent=value;div.append(small,strong);return div;}
-const fieldLabels={supplier:'Leverancier',billing_period:'Rekeningperiode',period:'Rekeningperiode',electricity_import_kwh:'Stroom afgenomen',electricity_feed_in_kwh:'Stroom teruggeleverd',electricity_net_kwh:'Netto stroomverbruik',gas_m3:'Gasverbruik',electricity_rate_eur_kwh:'Stroomtarief',gas_rate_eur_m3:'Gastarief',electricity_total_eur:'Elektriciteitskosten',gas_total_eur:'Gaskosten',electricity_supply_costs_eur:'Leveringskosten stroom',gas_supply_costs_eur:'Leveringskosten gas',total_energy_costs_eur:'Totale energiekosten',feed_in_costs_eur:'Terugleverkosten',network_costs_eur:'Netbeheerkosten stroom',gas_network_costs_eur:'Netbeheerkosten gas',electricity_tax_eur:'Energiebelasting stroom',gas_tax_eur:'Energiebelasting gas',tax_reduction_eur:'Vermindering energiebelasting',fixed_electricity_costs_eur:'Vaste leveringskosten stroom',fixed_gas_costs_eur:'Vaste leveringskosten gas',advances_paid_eur:'Betaalde voorschotten',discount_eur:'Korting',refund_or_amount_due_eur:'Terugbetaling / bijbetaling'};
+const fieldLabels={supplier:'Leverancier',billing_period:'Rekeningperiode',period:'Rekeningperiode',electricity_import_kwh:'Stroom afgenomen',electricity_feed_in_kwh:'Stroom teruggeleverd',electricity_net_kwh:'Netto stroomverbruik',gas_m3:'Gasverbruik',electricity_rate_eur_kwh:'Stroomtarief',gas_rate_eur_m3:'Gastarief',electricity_total_eur:'Elektriciteitskosten',gas_total_eur:'Gaskosten',electricity_supply_costs_eur:'Leveringskosten stroom',gas_supply_costs_eur:'Leveringskosten gas',total_energy_costs_eur:'Totale energiekosten',feed_in_costs_eur:'Terugleverkosten',feed_in_credit_eur:'Terugleververgoeding (credit)',network_costs_eur:'Netbeheerkosten stroom',gas_network_costs_eur:'Netbeheerkosten gas',electricity_tax_eur:'Energiebelasting stroom',gas_tax_eur:'Energiebelasting gas',tax_reduction_eur:'Vermindering energiebelasting',fixed_electricity_costs_eur:'Vaste leveringskosten stroom',fixed_gas_costs_eur:'Vaste leveringskosten gas',advances_paid_eur:'Betaalde voorschotten',discount_eur:'Korting',refund_or_amount_due_eur:'Terugbetaling / bijbetaling'};
 function renderAnalysis(data){
   data={...data};
   const num=value=>typeof value==="number"&&Number.isFinite(value)?value:null;
@@ -265,6 +265,7 @@ function renderAnalysis(data){
     ['Leveringskosten stroom',euro(data.electricity_supply_costs_eur)],
     ['Leveringskosten gas',euro(data.gas_supply_costs_eur)],
     ['Terugleverkosten',euro(data.feed_in_costs_eur)],
+    ['Terugleververgoeding (credit)',euro(data.feed_in_credit_eur)],
     ['Netbeheerkosten stroom',euro(data.network_costs_eur)],
     ['Netbeheerkosten gas',euro(data.gas_network_costs_eur)],
     ['Netbeheerkosten totaal',num(data.network_costs_eur)!==null && num(data.gas_network_costs_eur)!==null?euro(Number((num(data.network_costs_eur)+num(data.gas_network_costs_eur)).toFixed(2))):'Niet volledig gevonden'],

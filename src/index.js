@@ -397,17 +397,17 @@ export function mergeSourceFields(pages) {
 
 export function reconcileCostRows(analysis, pages) {
   const mapping = {
-    electricity: {supply:"electricity_supply_costs_eur",feed_in:"feed_in_costs_eur",network:"network_costs_eur",tax:"electricity_tax_eur",reduction:"tax_reduction_eur",fixed:"fixed_electricity_costs_eur"},
+    electricity: {supply:"electricity_supply_costs_eur",feed_in:"feed_in_costs_eur",feed_in_credit:"feed_in_credit_eur",network:"network_costs_eur",tax:"electricity_tax_eur",reduction:"tax_reduction_eur",fixed:"fixed_electricity_costs_eur"},
     gas: {supply:"gas_supply_costs_eur",network:"gas_network_costs_eur",tax:"gas_tax_eur",fixed:"fixed_gas_costs_eur"}
   };
   const notes = Array.isArray(analysis.observations) ? analysis.observations : [];
   const inferKind = (row, commodity) => {
     const label = String(row?.label || "").toLowerCase().replace(/\s+/g," ").trim();
-    if (/^(gasverbruik|stroomverbruik|meterstand(?:en)?|afname|teruglevering)(?:\s|$)/.test(label)) return null;
+    if (/^(gasverbruik|stroomverbruik|meterstand(?:en)?|afname|teruglevering)(?:\s|$)/.test(label)&&!/^teruglevering\s+kosten\b/.test(label)) return null;
     if (/vermindering|heffingskorting|belastingvermindering/.test(label)) return "reduction";
     // Classify only invoice cost labels. A feed-in reimbursement is income,
     // not a cost, and must never be added to feed_in_costs_eur.
-    if (/terugleververgoeding|vergoeding\s+voor\s+teruglever/.test(label)) return null;
+    if (/terugleververgoeding|vergoeding\s+(?:voor\s+)?teruglever/.test(label)) return commodity==="electricity" && typeof row.amount==="number" && row.amount<=0 ? "feed_in_credit" : null;
     if (/terugleverkosten|kosten\s+teruglevering|teruglevering\s+kosten/.test(label)) return commodity==="electricity" ? "feed_in" : null;
     if (/netbeheer|netwerkkosten|distributiesysteembeheer|transportkosten|transporttarief|systeembeheerkosten/.test(label)) return "network";
     if (/energiebelasting|overheidsheffing|belasting/.test(label)) return "tax";

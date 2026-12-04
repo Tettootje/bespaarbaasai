@@ -127,7 +127,7 @@ const electricityRows=[
 {commodity:'electricity',kind:'feed_in',label:'Kosten teruglevering',period,amount:5},
 {commodity:'electricity',kind:'network',label:'Netwerkkosten elektriciteit',period,amount:20},
 {commodity:'electricity',kind:'tax',label:'Overheidsheffing energiebelasting',period,amount:25},
-{commodity:'electricity',kind:'feed_in',label:'Terugleververgoeding',period,amount:100}
+{commodity:'electricity',kind:'feed_in',label:'Terugleververgoeding',period,amount:-10}
 ];
 const gasRows=[
 {commodity:'gas',kind:'supply',label:'Leveringstarief gas',period,amount:40},
@@ -139,8 +139,9 @@ const pages=[
 {page_type:'electricity_costs',cost_rows:electricityRows},
 {page_type:'gas_costs',cost_rows:gasRows}
 ];
-const result=reconcileCostRows({electricity_total_eur:100,gas_total_eur:100,observations:[]},pages);
+const result=reconcileCostRows({electricity_total_eur:90,gas_total_eur:100,observations:[]},pages);
 assert.equal(result.feed_in_costs_eur,5);
+assert.equal(result.feed_in_credit_eur,-10);
 assert.equal(result.network_costs_eur,20);
 assert.equal(result.electricity_tax_eur,25);
 assert.equal(result.gas_network_costs_eur,20);
