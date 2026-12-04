@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {readBudgetPage,mergeSourceFields,reconcileCostRows} from '../src/index.js';
+const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+const page=(s)=>readBudgetPage(filter(s.trim().split('\n')));
+test('older Budget combined pages retain allowlisted evidence and reconcile',()=>{
+const summary=page('EINDNOTA\nBudget Energie\nLeveringskosten elektriciteit € 95,43\nLeveringskosten gas € 581,48\nKorting prijsplafond elektriciteit € 0,00\nKorting prijsplafond gas € 0,00\nIn mindering gebrachte termijnbedragen € -2.040,00\nTotaal door u te ontvangen € 1.363,09');
+const electricity=page('Verbruik Elektriciteit\nStartdatum 05-09-2023 Einddatum 07-08-2024 Verbruik in kWh\nMeterstanden normaal 29.608 (K) 33.119 (K) 3.511\nMeterstanden teruglevering normaal 11.592 (K) 13.830 (K) -2.238\nTotaal verbruik 1.273\nLeveringskosten\nHoeveelheid (Gemiddeld) tarief incl. btw Bedrag\nElektriciteit enkel tarief 1.273 kWh € 0,05349 € 68,09\nEnergiebelasting 1.273 kWh € 0,13921 € 177,22\nVermindering energiebelasting 337 dagen € -1,69365 € -570,76\nNetbeheer (transport) 337 dagen € 1,04415 € 351,88\nVaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00\nTotaal elektriciteit € 95,43\nBudget Energie');
+const gas=page('Verbruik Gas\nStartdatum 05-09-2023 Einddatum 07-08-2024 Verbruik in m³\nMeterstanden 67.896 (K) 68.304 (K) 408\nTotaal verbruik * 407,47\nLeveringskosten\nHoeveelheid (Gemiddeld) tarief incl. btw Bedrag\nGastarief 407,47 m³ € 0,20330 € 82,84\nEnergiebelasting 407,47 m³ € 0,66215 € 269,81\nNetbeheer (transport) 337 dagen € 0,47427 € 159,83\nVaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00\nTotaal gas € 581,48\nBudget Energie');
+const price=page('Verbruik Gas\nPrijsplafond\nStartdatum 05-09-2023 Einddatum 01-01-2024\nTotaal verbruik 156,41\nBudget Energie');
+assert.ok(summary&&electricity&&gas&&price);
+const result=reconcileCostRows(mergeSourceFields([summary,electricity,gas,price]),[summary,electricity,gas,price]);
+assert.equal(result.supplier,'Budget Energie');
+assert.equal(result.electricity_import_kwh,3511);
+assert.equal(result.electricity_feed_in_kwh,2238);
+assert.equal(result.electricity_net_kwh,1273);
+assert.equal(result.gas_m3,407.47);
+assert.equal(result.electricity_rate_eur_kwh,.05349);
+assert.equal(result.gas_rate_eur_m3,.20330);
+assert.equal(result.gas_supply_costs_eur,82.84);
+assert.equal(result.gas_network_costs_eur,159.83);
+assert.equal(result.discount_eur,0);
+assert.equal(result.billing_period,'05-09-2023 tot 07-08-2024');
+assert.equal(result.refund_or_amount_due_eur,1363.09);
+});
+test('supplier footer evidence excludes remaining footer text',()=>{
+assert.equal(filter(['Budget Energie Reguliersdwarsstraat 58A IBAN example','www.budgetthuis.nl/energie 1017 BM Amsterdam']), 'Budget Energie\nBudget Energie');
+});
