@@ -269,6 +269,32 @@ function combinedVariableTariffs(rows){
  }
  return [...groups.values()].filter(g=>!g.conflict&&g.supply!==null&&g.tax!==null&&typeof g.vat==='boolean').map(g=>({...g,total:Number((g.supply+g.tax).toFixed(6))}));
 }
+function periodCostProjection(data){
+ const match=String(data.billing_period||data.period||'').match(/^(\d{2})-(\d{2})-(\d{4})\s+tot\s+(\d{2})-(\d{2})-(\d{4})$/);
+ if(!match)return null;
+ const [,d1,m1,y1,d2,m2,y2]=match;
+ const start=new Date(Date.UTC(+y1,+m1-1,+d1)),end=new Date(Date.UTC(+y2,+m2-1,+d2));
+ const valid=(d,day,month,year)=>d.getUTCFullYear()===+year&&d.getUTCMonth()===+month-1&&d.getUTCDate()===+day;
+ if(!valid(start,d1,m1,y1)||!valid(end,d2,m2,y2))return null;
+ const days=(end-start)/86400000;
+ if(!(days>0&&days<=1100))return null;
+ const monthlyFactor=30.436875/days,annualFactor=365.2425/days;
+ return {days,monthlyFactor,annualFactor};
+}
+function costProjectionRows(data){
+ const p=periodCostProjection(data);if(!p)return null;
+ const fields=[
+ ['Elektriciteitskosten','electricity_total_eur'],['Gaskosten','gas_total_eur'],['Totale energiekosten','total_energy_costs_eur'],
+ ['Leveringskosten stroom','electricity_supply_costs_eur'],['Leveringskosten gas','gas_supply_costs_eur'],
+ ['Vaste leveringskosten stroom','fixed_electricity_costs_eur'],['Vaste leveringskosten gas','fixed_gas_costs_eur'],
+ ['Terugleverkosten','feed_in_costs_eur'],['Terugleververgoeding','feed_in_credit_eur'],
+ ['Netbeheerkosten stroom','network_costs_eur'],['Netbeheerkosten gas','gas_network_costs_eur'],
+ ['Energiebelasting stroom','electricity_tax_eur'],['Energiebelasting gas','gas_tax_eur'],['Vermindering energiebelasting','tax_reduction_eur'],
+ ['Korting','discount_eur']
+ ];
+ const rows=fields.filter(([,key])=>typeof data[key]==='number'&&Number.isFinite(data[key])).map(([label,key])=>({label,period:data[key],monthly:data[key]*p.monthlyFactor,annual:data[key]*p.annualFactor,key}));
+ return {days:p.days,rows};
+}
 function renderAnalysis(data){
   data={...data};
   const num=value=>typeof value==="number"&&Number.isFinite(value)?value:null;
@@ -308,7 +334,25 @@ function renderAnalysis(data){
   ];
   values.forEach(([label,value])=>metrics.append(metric(label,value)));
   const observations=document.getElementById('observations');observations.replaceChildren();
-  const rateNote=document.createElement('p');rateNote.className='analysis-note';rateNote.textContent='De totaaltarieven zijn gemiddelde factuurkosten per netto kWh stroom en per m³ gas, inclusief alle kosten en credits die in de betreffende factuurtotalen zitten (zoals btw, belastingen, netbeheer en vaste kosten). Losse kortingen en voorschotten zijn niet meegerekend. Bij nul of negatief netto stroomverbruik is dit gemiddelde niet zinvol. Het is geen actueel contracttarief.';observations.append(rateNote);
+  const rateNote=document.createElement('p');rateNote.className='analysis-note';rateNote.textContent='De totaaltarieven zijn gemiddelde factuurkosten per netto kWh stroom en per m³ gas, inclusief alle kosten en credits die in de betreffende factuurtotalen zitten (zoals btw, belastingen, netbeheer en vaste kosten). Losse kortingen en voorschotten zijn niet meegerekend. Bij nul of negatief netto stroomverbruik is dit gemiddelde niet zinvol. Het is geen actueel contracttarief.';
+  observations.append(rateNote);
+  const projection=costProjectionRows(data);
+  if(projection){
+    const costTitle=document.createElement('h4');costTitle.textContent='Kosten per maand en per jaar';observations.append(costTitle);
+    const costIntro=document.createElement('p');costIntro.className='analysis-note';costIntro.textContent='Maandbedragen zijn gemiddelden op basis van de exacte factuurperiode ('+projection.days+' dagen). Jaarbedragen zijn naar 365,24 dagen omgerekend. Het zijn historische gemiddelden, geen voorspelling van toekomstig verbruik.';observations.append(costIntro);
+    const table=document.createElement('div');table.className='table-wrap';
+    const tableEl=document.createElement('table');tableEl.className='analysis-table';
+    const thead=document.createElement('thead');const tr=document.createElement('tr');
+    for(const label of ['Factuurpost','Factuurperiode','Gem. per maand','Omgerekend per jaar']){const th=document.createElement('th');th.textContent=label;tr.append(th);}thead.append(tr);tableEl.append(thead);
+    const tbody=document.createElement('tbody');
+    for(const row of projection.rows){const tr=document.createElement('tr');for(const value of [row.label,euro(row.period),euro(row.monthly),euro(row.annual)]){const td=document.createElement('td');td.textContent=value;tr.append(td);}tbody.append(tr);}
+    tableEl.append(tbody);table.append(tableEl);observations.append(table);
+    const caution=document.createElement('p');caution.className='analysis-note';caution.textContent='Let op: afzonderlijke factuurposten kunnen onderdeel zijn van de stroom-, gas- of totaalkosten. Tel deze regels daarom niet nogmaals bij de totaalkosten op. Voorschotten zijn betalingen en geen verbruikskosten.';observations.append(caution);
+  }else if(data.billing_period||data.period){
+    const costTitle=document.createElement('h4');costTitle.textContent='Kosten per maand en per jaar';observations.append(costTitle);
+    const costIntro=document.createElement('p');costIntro.className='analysis-note';costIntro.textContent='De kosten kunnen niet betrouwbaar naar maand- en jaarbedragen worden omgerekend omdat de factuurperiode ontbreekt of ongeldig is.';observations.append(costIntro);
+  }
+
   const heading=document.createElement('h4');heading.textContent='Opvallende punten';observations.append(heading);
   const list=document.createElement('ul');list.className='analysis-list';
   const items=Array.isArray(data.observations)?[...data.observations]:[];
