@@ -119,3 +119,33 @@ assert.ok(source.includes(supplier),supplier+' ontbreekt in leveranciersherkenni
 }
 assert.match(source,/Herken de leveranciersnaam uitsluitend wanneer die zichtbaar op de factuur staat/);
 });
+
+test('cost reconciliation recognizes common network and feed-in cost labels without treating reimbursements as costs',()=>{
+const period='01-01-2026 tot 31-12-2026';
+const electricityRows=[
+{commodity:'electricity',kind:'supply',label:'Leveringskosten stroom',period,amount:50},
+{commodity:'electricity',kind:'feed_in',label:'Kosten teruglevering',period,amount:5},
+{commodity:'electricity',kind:'network',label:'Netwerkkosten elektriciteit',period,amount:20},
+{commodity:'electricity',kind:'tax',label:'Overheidsheffing energiebelasting',period,amount:25},
+{commodity:'electricity',kind:'feed_in',label:'Terugleververgoeding',period,amount:100}
+];
+const gasRows=[
+{commodity:'gas',kind:'supply',label:'Leveringstarief gas',period,amount:40},
+{commodity:'gas',kind:'network',label:'Transporttarief gas',period,amount:20},
+{commodity:'gas',kind:'tax',label:'Energiebelasting gas',period,amount:30},
+{commodity:'gas',kind:'fixed',label:'Vast bedrag levering gas',period,amount:10}
+];
+const pages=[
+{page_type:'electricity_costs',cost_rows:electricityRows},
+{page_type:'gas_costs',cost_rows:gasRows}
+];
+const result=reconcileCostRows({electricity_total_eur:100,gas_total_eur:100,observations:[]},pages);
+assert.equal(result.feed_in_costs_eur,5);
+assert.equal(result.network_costs_eur,20);
+assert.equal(result.electricity_tax_eur,25);
+assert.equal(result.gas_network_costs_eur,20);
+assert.equal(result.gas_tax_eur,30);
+assert.equal(result.fixed_gas_costs_eur,10);
+assert.equal(result.cost_diagnostics.electricity.invalid,false);
+assert.equal(result.cost_diagnostics.gas.invalid,false);
+});
