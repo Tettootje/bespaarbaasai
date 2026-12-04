@@ -264,7 +264,7 @@ Subtotaal elektriciteit (1/2) € 443,03`;
 });
 test("page endpoint classifies meter pages from narrow PDF date evidence",async()=>{
  const pageText="Specificatie Gas\\nStartdatum 07-08-2025 Einddatum 10-04-2026\\nStartdatum 10-04-2026 Einddatum 08-08-2026";
- const response=await worker.fetch(new Request("https://example.test/api/analyze-energy",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({mode:"page",pages:["data:image/jpeg;base64,AA=="],pageTexts:[pageText]})}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>({response:JSON.stringify({page_type:"other"})})}});
+ const response=await worker.fetch(new Request("https://example.test/api/analyze-energy",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({mode:"page",pages:["data:image/jpeg;base64,AA=="],pageTexts:[pageText]})}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>({response:JSON.stringify({page_type:"gas_costs"})})}});
  assert.equal(response.status,200);
  const payload=await response.json();const page=JSON.parse(payload.pageResult);
  assert.equal(page.page_type,"meter_readings");
