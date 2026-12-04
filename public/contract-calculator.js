@@ -12,3 +12,23 @@ export function compareContracts(usage,current,offer){
  const a=calculate(current),b=calculate(offer);
  return {current:a,offer:b,annualSavings:Math.round((a.recurring-b.recurring)*100)/100,firstYearSavings:Math.round((a.firstYear-b.firstYear)*100)/100};
 }
+
+ // Only suggest usage from an approximately full-year invoice.
+export function suggestAnnualUsage(data){
+ const empty={electricity:null,gas:null};
+ const parse=s=>{
+  const m=s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if(!m)return NaN;
+  const d=new Date(Date.UTC(+m[3],+m[2]-1,+m[1]));
+  return d.getUTCFullYear()===+m[3]&&d.getUTCMonth()===+m[2]-1&&d.getUTCDate()===+m[1]?d.getTime():NaN;
+ };
+ const period=String(data.billing_period||'').match(/^(\d{2}-\d{2}-\d{4})\s+tot\s+(\d{2}-\d{2}-\d{4})$/);
+ if(!period)return empty;
+ const days=(parse(period[2])-parse(period[1]))/86400000;
+ if(!(days>=364&&days<=366))return empty;
+ const valid=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
+ return {
+  electricity:valid(data.electricity_import_kwh)&&data.electricity_feed_in_kwh===0?data.electricity_import_kwh:null,
+  gas:valid(data.gas_m3)?data.gas_m3:null
+ };
+}
