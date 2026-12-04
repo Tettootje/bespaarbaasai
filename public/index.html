@@ -191,7 +191,7 @@ function renderAnalysis(data){
   if(known('total_energy_costs_eur','advances_paid_eur','discount_eur','refund_or_amount_due_eur')){
     const balance=data.advances_paid_eur+data.discount_eur-data.total_energy_costs_eur;
     const direction=balance>=0?'refund':'due';
-    const ok=Math.abs(Math.abs(balance)-Math.abs(data.refund_or_amount_due_eur))<0.02 && (!data.settlement_direction||data.settlement_direction===direction);
+    const ok=Math.abs(Math.abs(balance)-Math.abs(data.refund_or_amount_due_eur))<0.02;
     addCheck((ok?'Eindafrekening sluit rekenkundig aan volgens deze posten.':'Let op: eindafrekening sluit niet aan. Controleer voorschotten, korting en eventuele andere posten.')+' Berekend: '+euro(Math.abs(balance))+(balance>=0?' terug te ontvangen.':' bij te betalen.'));
   }else addCheck('Eindafrekening kan nog niet volledig worden gecontroleerd.');
   const edit=document.createElement('details');edit.style.margin='16px 0';const summary=document.createElement('summary');summary.textContent='Bedragen zelf corrigeren';edit.append(summary);
@@ -209,7 +209,7 @@ function renderAnalysis(data){
   if(Array.isArray(data.tariff_rows)&&data.tariff_rows.length){
     const heading=document.createElement('h4');heading.textContent='Leveringstarieven en energiebelasting';observations.append(heading);
     const rows=document.createElement('ul');rows.className='analysis-list';
-    for(const row of data.tariff_rows){if(!row||!['electricity','gas'].includes(row.commodity))continue;const unit=row.commodity==='gas'?'m³':'kWh';const li=document.createElement('li');let value=(row.commodity==='gas'?'Gas':'Stroom')+' – '+(row.period||'periode onbekend')+' '+(row.label||'')+': levering '+tariff(row.supply,unit)+', belasting '+tariff(row.tax,unit);if(typeof row.vat_included==='boolean'&&num(row.supply)!==null&&num(row.tax)!==null)value+=', samen '+tariff(row.supply+row.tax,unit)+(row.vat_included?' incl. btw':' excl. btw');else value+='; btw-grondslag of tarief onduidelijk, geen gecombineerd tarief.';li.textContent=value;rows.append(li);}observations.append(rows);
+    for(const row of data.tariff_rows){if(!row||!['electricity','gas'].includes(row.commodity))continue;const unit=row.commodity==='gas'?'m³':'kWh';const plausibleRate=v=>num(v)!==null&&v>=0&&v<=5;if(!plausibleRate(row.supply)&&!plausibleRate(row.tax))continue;const li=document.createElement('li');let value=(row.commodity==='gas'?'Gas':'Stroom')+' – '+(row.period||'periode onbekend')+' '+(row.label||'')+': levering '+tariff(row.supply,unit)+', belasting '+tariff(row.tax,unit);if(typeof row.vat_included==='boolean'&&num(row.supply)!==null&&num(row.tax)!==null)value+=', samen '+tariff(row.supply+row.tax,unit)+(row.vat_included?' incl. btw':' excl. btw');else value+='; btw-grondslag of tarief onduidelijk, geen gecombineerd tarief.';li.textContent=value;rows.append(li);}observations.append(rows);
   }
   if(Array.isArray(data.tariff_details)&&data.tariff_details.length){
     const heading=document.createElement('h4');heading.textContent='Tarieven per periode';observations.append(heading);
