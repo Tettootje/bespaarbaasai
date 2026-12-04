@@ -153,7 +153,7 @@ Uitlezingen per pagina:
 ${pageResults.map((value, index) => "PAGINA " + (index + 1) + ":\\n" + value).join("\\n\\n")}
 
 Schema:
-${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\\nGebruik"))}`;
+${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nGebruik"))}`;
         const mergedResult = await env.AI.run(MODEL, {
           messages: [
             { role: "system", content: "Je combineert nauwkeurig uitlezingen van Nederlandse energierekeningen. Verzin geen gegevens en tel geen totalen dubbel." },
