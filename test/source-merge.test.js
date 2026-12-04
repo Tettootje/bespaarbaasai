@@ -204,6 +204,14 @@ test("page endpoint classifies meter pages even when AI misclassifies them",asyn
  assert.equal(response.status,200);const p=JSON.parse((await response.json()).pageResult);
  assert.equal(p.page_type,"meter_readings");assert.equal(p.meter_period_ranges.length,2);
 });
+test("preserves meter date ranges extracted by vision from a scanned PDF page",async()=>{
+ const ranges=[{start:"07-08-2025",end:"10-04-2026"},{start:"10-04-2026",end:"08-08-2026"}];
+ const response=await call({mode:"page",pages:["data:image/jpeg;base64,AA=="],pageTexts:[""]},async()=>({response:JSON.stringify({page_type:"meter_readings",meter_period_ranges:ranges})}));
+ assert.equal(response.status,200);
+ const page=JSON.parse((await response.json()).pageResult);
+ assert.deepEqual(page.meter_period_ranges,ranges);
+ assert.equal(mergeSourceFields([page]).billing_period,"07-08-2025 tot 08-08-2026");
+});
 test("analyzes pages in bounded parallel batches of three",async()=>{
  let active=0,maximum=0,calls=0;
  const model=async()=>{
