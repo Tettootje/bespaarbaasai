@@ -201,6 +201,22 @@ ${prompt.slice(prompt.indexOf("{"), prompt.indexOf("}\nGebruik") + 1)}`;
             analysis.missing_data = [...(Array.isArray(analysis.missing_data) ? analysis.missing_data : []), field];
           }
         }
+        // If the summary page omits the billing period, derive it only from explicit
+        // date ranges printed in the page-level tariff details.
+        if (!analysis.billing_period && !analysis.period) {
+          const ranges = extracted.flatMap(p => Array.isArray(p?.tariff_details) ? p.tariff_details : [])
+            .flatMap(line => {
+              if (typeof line !== "string") return [];
+              return [...line.matchAll(/(\\d{2}-\\d{2}-\\d{4})\\s+tot\\s+(\\d{2}-\\d{2}-\\d{4})/g)]
+                .map(match => ({ start: match[1], end: match[2] }));
+            });
+          if (ranges.length) {
+            const toDate = value => { const [d,m,y] = value.split("-").map(Number); return new Date(y,m-1,d).getTime(); };
+            const start = ranges.reduce((a,b) => toDate(a.start) <= toDate(b.start) ? a : b).start;
+            const end = ranges.reduce((a,b) => toDate(a.end) >= toDate(b.end) ? a : b).end;
+            analysis.billing_period = start + " tot " + end;
+          }
+        }
         // If the summary explicitly gives the full invoice total and electricity subtotal,
         // reconcile gas as the remainder rather than retaining a partial-period gas subtotal.
         if (typeof summary.total_energy_costs_eur === "number" && typeof summary.electricity_total_eur === "number" &&
