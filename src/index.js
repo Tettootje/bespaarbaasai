@@ -107,8 +107,8 @@ export function mergeSourceFields(pages) {
 
 export function reconcileCostRows(analysis, pages) {
   const mapping = {
-    electricity: {feed_in:"feed_in_costs_eur",network:"network_costs_eur",tax:"electricity_tax_eur",reduction:"tax_reduction_eur",fixed:"fixed_electricity_costs_eur"},
-    gas: {network:"gas_network_costs_eur",tax:"gas_tax_eur",fixed:"fixed_gas_costs_eur"}
+    electricity: {supply:"electricity_supply_costs_eur",feed_in:"feed_in_costs_eur",network:"network_costs_eur",tax:"electricity_tax_eur",reduction:"tax_reduction_eur",fixed:"fixed_electricity_costs_eur"},
+    gas: {supply:"gas_supply_costs_eur",network:"gas_network_costs_eur",tax:"gas_tax_eur",fixed:"fixed_gas_costs_eur"}
   };
   const notes = Array.isArray(analysis.observations) ? analysis.observations : [];
   const inferKind = (row, commodity) => {
