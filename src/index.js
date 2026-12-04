@@ -676,6 +676,9 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           const parsed = parseModelJson(pageResults[0]);
           if (!parsed) return json({error:"Pagina gaf geen geldig resultaat."},502);
           const pageText = Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string" ? body.pageTexts[0] : "";
+          // Deterministic parser must run for EVERY page, not only the first-page fast path.
+          const budgetPage=pageText?readBudgetPage(pageText):null;
+          if(budgetPage)return json({pageResult:JSON.stringify(applyPdfEvidence(budgetPage))});
           if(pageText){
             if(/Btw[- ]specificatie/i.test(pageText)){parsed.page_type="other";parsed.cost_rows=[];parsed.tariff_rows=[];}
             else {const costEvidence=extractCostPageEvidence(pageText);if(costEvidence){parsed.page_type=costEvidence.page_type;parsed.period=costEvidence.period;parsed.cost_period=costEvidence.period;if(Array.isArray(parsed.cost_rows))parsed.cost_rows=parsed.cost_rows.map(row=>({...row,period:costEvidence.period}));if(Array.isArray(parsed.tariff_rows))parsed.tariff_rows=parsed.tariff_rows.map(row=>({...row,period:costEvidence.period}));}}
