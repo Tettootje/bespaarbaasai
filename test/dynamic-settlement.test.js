@@ -82,7 +82,7 @@ test('Pure Energie summary and complete meter registers can be recovered across 
 
 test('conflicting dynamic settlement amounts across PDF layouts are rejected',()=>{
  const a=['Jaarafrekening 2024/2025','Verbruikskosten elektriciteit - 100% groen € 178,22','Totaal betaalde termijnbedragen: € 363,00','Door je te ontvangen € 184,78','Subtotaal (incl. btw) € -184,78'].join('\n');
- const b=a.replace('€ 178,22','€ 179,22').replace('€ -184,78','€ -183,78');
+ const b=a.replace('€ 178,22','€ 179,22').replace('€ 184,78','€ 185,22').replace('€ -184,78','€ -183,78');
  assert.equal(readDynamicSettlement(a+'\n---PDF-LAYOUT---\n'+b),null);
 });
 
