@@ -1,3 +1,4 @@
+import {invoiceChecks} from "./invoice-checks.js";
 import {readUniversalCostTable} from "./universal-cost-table.js";
 import {classifyInvoiceCost} from "./invoice-vocabulary.js";
 import {readDynamicSettlement} from './dynamic-settlement.js';
@@ -672,6 +673,7 @@ export function validateAnalysis(a) {
     );
   }
   a.observations = notes;
+  a.invoice_checks=invoiceChecks(a);
   return a;
 }
 
