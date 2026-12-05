@@ -34,7 +34,7 @@ test('gas supply includes separate surcharges without inventing a combined unit 
 test('unknown columns or mismatched subtotal do not qualify for fast path',()=>{
  assert.equal(readPeriodCostTable(gas.replace('€ 136,73','€ 136,74')),null);
  assert.equal(readPeriodCostTable(gas.replace('Bedrag incl. BTW','Bedrag excl. BTW')),null);
- assert.equal(readPeriodCostTable(gas.replace('Regiotoeslag','Onbekende toeslag')),null);
+ assert.equal(readPeriodCostTable(gas.replace('Netbeheerkosten','Onbekende toeslag')),null);
 });
 test('meter data requires complete non-overlapping coverage and deduplicates identical pages',()=>{
  const p=readPeriodCostTable(electricity('1-1-2024 tot 1-7-2024'));
@@ -64,7 +64,7 @@ test('digital text filtering preserves the evidence needed by the table parser',
 });
 
 test('meter readings remain usable when the itemized cost table is not verifiable',()=>{
- const text=electricity('1-1-2024 tot 1-7-2024').replace('Regiotoeslag','Onbekende toeslag');
+ const text=electricity('1-1-2024 tot 1-7-2024').replace('Netbeheerkosten','Onbekende toeslag');
  assert.equal(readPeriodCostTable(text),null);
  const meter=readPeriodMeterData(text);
  assert.equal(meter.period,'01-01-2024 tot 01-07-2024');
@@ -73,7 +73,7 @@ test('meter readings remain usable when the itemized cost table is not verifiabl
  assert.deepEqual(sumCoveredElectricityMeters([meter,next],'01-01-2024 tot 01-01-2025'),{electricity_import_kwh:1000,electricity_feed_in_kwh:200,electricity_net_kwh:800});
 });
 test('AI page results retain independently verified meter data when cost fast path declines',async()=>{
- const text=electricity('1-1-2024 tot 1-7-2024').replace('Regiotoeslag','Onbekende toeslag');
+ const text=electricity('1-1-2024 tot 1-7-2024').replace('Netbeheerkosten','Onbekende toeslag');
  const result=await worker.fetch(new Request('https://example.test/api/analyze-energy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:[text]})}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>({response:JSON.stringify({page_type:'electricity_costs',cost_rows:[],tariff_rows:[],observations:[],missing_data:[]})})}});
  assert.equal(result.status,200);
  const page=JSON.parse((await result.json()).pageResult);
