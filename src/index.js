@@ -207,18 +207,31 @@ export function combineRetryFields(original,retry,kind){
    ["billing_period","period"].includes(field)?typeof value==="string"&&value.trim()!=="":
    field==="settlement_direction"?["refund","due"].includes(value):
    typeof value==="number"&&Number.isFinite(value);
-  if(valid){result[field]=value;found=true;}
+  if(valid){
+   const existing=original[field];
+   const present=existing!==null&&existing!==undefined&&existing!==""&&(!Array.isArray(existing)||existing.length>0);
+   if(present){
+    const same=field==="meter_period_ranges"?JSON.stringify(existing)===JSON.stringify(value):
+     ["billing_period","period"].includes(field)?normalizeInvoicePeriod(existing)===normalizeInvoicePeriod(value):existing===value;
+    if(!same){
+     result[field]=null;
+     result.retry_conflict_fields=[...new Set([...(result.retry_conflict_fields||[]),field])];
+     result.observations=[...new Set([...(Array.isArray(result.observations)?result.observations:[]),"Tegenstrijdige heranalyse voor "+field+"; controleer de factuur."])];
+     found=true;
+    }
+   }else if(!(original.retry_conflict_fields||[]).includes(field)){result[field]=value;found=true;}
+  }
  }
  if(!found)return original;
  if(kind==="meter"&&(Array.isArray(retry.meter_period_ranges)&&retry.meter_period_ranges.length)){
   if(original.page_type!=="summary")result.page_type="meter_readings";
-  const target=normalizeInvoicePeriod(retry.billing_period||original.billing_period||retry.period||original.period);
+  const target=normalizeInvoicePeriod(result.billing_period||result.period);
   const targetParts=target?.split(" tot ")||[];
   const toDate=value=>{const m=String(value||"").match(/^(\d{2})-(\d{2})-(\d{4})$/);if(!m)return NaN;const [,d,mo,y]=m.map(Number);const t=Date.UTC(y,mo-1,d),dt=new Date(t);return dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d?t:NaN;};
   const ranges=retry.meter_period_ranges.map(r=>({start:r?.start,end:r?.end})).filter(r=>Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>=toDate(r.start)).sort((a,b)=>toDate(a.start)-toDate(b.start));
-  const covers=targetParts.length===2&&ranges.length>0&&toDate(ranges[0].start)===toDate(targetParts[0])&&toDate(ranges.at(-1).end)===toDate(targetParts[1])&&ranges.every((r,i)=>i===0||toDate(r.start)===toDate(ranges[i-1].end));
+  const covers=targetParts.length===2&&ranges.length===retry.meter_period_ranges.length&&ranges.length>0&&!(result.retry_conflict_fields||[]).some(f=>["billing_period","period","meter_period_ranges"].includes(f))&&toDate(ranges[0].start)===toDate(targetParts[0])&&toDate(ranges.at(-1).end)===toDate(targetParts[1])&&ranges.every((r,i)=>i===0||toDate(r.start)===toDate(ranges[i-1].end));
   if(covers){
-   const meterFields=["electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3"].filter(field=>typeof result[field]==="number"&&Number.isFinite(result[field]));
+   const meterFields=["electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3"].filter(field=>typeof retry[field]==="number"&&Number.isFinite(retry[field])&&result[field]===retry[field]);
    result.annual_total_fields=[...new Set([...(Array.isArray(original.annual_total_fields)?original.annual_total_fields:[]),...meterFields])];
   }
  }
@@ -227,6 +240,7 @@ export function combineRetryFields(original,retry,kind){
   const present=fields.filter(field=>result[field]!==null&&result[field]!==undefined);
   result.annual_total_fields=[...new Set([...(Array.isArray(original.annual_total_fields)?original.annual_total_fields:[]),...present])];
  }
+ if(Array.isArray(result.retry_conflict_fields)&&Array.isArray(result.annual_total_fields))result.annual_total_fields=result.annual_total_fields.filter(f=>!result.retry_conflict_fields.includes(f));
  result.retry_source=kind;
  return result;
 }
