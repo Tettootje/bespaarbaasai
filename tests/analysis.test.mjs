@@ -59,7 +59,7 @@ test("rejects malformed or implausible tariff rows", () => {
     ],
     observations: []
   });
-  assert.equal(result.tariff_rows.length, 2);
+  assert.equal(result.tariff_rows.length, 1);
   assert.equal(result.tariff_rows[0].supply, 0.2);
 });
 
