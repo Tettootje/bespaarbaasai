@@ -530,7 +530,8 @@ test('page analysis applies the Vandebron financial summary advance from the ori
  }),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>({response:JSON.stringify(model)})}});
  assert.equal(response.status,200);
  const result=await response.json();
- assert.equal(result.analysis.advances_paid_eur,2040);
- assert.equal(result.analysis.refund_or_amount_due_eur,907.64);
- assert.equal(result.analysis.settlement_direction,'refund');
+ const analysis=JSON.parse(result.pageResult);
+ assert.equal(analysis.advances_paid_eur,2040);
+ assert.equal(analysis.refund_or_amount_due_eur,907.64);
+ assert.equal(analysis.settlement_direction,'refund');
 });
