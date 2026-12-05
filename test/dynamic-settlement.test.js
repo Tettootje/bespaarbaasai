@@ -47,3 +47,41 @@ test('PDF filter preserves all four registers and rejects gas in settlement',()=
  assert.equal(readDynamicSettlement(filter([...lines,'Verbruikskosten gas € 250,00'])),null);
  assert.equal(readDynamicSettlement(filter(lines.filter(x=>!x.startsWith('Laag ')))).electricity_import_kwh,undefined);
 });
+
+test('Pure Energie summary and complete meter registers can be recovered across separate PDF layouts',()=>{
+ const summary=[
+  'Jaarafrekening 2024/2025',
+  'Verbruikskosten elektriciteit - 100% groen € 178,22',
+  'Af: In rekening gebrachte termijnbedragen € -363,00',
+  'Subtotaal (incl. btw) € -184,78',
+  'Door je te ontvangen € 184,78',
+  'Totaal betaalde termijnbedragen: € 363,00'
+ ].join('\n');
+ const meters=[
+  'Normaal 1576 (P4) 14-2-2024 2108 (P4) 1-1-2025 322 532',
+  'Laag 1592 (P4) 14-2-2024 2018 (P4) 1-1-2025 322 426',
+  'Teruglevering normaal 0 (P4) 14-2-2024 0 (P4) 1-1-2025 322 0',
+  'Teruglevering Laag 0 (P4) 14-2-2024 0 (P4) 1-1-2025 322 0',
+  'Normaal 2108 (P4) 1-1-2025 2194 (P4) 14-2-2025 44 86',
+  'Laag 2018 (P4) 1-1-2025 2081 (P4) 14-2-2025 44 63',
+  'Teruglevering normaal 0 (P4) 1-1-2025 0 (P4) 14-2-2025 44 0',
+  'Teruglevering Laag 0 (P4) 1-1-2025 0 (P4) 14-2-2025 44 0',
+  'Totaal verbruik 1.107'
+ ].join('\n');
+ const p=readDynamicSettlement(summary+'\n---PDF-LAYOUT---\n'+meters);
+ assert.equal(p?.electricity_total_eur,178.22);
+ assert.equal(p?.total_energy_costs_eur,178.22);
+ assert.equal(p?.advances_paid_eur,363);
+ assert.equal(p?.refund_or_amount_due_eur,184.78);
+ assert.equal(p?.settlement_direction,'refund');
+ assert.equal(p?.billing_period,'14-02-2024 tot 14-02-2025');
+ assert.equal(p?.electricity_import_kwh,1107);
+ assert.equal(p?.electricity_feed_in_kwh,0);
+ assert.equal(p?.electricity_net_kwh,1107);
+});
+
+test('conflicting dynamic settlement amounts across PDF layouts are rejected',()=>{
+ const a=['Jaarafrekening 2024/2025','Verbruikskosten elektriciteit - 100% groen € 178,22','Totaal betaalde termijnbedragen: € 363,00','Door je te ontvangen € 184,78','Subtotaal (incl. btw) € -184,78'].join('\n');
+ const b=a.replace('€ 178,22','€ 179,22').replace('€ -184,78','€ -183,78');
+ assert.equal(readDynamicSettlement(a+'\n---PDF-LAYOUT---\n'+b),null);
+});
