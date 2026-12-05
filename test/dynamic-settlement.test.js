@@ -34,3 +34,16 @@ test('PDF text filter retains dynamic settlement evidence labels',()=>{
  const lines=['Jaarafrekening 2025/2026','Verbruikskosten elektriciteit - 100% groen € 500,00','Totaal betaalde termijnbedragen: € 800,00','Door je te ontvangen € 300,00','Subtotaal (incl. btw) € -300,00'];
  assert.equal(filter(lines),lines.join('\n'));
 });
+
+test('PDF filter preserves all four registers and rejects gas in settlement',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const start=html.indexOf('function filterPdfEvidence('),end=html.indexOf('async function pdfToDataUrls(',start);
+ const filter=Function(html.slice(start,end)+';return filterPdfEvidence;')();
+ const lines=['Jaarafrekening 2025/2026','Verbruikskosten elektriciteit - 100% groen € 500,00','Totaal betaalde termijnbedragen: € 800,00','Door je te ontvangen € 300,00','Subtotaal (incl. btw) € -300,00','Normaal 100 (P4) 1-1-2025 700 (P4) 1-1-2026 365 600','Laag 100 (P4) 1-1-2025 500 (P4) 1-1-2026 365 400','Teruglevering normaal 0 (P4) 1-1-2025 0 (P4) 1-1-2026 365 0','Teruglevering laag 0 (P4) 1-1-2025 0 (P4) 1-1-2026 365 0','Totaal verbruik 1.000'];
+ const result=readDynamicSettlement(filter(lines));
+ assert.equal(result.electricity_import_kwh,1000);
+ assert.equal(result.electricity_feed_in_kwh,0);
+ assert.equal(result.billing_period,'01-01-2025 tot 01-01-2026');
+ assert.equal(readDynamicSettlement(filter([...lines,'Verbruikskosten gas € 250,00'])),null);
+ assert.equal(readDynamicSettlement(filter(lines.filter(x=>!x.startsWith('Laag ')))).electricity_import_kwh,undefined);
+});
