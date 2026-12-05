@@ -72,7 +72,7 @@ export function readPeriodCostTable(text){
     [/^Vaste leveringskosten\b/i,'fixed'],
     [/^Energiebelasting\b/i,'tax'],
     [/^Opslag Duurzame Energie en\b/i,'tax'],
-    [/^CO[\s,.;:₂2-]*investeringsbijdrage\b/i,'supply'],
+    [/^CO[\s,.;:₂2Ű\u0000-\u001f-]*investeringsbijdrage\b/i,'supply'],
     [/^Regiotoeslag\b/i,'supply'],
     [/^Enkel\b/i,returning?'feed_in_credit':'supply']
    ];
@@ -85,7 +85,7 @@ export function readPeriodCostTable(text){
    // On a dual-VAT table a single surviving monetary column is ambiguous.
    if(amounts.length<2||amounts.length>4||!amounts.slice(-2).every(x=>/[,.]\d{2}$/.test(x.raw))){bad=true;break;}
    if((match.kind==='reduction'||match.kind==='feed_in_credit')&&amount>0){bad=true;break;}
-   const label=match.kind==='feed_in_credit'?'Terugleververgoeding':match.label.replace(/^\+\s*/,'');
+   const label=match.kind==='feed_in_credit'?'Terugleververgoeding':match.label.replace(/^\+\s*/,'').replace(/^CO.*investeringsbijdrage$/i,'CO₂ investeringsbijdrage');
    rows.push({commodity,kind:match.kind,label,period,amount});
    const isBase=match.kind==='supply'&&/^Enkel\b/i.test(match.label);
    const isTax=match.kind==='tax'&&/^Energiebelasting\b/i.test(match.label);
