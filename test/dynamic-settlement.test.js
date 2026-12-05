@@ -85,3 +85,34 @@ test('conflicting dynamic settlement amounts across PDF layouts are rejected',()
  const b=a.replace('€ 178,22','€ 179,22').replace('€ -184,78','€ -183,78');
  assert.equal(readDynamicSettlement(a+'\n---PDF-LAYOUT---\n'+b),null);
 });
+
+test('browser PDF evidence filter keeps the Pure Energie settlement and meter rows needed by the parser',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const start=html.indexOf('function filterPdfEvidence('),end=html.indexOf('async function pdfToDataUrls(',start);
+ const filter=Function(html.slice(start,end)+';return filterPdfEvidence;')();
+ const summary=filter([
+  'Jaarafrekening 2024/2025',
+  'Verbruikskosten elektriciteit - 100% groen € 178,22',
+  'Af: In rekening gebrachte termijnbedragen € -363,00',
+  'Subtotaal (incl. btw) € -184,78',
+  'Door je te ontvangen € 184,78',
+  'Totaal betaalde termijnbedragen: € 363,00'
+ ]);
+ const meters=filter([
+  'Normaal 1576 (P4) 14-2-2024 2108 (P4) 1-1-2025 322 532',
+  'Laag 1592 (P4) 14-2-2024 2018 (P4) 1-1-2025 322 426',
+  'Teruglevering normaal 0 (P4) 14-2-2024 0 (P4) 1-1-2025 322 0',
+  'Teruglevering Laag 0 (P4) 14-2-2024 0 (P4) 1-1-2025 322 0',
+  'Normaal 2108 (P4) 1-1-2025 2194 (P4) 14-2-2025 44 86',
+  'Laag 2018 (P4) 1-1-2025 2081 (P4) 14-2-2025 44 63',
+  'Teruglevering normaal 0 (P4) 1-1-2025 0 (P4) 14-2-2025 44 0',
+  'Teruglevering Laag 0 (P4) 1-1-2025 0 (P4) 14-2-2025 44 0',
+  'Totaal verbruik 1.107'
+ ]);
+ const p=readDynamicSettlement(summary+'\n---PDF-LAYOUT---\n'+meters);
+ assert.equal(p?.electricity_import_kwh,1107);
+ assert.equal(p?.electricity_net_kwh,1107);
+ assert.equal(p?.total_energy_costs_eur,178.22);
+ assert.equal(p?.advances_paid_eur,363);
+ assert.equal(p?.refund_or_amount_due_eur,184.78);
+});
