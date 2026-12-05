@@ -421,7 +421,7 @@ export function mergeSourceFields(pages) {
     }
   }
   if(!result.billing_period) result.missing_data.push("billing_period");
-  const coveredMeters=overview?sumCoveredElectricityMeters(pages,result.billing_period):null;
+  const coveredMeters=sumCoveredElectricityMeters(pages,result.billing_period);
   if(coveredMeters){
     if(Number.isFinite(result.electricity_net_kwh)&&result.electricity_net_kwh!==coveredMeters.electricity_net_kwh){
       result.electricity_import_kwh=null;result.electricity_feed_in_kwh=null;result.electricity_net_kwh=null;
