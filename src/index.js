@@ -290,7 +290,7 @@ export function extractVerifiedCostRows(text, tariffsOnly=false) {
   if(periods.length!==1)return null;
   const period=periods[0];
   const patterns=[
-    [/^(?:Vermindering energiebelasting|Heffingskorting energiebelasting|Belastingvermindering energiebelasting)\b/i,"reduction"],
+    [/^(?:Vermindering energiebelasting|Heffingskorting energiebelasting|Belastingvermindering energiebelasting|Teruggave energiebelasting)\b/i,"reduction"],
     [/^Terugleverkosten\b/i,"feed_in"],[/^(?:Terugleververgoeding|Vergoeding\s+(?:voor\s+)?teruglevering)\b/i,"feed_in_credit"],
     [/^Distributiesysteembeheer(?:\s*\(transport\))?/i,"network"],
     [/^Energiebelasting\b/i,"tax"],
@@ -367,7 +367,7 @@ export function readBudgetPage(text) {
     const subtotalPattern=commodity==="gas"?/^Totaal gas\s*€/i:/^Totaal elektriciteit\s*€/i;
     const subtotal=one(subtotalPattern);
     if(subtotal===null)continue;
-    const patterns=[[/^(?:Vermindering energiebelasting|Heffingskorting energiebelasting|Belastingvermindering energiebelasting)\b/i,"reduction"],[/^Terugleverkosten\b/i,"feed_in"],[/^(?:Terugleververgoeding|Vergoeding\s+(?:voor\s+)?teruglevering)\b/i,"feed_in_credit"],[/^Netbeheer\s*\(transport\)/i,"network"],[/^Energiebelasting\b/i,"tax"],[/^Vaste leveringskosten\b/i,"fixed"],[commodity==="gas"?/^Gastarief\b/i:/^Elektriciteit\s+(?:normaal\/enkel|normaal|enkel|dal)\s+tarief\b/i,"supply"]];
+    const patterns=[[/^(?:Vermindering energiebelasting|Heffingskorting energiebelasting|Belastingvermindering energiebelasting|Teruggave energiebelasting)\b/i,"reduction"],[/^Terugleverkosten\b/i,"feed_in"],[/^(?:Terugleververgoeding|Vergoeding\s+(?:voor\s+)?teruglevering)\b/i,"feed_in_credit"],[/^Netbeheer\s*\(transport\)/i,"network"],[/^Energiebelasting\b/i,"tax"],[/^Vaste leveringskosten\b/i,"fixed"],[commodity==="gas"?/^Gastarief\b/i:/^Elektriciteit\s+(?:normaal\/enkel|normaal|enkel|dal)\s+tarief\b/i,"supply"]];
     const cost_rows=[],tariff_rows=[];
     for(const line of lines.slice(start+1)){
       if(subtotalPattern.test(line))break;
