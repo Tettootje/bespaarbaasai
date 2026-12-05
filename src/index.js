@@ -341,14 +341,14 @@ export function readBudgetPage(text) {
   for(const layout of [mergedLayout]){
     const hasBudgetBrand=/\bBudget\s+Energie\b|budgetthuis\.nl\/energie/i.test(layout);
     const hasBudgetLayout=/^Netbeheer\s*\(transport\)/im.test(layout)&&/^Vaste leveringskosten\b/im.test(layout)&&/^Totaal\s+(?:elektriciteit|gas)\s*€/im.test(layout);
-    const hasBudgetSummary=/^EINDNOTA$/im.test(layout)&&/^In mindering gebrachte termijnbedragen\b/im.test(layout);
+    const hasBudgetSummary=/^(?:EINDNOTA|Overzicht)$/im.test(layout)&&/^In mindering gebrachte termijnbedragen\b/im.test(layout);
     if(!hasBudgetBrand&&!hasBudgetLayout&&!hasBudgetSummary)return null;
     const supplier=hasBudgetBrand?"Budget Energie":null;
     const money=line=>[...String(line||"").matchAll(/€\s*([−-]?\s*[\d.]+,\d{2,6})(?!\d)/g)].map(m=>Number(m[1].replace(/\s/g,"").replace(/−/g,"-").replace(/\./g,"").replace(",",".")));
     const num=x=>Number(x.replace(/\./g,"").replace(",",".").replace(/−/g,"-"));
     const find=regex=>lines.find(x=>regex.test(x));
     const one=regex=>{const a=money(find(regex));return a.length===1?a[0]:null};
-    if(lines.some(x=>/^EINDNOTA$/i.test(x))){
+    if(lines.some(x=>/^(?:EINDNOTA|Overzicht)$/i.test(x))){
       const electricity=one(/^Leveringskosten elektriciteit\b/i),gas=one(/^Leveringskosten gas\b/i);
       const de=one(/^Korting prijsplafond elektriciteit\b/i),dg=one(/^Korting prijsplafond gas\b/i);
       const refund=one(/^Totaal door u te ontvangen\b/i),due=one(/^Totaal door u te betalen\b/i);
@@ -356,7 +356,7 @@ export function readBudgetPage(text) {
       if(electricity===null||gas===null||advances===null||(refund===null)===(due===null))continue;
       results.push({page_type:"summary",supplier,electricity_total_eur:electricity,gas_total_eur:gas,advances_paid_eur:Math.abs(advances),discount_eur:de!==null&&dg!==null?Math.abs(de)+Math.abs(dg):null,refund_or_amount_due_eur:Math.abs(refund??due),settlement_direction:refund!==null?"refund":"due"});continue;
     }
-    const commodity=lines.some(x=>/^Verbruik Elektriciteit$/i.test(x))?"electricity":lines.some(x=>/^Verbruik Gas$/i.test(x))?"gas":null;
+    const commodity=lines.some(x=>/^Verbruik Elektriciteit$/i.test(x))||lines.some(x=>/^Elektriciteit enkel tarief\b/i.test(x))?"electricity":lines.some(x=>/^Verbruik Gas$/i.test(x))||lines.some(x=>/^Gastarief\b/i.test(x))?"gas":null;
     if(!commodity)continue;
     if(lines.some(x=>/^Prijsplafond$/i.test(x))){results.push({page_type:"other",supplier,cost_rows:[],tariff_rows:[]});continue;}
     const ranges=extractMeterPeriodRanges(layout);
