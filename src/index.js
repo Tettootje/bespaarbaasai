@@ -180,7 +180,7 @@ export function mergeTariffEvidence(rows){
     const tax=/belasting/i.test(label);
     if(!tax&&!/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering|beursprijs|inkoopvergoeding/i.test(label))continue;
     const amount=tax?r.tax:r.supply;
-    if(typeof amount!=="number"||!Number.isFinite(amount)||amount<0||amount>5)continue;
+    if(typeof amount!=="number"||!Number.isFinite(amount)||amount<(r.commodity==="electricity"&&!tax?-5:0)||amount>5)continue;
     const key=JSON.stringify([r.commodity,r.period.trim(),label.toLowerCase(),tax]);
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push({...r,label,period:r.period.trim(),supply:tax?null:amount,tax:tax?amount:null});
@@ -311,7 +311,7 @@ export function extractVerifiedCostRows(text, tariffsOnly=false) {
     if(amounts.length!==2||!/,(\d{2})$/.test(amounts[1].raw)||!amounts.every(x=>Number.isFinite(x.value))){if(tariffsOnly)continue;return null;}
     const amount=amounts[1].value;
     rows.push({commodity,kind:match.kind,period,label:match.label,amount});
-    if(["supply","tax"].includes(match.kind)&&unitPattern.test(line)&&amounts[0].value>=0&&amounts[0].value<=5){
+    if(["supply","tax"].includes(match.kind)&&unitPattern.test(line)&&amounts[0].value>=(commodity==="electricity"&&match.kind==="supply"?-5:0)&&amounts[0].value<=5){
       tariffRows.push({commodity,period,label:match.label,supply:match.kind==="supply"?amounts[0].value:null,tax:match.kind==="tax"?amounts[0].value:null,vat_included:vat,unit,basis:"per_unit"});
     }
   }
@@ -376,7 +376,7 @@ export function readBudgetPage(text) {
       const a=money(line);
       if(a.length!==2||!a.every(Number.isFinite)){cost_rows.length=0;break;}
       cost_rows.push({commodity,kind:match.kind,label:match.label,amount:a[1],period});
-      if(["supply","tax"].includes(match.kind)&&(commodity==="gas"?/\d\s*m(?:³|3|\^3)\s*€/i:/\d\s*kWh\s*€/i).test(line)&&a[0]>=0&&a[0]<=5)tariff_rows.push({commodity,period,label:match.label,supply:match.kind==="supply"?a[0]:null,tax:match.kind==="tax"?a[0]:null,vat_included:/tarief\s+incl\.?\s+btw/i.test(layout)?true:null,unit,basis:"per_unit"});
+      if(["supply","tax"].includes(match.kind)&&(commodity==="gas"?/\d\s*m(?:³|3|\^3)\s*€/i:/\d\s*kWh\s*€/i).test(line)&&a[0]>=(commodity==="electricity"&&match.kind==="supply"?-5:0)&&a[0]<=5)tariff_rows.push({commodity,period,label:match.label,supply:match.kind==="supply"?a[0]:null,tax:match.kind==="tax"?a[0]:null,vat_included:/tarief\s+incl\.?\s+btw/i.test(layout)?true:null,unit,basis:"per_unit"});
     }
     if(!cost_rows.length||cost_rows.reduce((a,x)=>a+Math.round(x.amount*100),0)!==Math.round(subtotal*100))continue;
     const page={supplier,page_type:commodity+"_costs",period,meter_period_ranges:ranges,cost_rows,tariff_rows,pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:subtotal,annual_total_fields:[]};
@@ -554,7 +554,7 @@ export function mergeSourceFields(pages) {
   if(result.total_energy_costs_eur===null && !result.observations.some(x=>x.includes("total_energy_costs_eur")) && Number.isFinite(result.electricity_total_eur) && Number.isFinite(result.gas_total_eur)) result.total_energy_costs_eur=Math.round((result.electricity_total_eur+result.gas_total_eur)*100)/100;
   for(const [commodity,field,unit] of [["electricity","electricity_rate_eur_kwh","kWh"],["gas","gas_rate_eur_m3","m³"]]){
     const supplyLabel=/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering|beursprijs|inkoopvergoeding/i;
-    const usable=r=>r?.commodity===commodity&&r.unit===unit&&r.basis==="per_unit"&&typeof r.period==="string"&&/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/.test(r.period.trim())&&supplyLabel.test(String(r.label||""))&&!/belasting|teruglever|distributie|netbeheer|transport|vaste/i.test(String(r.label||""))&&typeof r.supply==="number"&&r.supply>=0&&r.supply<=5;
+    const usable=r=>r?.commodity===commodity&&r.unit===unit&&r.basis==="per_unit"&&typeof r.period==="string"&&/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/.test(r.period.trim())&&supplyLabel.test(String(r.label||""))&&!/belasting|teruglever|distributie|netbeheer|transport|vaste/i.test(String(r.label||""))&&typeof r.supply==="number"&&r.supply>=(commodity==="electricity"?-5:0)&&r.supply<=5;
     const costPages=pages.filter(p=>p?.page_type===(commodity==="gas"?"gas_costs":"electricity_costs"));
     const tariffs=mergeTariffEvidence(costPages.flatMap(p=>Array.isArray(p.tariff_rows)?p.tariff_rows:[])).filter(usable);
     const values=[...new Set(tariffs.map(r=>r.supply))];
