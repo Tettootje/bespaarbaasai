@@ -539,3 +539,17 @@ test("verified PDF rounding keeps detail costs but rejects larger or unverified 
   assert.equal(a.gas_network_costs_eur,expected);
  }
 });
+
+
+test("recovers annual totals only from complete verified periods",()=>{
+ const period="07-08-2024 tot 07-08-2025";
+ const make=(commodity,range,amount)=>({page_type:commodity+"_costs",period:range,pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:amount,cost_rows:[{commodity,kind:"supply",label:"Leveringskosten",period:range,amount}]});
+ const s={page_type:"summary",billing_period:period};
+ const a=make("electricity","07-08-2024 tot 01-01-2025",100),b=make("electricity","01-01-2025 tot 07-08-2025",200),g=make("gas",period,400);
+ const merged=mergeSourceFields([s,a,b,g]);
+ assert.equal(merged.electricity_total_eur,300);assert.equal(merged.gas_total_eur,400);assert.equal(merged.total_energy_costs_eur,700);
+ assert.equal(mergeSourceFields([s,a,g]).electricity_total_eur,null);
+ assert.equal(mergeSourceFields([s,a,{...b,pdf_cost_rows_verified:false},g]).electricity_total_eur,null);
+ assert.equal(mergeSourceFields([s,a,b,{...b,pdf_cost_subtotal_eur:201},g]).electricity_total_eur,null);
+ assert.equal(mergeSourceFields([{...s,electricity_total_eur:310},a,b,g]).electricity_total_eur,310);
+});

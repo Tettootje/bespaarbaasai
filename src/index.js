@@ -421,6 +421,36 @@ export function mergeSourceFields(pages) {
     }
   }
   if(!result.billing_period) result.missing_data.push("billing_period");
+  // Recover missing annual totals only from verified, non-overlapping cost periods
+  // covering the entire known invoice period. Never replace conflicting source totals.
+  const invoiceRange=normalizeInvoicePeriod(result.billing_period);
+  if(invoiceRange){
+    const time=s=>{const [d,m,y]=s.split("-").map(Number);return Date.UTC(y,m-1,d);};
+    const [start,end]=invoiceRange.split(" tot ").map(time);
+    for(const commodity of ["electricity","gas"]){
+      const field=commodity+"_total_eur";
+      if(result[field]!==null||result.observations.some(x=>x.includes("Tegenstrijdige bronwaarden voor "+field)))continue;
+      const candidates=pages.filter(p=>p?.page_type===commodity+"_costs");
+      const periods=new Map();let invalid=false;
+      for(const p of candidates){
+        const range=normalizeInvoicePeriod(p.cost_period||p.period);
+        if(!range||p.cost_conflict||p.pdf_cost_rows_verified!==true||!Number.isFinite(p.pdf_cost_subtotal_eur)||!Array.isArray(p.cost_rows)||!p.cost_rows.length){invalid=true;break;}
+        const cents=Math.round(p.pdf_cost_subtotal_eur*100);
+        if(!p.cost_rows.every(r=>r?.commodity===commodity&&Number.isFinite(r.amount)&&normalizeInvoicePeriod(r.period)===range)||p.cost_rows.reduce((n,r)=>n+Math.round(r.amount*100),0)!==cents){invalid=true;break;}
+        if(periods.has(range)&&periods.get(range).cents!==cents){invalid=true;break;}
+        const [a,b]=range.split(" tot ").map(time);
+        periods.set(range,{a,b,cents});
+      }
+      const ordered=[...periods.values()].sort((a,b)=>a.a-b.a);
+      if(!invalid&&ordered.length&&ordered[0].a===start&&ordered.at(-1).b===end&&ordered.every((p,i)=>i===0||p.a===ordered[i-1].b)){
+        const calculated=ordered.reduce((n,p)=>n+p.cents,0)/100;
+        const other=result[(commodity==="gas"?"electricity":"gas")+"_total_eur"];
+        if(Number.isFinite(other)&&Number.isFinite(result.total_energy_costs_eur)&&Math.abs(Math.round((calculated+other-result.total_energy_costs_eur)*100))>2)continue;
+        result[field]=calculated;
+        result.observations.push("Jaartotaal "+(commodity==="gas"?"gas":"stroom")+" berekend uit gecontroleerde, aansluitende kostentabellen.");
+      }
+    }
+  }
   const coveredMeters=sumCoveredElectricityMeters(pages,result.billing_period);
   if(coveredMeters){
     if(Number.isFinite(result.electricity_net_kwh)&&result.electricity_net_kwh!==coveredMeters.electricity_net_kwh){
