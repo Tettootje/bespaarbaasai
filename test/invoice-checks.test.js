@@ -35,8 +35,10 @@ test('negative advances, refund amounts and discounts invalidate settlement arit
  assert.equal(statuses({...due,discount_eur:-10})[2],'unknown');
 });
 
-test('negative invoice cost totals cannot pass arithmetic reconciliation',()=>{
- assert.equal(statuses({...a,electricity_total_eur:-178.22,total_energy_costs_eur:-178.22})[1],'unknown');
- assert.equal(statuses({...a,electricity_total_eur:178.22,total_energy_costs_eur:-178.22})[1],'unknown');
- assert.equal(statuses({...a,electricity_only_invoice:false,gas_total_eur:-10})[1],'unknown');
+test('signed invoice totals can reconcile for a genuine credit invoice',()=>{
+ const credit={...a,electricity_import_kwh:1000,electricity_feed_in_kwh:1500,electricity_net_kwh:-500,electricity_total_eur:-50,total_energy_costs_eur:-50,advances_paid_eur:100,discount_eur:0,refund_or_amount_due_eur:150};
+ assert.deepEqual(statuses(credit),['consistent','consistent','consistent']);
+ assert.equal(statuses({...credit,total_energy_costs_eur:50})[1],'conflict');
+ assert.equal(statuses({...credit,refund_or_amount_due_eur:149})[2],'conflict');
+ assert.equal(statuses({...credit,electricity_only_invoice:false,gas_total_eur:100,total_energy_costs_eur:50})[1],'consistent');
 });
