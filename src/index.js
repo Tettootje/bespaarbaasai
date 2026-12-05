@@ -149,11 +149,11 @@ export function extractCostPageEvidence(text){
 }
 
 // An explicit invoice-wide credit is independent of page classification.
-export function readAdvanceEvidence(text){
+export export function readAdvanceEvidence(text){
   if(typeof text!=="string"||text.length>30000)return [];
   const values=[];
   for(const line of text.split(/\r?\n/)){
-    const match=line.trim().match(/^(?:Af:\s*)?(?:In rekening gebrachte termijnbedragen|In mindering gebrachte termijnbedragen|Totaal betaalde voorschotten|Totaal betaalde termijnbedragen)\s*:?\s*(?:[−-]\s*)?€?\s*(?:[−-]\s*)?(\d{1,3}(?:[.\u00a0 ]\d{3})+|\d+),(\d{2})\s*[−-]?\s*$/i);
+    const match=line.trim().match(/^(?:Af:\s*)?(?:In rekening gebracht|In rekening gebrachte termijnbedragen|In mindering gebrachte termijnbedragen|Totaal betaalde voorschotten|Totaal betaalde termijnbedragen)\s*:?\s*(?:[−-]\s*)?€?\s*(?:[−-]\s*)?(\d{1,3}(?:[.\u00a0 ]\d{3})+|\d+),(\d{2})\s*[−-]?\s*$/i);
     if(match){const n=Number(match[1].replace(/[.\s]/g,"")+"."+match[2]);if(Number.isFinite(n))values.push(n);}
   }
   return [...new Set(values)];
