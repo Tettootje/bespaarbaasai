@@ -233,10 +233,10 @@ test('Vandebron gas page survives PDF evidence filtering and keeps inclusive VAT
 });
 
 
-test('Vandebron gas page survives PDF evidence filtering and keeps inclusive VAT totals',()=>{
+test('Vandebron gas periods survive PDF filtering and reconcile to the invoice total',()=>{
  const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
  const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
- const text=[
+ const first=[
   'Periode 1 7-8-2024 tot 1-1-2025',
   'Omschrijving Aantal Prijs excl. BTW Prijs incl. BTW Bedrag excl. BTW Bedrag incl. BTW',
   'Levering gas',
@@ -253,12 +253,39 @@ test('Vandebron gas page survives PDF evidence filtering and keeps inclusive VAT
   '= Totaal gas € 205,94 € 249,18',
   'Waarvan BTW 21% € 205,94 € 43,24'
  ].join('\n');
- const filtered=filter(text.split('\n'));
- assert.match(filtered,/Periode 1 7-8-2024 tot 1-1-2025/);
- assert.match(filtered,/CO, investeringsbijdrage/);
- const page=readPeriodCostTable(filtered);
- assert.equal(page?.pdf_cost_rows_verified,true);
- assert.equal(page?.pdf_cost_subtotal_eur,249.18);
- assert.equal(page?.cost_rows.reduce((sum,row)=>sum+row.amount,0),249.18);
- assert.equal(page?.cost_rows.some(row=>row.label.includes('Waarvan BTW')),false);
+ const second=[
+  'Periode 2 1-1-2025 tot 7-8-2025',
+  'Omschrijving Aantal Prijs excl. BTW Prijs incl. BTW Bedrag excl. BTW Bedrag incl. BTW',
+  'Levering gas',
+  'Enkel 269 m³ € 0,3354 € 0,4059 € 90,23 € 109,18',
+  'Vaste leveringskosten 218 dagen € 0,1970 € 0,2384 € 42,94 € 51,96',
+  'CO, investeringsbijdrage 269 m³ € 0,0047 € 0,0057 € 1,27 € 1,54',
+  'Regiotoeslag 269 m³ € 0,0278 € 0,0337 € 7,48 € 9,05',
+  '+ Totaal levering € 141,92 € 171,73',
+  'Energiebelasting (0 - 1.000) 269 m³ € 0,5782 € 0,6996 € 155,53 € 188,19',
+  'Opslag Duurzame Energie en',
+  'Klimaattransitie (0 - 1.000) 269 m³ € 0,0000 € 0,0000 € 0,00 € 0,00',
+  '+ Totaal overheidsheffingen € 155,53 € 188,19',
+  '+ Netbeheerkosten 218 dagen € 87,33 € 105,67',
+  '= Totaal gas € 384,78 € 465,59',
+  'Waarvan BTW 21% € 384,78 € 80,81'
+ ].join('\n');
+ const p1=readPeriodCostTable(filter(first.split('\n')));
+ const p2=readPeriodCostTable(filter(second.split('\n')));
+ assert.equal(p1?.pdf_cost_rows_verified,true);
+ assert.equal(p1?.pdf_cost_subtotal_eur,249.18);
+ assert.equal(p2?.pdf_cost_rows_verified,true);
+ assert.equal(p2?.pdf_cost_subtotal_eur,465.59);
+ assert.equal(p1.cost_rows.some(row=>row.label.includes('Waarvan BTW')),false);
+ assert.equal(p2.cost_rows.some(row=>row.label.includes('Waarvan BTW')),false);
+ const analysis=mergeSourceFields([{page_type:'summary',gas_total_eur:714.77},p1,p2]);
+ reconcileCostRows(analysis,[p1,p2]);
+ assert.equal(analysis.gas_total_eur,714.77);
+ assert.equal(analysis.gas_rate_eur_m3,0.4059);
+ assert.equal(analysis.gas_supply_costs_eur,175.43);
+ assert.equal(analysis.fixed_gas_costs_eur,86.90);
+ assert.equal(analysis.gas_tax_eur,276.37);
+ assert.equal(analysis.gas_network_costs_eur,176.07);
+ assert.equal(analysis.cost_diagnostics.gas.difference_eur,0);
+ assert.equal(analysis.observations.some(x=>x.includes('detailkosten voor gas')),false);
 });
