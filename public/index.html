@@ -663,7 +663,7 @@ analyzeButton.addEventListener('click',async()=>{
       const candidates=[];
       for(let i=0;i<results.length;i++){
         let data;try{data=typeof results[i]==='string'?JSON.parse(results[i]):results[i];}catch{continue;}
-        if(!data)continue;
+        if(!data||data.pdf_settlement_verified===true)continue;
         const text=typeof pageTexts[i]==='string'?pageTexts[i]:'';
         const rows=Array.isArray(data.cost_rows)?data.cost_rows:[];
         const classifiedCost=['electricity_costs','gas_costs'].includes(data.page_type);
