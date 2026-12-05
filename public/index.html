@@ -651,24 +651,27 @@ analyzeButton.addEventListener('click',async()=>{
       const failure=batch.find(r=>r.status==='rejected');
       if(failure)throw failure.reason;
     }
-    // Retry one electricity and one gas cost page even when the first pass
-    // found some rows: partial tables were previously skipped and then nulled
-    // by the strict reconciliation check. Prefer pages with the richest table.
-    const parsedPages=results.map((value,i)=>({i,data:JSON.parse(value)}));
-    // Retry every unverified cost table, not just the largest electricity
-    // and gas page. A bill can contain multiple contract periods (1/2 and 2/2).
-    const candidates=parsedPages.filter(({i,data})=>{
-      const isCostPage=['electricity_costs','gas_costs'].includes(data.page_type);
-      const hasPdfCostTable=/(?:^|\n)Specificatie\s+(?:Elektriciteit|Gas)\s*(?:\n|$)/i.test(pageTexts[i]||'')&&
-        /(?:^|\n)Kosten\s*\(\s*\d+\s*\/\s*\d+\s*\)/i.test(pageTexts[i]||'')&&
-        /(?:^|\n)Subtotaal\s+(?:elektriciteit|gas)\s*\(/i.test(pageTexts[i]||'');
-      return data.pdf_cost_rows_verified!==true&&
-        (isCostPage||(hasPdfCostTable&&!['summary','meter_readings','advances'].includes(data.page_type)));
-    }).sort((a,b)=>{
-      // Spend the limited retry budget first on missing or conflicting rows.
-      const score=p=>p.data.cost_conflict?3:!Array.isArray(p.data.cost_rows)||!p.data.cost_rows.length?2:1;
-      return score(b)-score(a)||a.i-b.i;
-    }).slice(0,3);
+    function selectCostRetries(results,pageTexts,limit=3){
+      const candidates=[];
+      for(let i=0;i<results.length;i++){
+        let data;try{data=typeof results[i]==='string'?JSON.parse(results[i]):results[i];}catch{continue;}
+        if(!data||data.pdf_cost_rows_verified===true||['summary','meter_readings','advances'].includes(data.page_type))continue;
+        const text=typeof pageTexts[i]==='string'?pageTexts[i]:'';
+        const heading=/(?:^|\n)(?:Kostenoverzicht|Kostenspecificatie|Specificatie|Kosten|Verbruiksoverzicht)\s+(?:elektriciteit|stroom|gas)\b/i.test(text);
+        const total=/(?:^|\n)(?:Subtotaal|Totaal|Totale verbruikskosten)\s+(?:elektriciteit|stroom|gas)\b[^\n]*€/i.test(text);
+        const column=/(?:^|\n)(?:Omschrijving[^\n]*Bedrag|Kosten\s*\(\s*\d+\s*\/\s*\d+\s*\)|kWh\s+Tarief\s+Bedrag)/i.test(text);
+        const rows=Array.isArray(data.cost_rows)?data.cost_rows:[];
+        const classified=['electricity_costs','gas_costs'].includes(data.page_type);
+        if(!classified&&!(heading&&total&&column))continue;
+        const numeric=rows.filter(r=>typeof r?.amount==='number'&&Number.isFinite(r.amount));
+        const subtotal=data.pdf_cost_subtotal_eur;
+        const mismatch=typeof subtotal==='number'&&Number.isFinite(subtotal)&&numeric.length===rows.length&&Math.abs(numeric.reduce((sum,r)=>sum+Math.round(r.amount*100),0)-Math.round(subtotal*100))>2;
+        const score=data.cost_conflict?5:mismatch?4:!rows.length?3:numeric.length!==rows.length?2:1;
+        candidates.push({i,score});
+      }
+      return candidates.sort((a,b)=>b.score-a.score||a.i-b.i).slice(0,Math.max(0,Math.min(3,Number.isInteger(limit)?limit:0)));
+    }
+    const candidates=selectCostRetries(results,pageTexts,3);
     for(const {i} of candidates){
       if(remainingRetries<=0){conversionNotes.push('Extra heranalyse beperkt om ruimte te houden voor het samenvoegen. Controleer ontbrekende kostenregels.');break;}
       remainingRetries--;
