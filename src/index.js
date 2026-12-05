@@ -150,7 +150,7 @@ export function readAdvanceEvidence(text){
   if(typeof text!=="string"||text.length>30000)return [];
   const values=[];
   for(const line of text.split(/\r?\n/)){
-    const match=line.trim().match(/^(?:In mindering gebrachte termijnbedragen|Totaal betaalde voorschotten|Totaal betaalde termijnbedragen)\s*:?\s*(?:[−-]\s*)?€?\s*(?:[−-]\s*)?(\d{1,3}(?:[.\u00a0 ]\d{3})+|\d+),(\d{2})\s*[−-]?\s*$/i);
+    const match=line.trim().match(/^(?:Af:\s*)?(?:In rekening gebrachte termijnbedragen|In mindering gebrachte termijnbedragen|Totaal betaalde voorschotten|Totaal betaalde termijnbedragen)\s*:?\s*(?:[−-]\s*)?€?\s*(?:[−-]\s*)?(\d{1,3}(?:[.\u00a0 ]\d{3})+|\d+),(\d{2})\s*[−-]?\s*$/i);
     if(match){const n=Number(match[1].replace(/[.\s]/g,"")+"."+match[2]);if(Number.isFinite(n))values.push(n);}
   }
   return [...new Set(values)];
@@ -175,7 +175,7 @@ export function mergeTariffEvidence(rows){
     const label=String(r.label||"").trim().replace(/\s+/g," ");
     if(!label||/teruglever|distributie|netbeheer|transport|vaste|vermindering/i.test(label))continue;
     const tax=/belasting/i.test(label);
-    if(!tax&&!/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering/i.test(label))continue;
+    if(!tax&&!/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering|beursprijs|inkoopvergoeding/i.test(label))continue;
     const amount=tax?r.tax:r.supply;
     if(typeof amount!=="number"||!Number.isFinite(amount)||amount<0||amount>5)continue;
     const key=JSON.stringify([r.commodity,r.period.trim(),label.toLowerCase(),tax]);
@@ -407,8 +407,11 @@ export function mergeSourceFields(pages) {
   const result = {observations: [], missing_data: []};
   const overview=verifiedOverview(pages);
   const fields = ["supplier","billing_period","electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3","electricity_total_eur","gas_total_eur","total_energy_costs_eur","advances_paid_eur","discount_eur","refund_or_amount_due_eur","settlement_direction"];
+  const pdfAdvanceValues=[...new Set(pages.flatMap(p=>Array.isArray(p?.pdf_advance_amounts)?p.pdf_advance_amounts.filter(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0):[]))];
   for (const field of fields) {
     if (field==="billing_period") continue;
+    // Explicit, deduplicated PDF evidence outranks conflicting page-level AI guesses.
+    if(field==="advances_paid_eur"&&pdfAdvanceValues.length===1){result[field]=pdfAdvanceValues[0];continue;}
     if(overview&&["electricity_total_eur","gas_total_eur","total_energy_costs_eur"].includes(field)){result[field]=overview[field];continue;}
     const valid = v => ["supplier","settlement_direction"].includes(field) ? typeof v === "string" && v.trim() !== "" : typeof v === "number" && Number.isFinite(v);
     const explicit = pages.filter(p=>p && (p.page_type==="summary" || (Array.isArray(p.annual_total_fields) && p.annual_total_fields.includes(field))) && valid(p[field]));
@@ -421,9 +424,15 @@ export function mergeSourceFields(pages) {
   const newAdvances=[...new Set(pages.flatMap(p=>Array.isArray(p?.pdf_new_monthly_advances)?p.pdf_new_monthly_advances.filter(n=>Number.isFinite(n)&&n>=0&&n<=100000):[]))];
   result.new_monthly_advance_eur=newAdvances.length===1?newAdvances[0]:null;
   if(newAdvances.length>1)result.observations.push("Tegenstrijdige nieuwe termijnbedragen; controleer de factuur.");
-  const pdfAdvances=[...new Set(pages.flatMap(p=>Array.isArray(p?.pdf_advance_amounts)?p.pdf_advance_amounts.filter(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0):[]))];
+  const hasElectricityEvidence=pages.some(p=>p?.pdf_has_electricity_evidence===true||p?.page_type==="electricity_costs"||p?.cost_rows?.some?.(r=>r?.commodity==="electricity"));
+  const hasGasEvidence=pages.some(p=>p?.pdf_has_gas_evidence===true||p?.page_type==="gas_costs"||Number.isFinite(p?.gas_m3)||Number.isFinite(p?.gas_total_eur)||p?.cost_rows?.some?.(r=>r?.commodity==="gas")||p?.tariff_rows?.some?.(r=>r?.commodity==="gas"));
+  result.electricity_only_invoice=hasElectricityEvidence&&!hasGasEvidence;
+  if(result.electricity_only_invoice){
+    result.missing_data=result.missing_data.filter(field=>!["gas_m3","gas_total_eur"].includes(field));
+    if(result.total_energy_costs_eur===null&&Number.isFinite(result.electricity_total_eur))result.total_energy_costs_eur=result.electricity_total_eur;
+  }
+  const pdfAdvances=pdfAdvanceValues;
   if(pdfAdvances.length===1){
-    if(result.advances_paid_eur!==null&&result.advances_paid_eur!==pdfAdvances[0])result.observations.push("Het voorschotbedrag uit de PDF-tekst wijkt af van de AI-uitlezing. Controleer de originele factuur.");
     result.advances_paid_eur=pdfAdvances[0];
     result.observations.push("Betaalde voorschotten rechtstreeks uit de factuurtekst overgenomen.");
   }else if(pdfAdvances.length>1){
@@ -503,7 +512,7 @@ export function mergeSourceFields(pages) {
   }
   if(result.total_energy_costs_eur===null && !result.observations.some(x=>x.includes("total_energy_costs_eur")) && Number.isFinite(result.electricity_total_eur) && Number.isFinite(result.gas_total_eur)) result.total_energy_costs_eur=Math.round((result.electricity_total_eur+result.gas_total_eur)*100)/100;
   for(const [commodity,field,unit] of [["electricity","electricity_rate_eur_kwh","kWh"],["gas","gas_rate_eur_m3","m³"]]){
-    const supplyLabel=/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering/i;
+    const supplyLabel=/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering|beursprijs|inkoopvergoeding/i;
     const usable=r=>r?.commodity===commodity&&r.unit===unit&&r.basis==="per_unit"&&typeof r.period==="string"&&/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/.test(r.period.trim())&&supplyLabel.test(String(r.label||""))&&!/belasting|teruglever|distributie|netbeheer|transport|vaste/i.test(String(r.label||""))&&typeof r.supply==="number"&&r.supply>=0&&r.supply<=5;
     const costPages=pages.filter(p=>p?.page_type===(commodity==="gas"?"gas_costs":"electricity_costs"));
     const tariffs=mergeTariffEvidence(costPages.flatMap(p=>Array.isArray(p.tariff_rows)?p.tariff_rows:[])).filter(usable);
@@ -770,6 +779,9 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         }
         const applyPdfEvidence = analysis => {
           if(!mergeOnly){
+            const evidenceText=(Array.isArray(body.pageTexts)?body.pageTexts:[]).filter(v=>typeof v==="string").join("\n");
+            analysis.pdf_has_electricity_evidence=/Verbruiksoverzicht\s+elektriciteit|Meterstanden(?: en verbruiken)?\s+elektriciteit|Meterstanden\s+elektriciteit\s+en\s+gas|Specificatie\s+elektriciteit|Verbruikskosten\s+elektriciteit|Levering\s+elektriciteit/i.test(evidenceText)||analysis.page_type==="electricity_costs";
+            analysis.pdf_has_gas_evidence=/Verbruiksoverzicht\s+gas|Meterstanden(?: en verbruiken)?\s+gas|Meterstanden\s+elektriciteit\s+en\s+gas|Specificatie\s+gas|Verbruikskosten\s+gas|Gasverbruik|Gastarief|Levering\s+gas|Gas\s+afgenomen/i.test(evidenceText)||analysis.page_type==="gas_costs";
             const amounts=[...new Set((Array.isArray(body.pageTexts)?body.pageTexts:[]).flatMap(readNewMonthlyAdvance))];
             analysis.pdf_new_monthly_advances=amounts;
             analysis.new_monthly_advance_eur=amounts.length===1?amounts[0]:null;
