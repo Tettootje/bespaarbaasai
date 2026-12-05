@@ -562,3 +562,14 @@ test("gas retry does not confuse distinct supply surcharges with the base tariff
  assert.equal(combineRetryRows(page,{...page,cost_rows:[...rows].reverse()}).cost_conflict,false);
  assert.equal(combineRetryRows(page,{...page,cost_rows:[{...rows[0],label:"Gastarief",amount:101},...rows.slice(1)]}).cost_conflict,true);
 });
+
+test("verified line rounding survives final reconciliation without changing source amounts",()=>{
+ const page={page_type:"gas_costs",pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:80.01,cost_rows:[row("gas","supply",60),row("gas","network",20)]};
+ const a=reconcileCostRows({gas_total_eur:80.01},[page]);
+ assert.equal(a.gas_network_costs_eur,20);
+ assert.equal(a.gas_supply_costs_eur,60);
+ assert.equal(a.gas_total_eur,80.01);
+ assert.ok(a.observations.some(x=>x.includes("afrondingsverschil")));
+ assert.equal(reconcileCostRows({gas_total_eur:80.03},[page]).gas_network_costs_eur,null);
+ assert.equal(reconcileCostRows({gas_total_eur:80.01},[{...page,pdf_cost_rows_verified:false}]).gas_network_costs_eur,null);
+});
