@@ -45,3 +45,19 @@ test('different valid tariff periods remain separate',()=>{
  assert.equal(merged.length,2);
  assert.deepEqual(merged.map(x=>x.supply),[-0.025,0.18]);
 });
+
+test('final validation rejects malformed tariff metadata and empty price rows',()=>{
+ const result=validateAnalysis({tariff_rows:[
+  row,
+  {...row,period:'31-02-2025 tot 01-03-2025'},
+  {...row,unit:'m³'},
+  {...row,basis:'per_month'},
+  {...row,supply:null},
+  {...row,supply:0.1,tax:0.2,period:'01-01-2025 tot 01-01-2026'}
+ ]});
+ assert.deepEqual(result.tariff_rows,[row]);
+});
+test('final validation permits an explicitly unknown tariff period but not malformed dates',()=>{
+ const result=validateAnalysis({tariff_rows:[{...row,period:null},{...row,period:'32-01-2025 tot 01-01-2026'}]});
+ assert.deepEqual(result.tariff_rows,[{...row,period:null}]);
+});
