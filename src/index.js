@@ -379,6 +379,15 @@ export function extractMeterPeriodRanges(text) {
     .filter(range=>validDate(range.start)&&validDate(range.end));
 }
 
+export function readNewMonthlyAdvance(text){
+  if(typeof text!=="string"||text.length>30000)return [];
+  return [...new Set(text.split(/\r?\n/).flatMap(line=>{
+    const m=line.trim().match(/^(?:(?:Je|Uw) )?nieuw(?:e)? (?:termijnbedrag|voorschotbedrag)(?: per maand)?\s*:?\s*€\s*(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})(?:\s+per maand)?$/i);
+    if(!m)return [];
+    const amount=Number(m[1].replace(/\./g,"")+"."+m[2]);
+    return Number.isFinite(amount)&&amount<=100000?[amount]:[];
+  }))];
+}
 export function mergeSourceFields(pages) {
   const result = {observations: [], missing_data: []};
   const overview=verifiedOverview(pages);
@@ -394,6 +403,9 @@ export function mergeSourceFields(pages) {
     if(values.length>1) result.observations.push("Tegenstrijdige bronwaarden voor "+field+".");
     if(result[field]===null) result.missing_data.push(field);
   }
+  const newAdvances=[...new Set(pages.flatMap(p=>Array.isArray(p?.pdf_new_monthly_advances)?p.pdf_new_monthly_advances.filter(n=>Number.isFinite(n)&&n>=0&&n<=100000):[]))];
+  result.new_monthly_advance_eur=newAdvances.length===1?newAdvances[0]:null;
+  if(newAdvances.length>1)result.observations.push("Tegenstrijdige nieuwe termijnbedragen; controleer de factuur.");
   const pdfAdvances=[...new Set(pages.flatMap(p=>Array.isArray(p?.pdf_advance_amounts)?p.pdf_advance_amounts.filter(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0):[]))];
   if(pdfAdvances.length===1){
     if(result.advances_paid_eur!==null&&result.advances_paid_eur!==pdfAdvances[0])result.observations.push("Het voorschotbedrag uit de PDF-tekst wijkt af van de AI-uitlezing. Controleer de originele factuur.");
@@ -742,6 +754,11 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           }
         }
         const applyPdfEvidence = analysis => {
+          if(!mergeOnly){
+            const amounts=[...new Set((Array.isArray(body.pageTexts)?body.pageTexts:[]).flatMap(readNewMonthlyAdvance))];
+            analysis.pdf_new_monthly_advances=amounts;
+            analysis.new_monthly_advance_eur=amounts.length===1?amounts[0]:null;
+          }
           const values = [...new Set(pdfAdvanceEvidence.map(e=>e.amount))];
           if (!values.length) return analysis;
           analysis.pdf_advance_amounts=values;
@@ -761,11 +778,11 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         if (pageOnly && !retryCosts && Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string") {
           const pageEvidence=body.pageTexts[0];
           const settlement=readDynamicSettlement(pageEvidence);
-          if(settlement)return json({pageResult:JSON.stringify(settlement),revision:"production-15"});
+          if(settlement)return json({pageResult:JSON.stringify(applyPdfEvidence(settlement)),revision:"production-15"});
           const overview=readPeriodOverview(pageEvidence);
-          if(overview)return json({pageResult:JSON.stringify(overview),revision:"production-13"});
+          if(overview)return json({pageResult:JSON.stringify(applyPdfEvidence(overview)),revision:"production-13"});
           const periodTable=readPeriodCostTable(pageEvidence)||readDynamicElectricityTable(pageEvidence);
-          if(periodTable)return json({pageResult:JSON.stringify(periodTable),revision:"production-14"});
+          if(periodTable)return json({pageResult:JSON.stringify(applyPdfEvidence(periodTable)),revision:"production-14"});
           const budget=readBudgetPage(pageEvidence);
           if(budget)return json({pageResult:JSON.stringify(applyPdfEvidence(budget)),revision:"production-12"});
           const verified=extractVerifiedCostRows(pageEvidence);
