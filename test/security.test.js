@@ -28,3 +28,16 @@ test('interrupted upload returns a controlled validation error and releases stre
  assert.deepEqual(await readJsonBodyLimited(request,100),{error:'invalid'});
  assert.equal(request.body.locked,false);
 });
+
+test('bounded JSON reader rejects invalid UTF-8 rather than replacing bytes',async()=>{
+ const body=new Uint8Array([0x7b,0x22,0x78,0x22,0x3a,0xff,0x7d]);
+ const request=new Request('https://example.test',{method:'POST',body});
+ assert.deepEqual(await readJsonBodyLimited(request,100),{error:'invalid'});
+});
+test('security headers preserve existing response metadata',()=>{
+ const response=addStaticSecurityHeaders(new Response('asset',{status:201,headers:{'cache-control':'public, max-age=60','content-type':'text/plain'}}));
+ assert.equal(response.status,201);
+ assert.equal(response.headers.get('cache-control'),'public, max-age=60');
+ assert.equal(response.headers.get('content-type'),'text/plain');
+ assert.equal(response.headers.get('x-frame-options'),'DENY');
+});
