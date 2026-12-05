@@ -630,7 +630,7 @@ export function reconcileCostRows(analysis, pages) {
     if(invalid) reasons.push("tegenstrijdige heranalyse");
     for (const row of rows) {
       const kind = inferKind(row,commodity);
-      if (!kind || typeof row.amount !== "number" || !Number.isFinite(row.amount) || Math.abs(row.amount)>1e7 || typeof row.period !== "string" || !row.period.trim() || typeof row.label !== "string" || !row.label.trim()) {
+      if (!kind || typeof row.amount !== "number" || !Number.isFinite(row.amount) || Math.abs(row.amount)>1e7 || typeof row.period !== "string" || !validPeriod(row.period) || typeof row.label !== "string" || !row.label.trim()) {
         invalid=true;
         reasons.push("ongeldige regel op pagina "+(row._page||"?")+": "+String(row.label||"zonder omschrijving")+" ("+String(row.kind||"onbekend")+", bedrag "+String(row.amount)+", periode "+String(row.period)+")");
         continue;
