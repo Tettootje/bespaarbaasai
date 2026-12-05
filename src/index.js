@@ -1,3 +1,4 @@
+import {readDynamicElectricityTable} from './dynamic-electricity-table.js';
 import {readPeriodCostTable,readPeriodMeterData,sumCoveredElectricityMeters} from "./period-cost-table.js";
 import {readPeriodOverview,normalizeInvoicePeriod,verifiedOverview} from "./period-overview.js";
 const MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
@@ -745,7 +746,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           const pageEvidence=body.pageTexts[0];
           const overview=readPeriodOverview(pageEvidence);
           if(overview)return json({pageResult:JSON.stringify(overview),revision:"production-13"});
-          const periodTable=readPeriodCostTable(pageEvidence);
+          const periodTable=readPeriodCostTable(pageEvidence)||readDynamicElectricityTable(pageEvidence);
           if(periodTable)return json({pageResult:JSON.stringify(periodTable),revision:"production-14"});
           const budget=readBudgetPage(pageEvidence);
           if(budget)return json({pageResult:JSON.stringify(applyPdfEvidence(budget)),revision:"production-12"});
@@ -801,7 +802,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
             if(/Btw[- ]specificatie/i.test(pageText)){parsed.page_type="other";parsed.cost_rows=[];parsed.tariff_rows=[];}
             else {const costEvidence=extractCostPageEvidence(pageText);if(costEvidence){parsed.page_type=costEvidence.page_type;parsed.period=costEvidence.period;parsed.cost_period=costEvidence.period;if(Array.isArray(parsed.cost_rows))parsed.cost_rows=parsed.cost_rows.map(row=>({...row,period:costEvidence.period}));if(Array.isArray(parsed.tariff_rows))parsed.tariff_rows=parsed.tariff_rows.map(row=>({...row,period:costEvidence.period}));}}
           }
-          const verifiedCosts=pageText?(readPeriodCostTable(pageText)||extractVerifiedCostRows(pageText)):null;
+          const verifiedCosts=pageText?(readPeriodCostTable(pageText)||readDynamicElectricityTable(pageText)||extractVerifiedCostRows(pageText)):null;
           if(verifiedCosts)Object.assign(parsed,verifiedCosts);
           else if(pageText){const directTariffs=extractVerifiedCostRows(pageText,true)?.tariff_rows||[];if(directTariffs.length)parsed.tariff_rows=mergeTariffEvidence([...(Array.isArray(parsed.tariff_rows)?parsed.tariff_rows:[]),...directTariffs]);}
           if(!retryCosts){const meterRanges=extractMeterPeriodRanges(pageText);if(meterRanges.length){parsed.meter_period_ranges=meterRanges;if(!/^\s*(?:Leveringskosten|Kosten)\b/im.test(pageText))parsed.page_type="meter_readings";}}
