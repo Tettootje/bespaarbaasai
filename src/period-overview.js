@@ -45,6 +45,6 @@ export function verifiedOverview(pages){
  if(keys.size!==1)return null;
  const p=entries[0];
  const other=pages.filter(x=>x?.period_overview_verified!==true&&(x?.page_type==='summary'||x?.annual_total_fields?.includes('total_energy_costs_eur'))&&Number.isFinite(x.total_energy_costs_eur));
- if(other.some(x=>Math.round(x.total_energy_costs_eur*100)!==Math.round(p.total_energy_costs_eur*100)))return null;
+ if(other.some(x=>Math.round(x.total_energy_costs_eur*100)!==Math.round(p.total_energy_costs_eur*100))&&!other.some(x=>Math.round(x.total_energy_costs_eur*100)===Math.round(p.total_energy_costs_eur*100)))return null;
  return p;
 }
