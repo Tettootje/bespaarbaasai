@@ -42,7 +42,7 @@
 <section class="section soft" id="hoe"><div class="wrap"><div class="heading"><div class="kicker">Eenvoudig beginnen</div><h2>Zo werkt Bespaarbaas AI</h2><p>Van een onduidelijke rekening naar een helder overzicht.</p></div><div class="steps"><div class="step"><div class="num">1</div><h3>Upload je rekening</h3><p class="muted">Upload een PDF, foto of screenshot en controleer daarna de uitgelezen gegevens.</p></div><div class="step"><div class="num">2</div><h3>Laat de rekening uitleggen</h3><p class="muted">De AI leest de rekening uit en zet de belangrijkste gegevens overzichtelijk op een rij.</p></div><div class="step"><div class="num">3</div><h3>Bekijk bespaarkansen</h3><p class="muted">Ontvang uitleg en mogelijke aandachtspunten.</p></div></div></div></section>
 
 <section class="section" id="upload"><div class="wrap"><div class="heading"><div class="kicker">Eerste werkende analyse</div><h2>Analyseer je energierekening</h2><p>Upload een energierekening als PDF, foto of screenshot. Bespaarbaas AI haalt de zichtbare gegevens eruit en legt ze uit.</p></div>
-<div class="panel"><h3>Upload je energierekening</h3><p class="muted">PDF, foto's (JPG, PNG, WebP, TIFF, HEIC/HEIF), Word (DOCX), Excel (XLS/XLSX), ODS, PowerPoint (PPTX), OpenDocument (ODT), RTF, CSV, TXT, EML, HTML, JSON en XML/UBL. Maximaal 10 MB per bestand en 9 pagina's in totaal. Gebruik alleen bestanden van dezelfde rekening. Bij bewegende afbeeldingen wordt één beeld gelezen.</p>
+<div class="panel"><h3>Upload je energierekening</h3><p class="muted">PDF, foto's (JPG, PNG, WebP, TIFF, HEIC/HEIF), Word (DOCX), Excel (XLS/XLSX), ODS, PowerPoint (PPTX), OpenDocument (ODT), RTF, CSV, TXT, EML, HTML, JSON en XML/UBL. Maximaal 10 MB per bestand en 11 pagina's in totaal. Gebruik alleen bestanden van dezelfde rekening. Bij bewegende afbeeldingen wordt één beeld gelezen.</p>
 <label class="drop" id="drop"><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.bmp,.gif,.avif,.heic,.heif,.tif,.tiff,.docx,.xls,.xlsx,.ods,.csv,.txt,.eml,.xml,.ubl,.rtf,.odt,.pptx,.html,.htm,.json,.md" multiple><div style="font-size:32px">📄</div><strong>Klik om een bestand te kiezen</strong><span>Of sleep je PDF of foto hierheen</span></label>
 <div class="fileinfo" id="info"></div>
 <label class="analysis-consent"><input id="consent" type="checkbox"><span>Ik geef toestemming om de rekeningafbeeldingen en relevante factuurtekst naar Cloudflare te sturen voor de aangevraagde analyse, zo nodig met Workers AI. Maak vooraf een kopie en verwijder onnodige persoonsgegevens, zoals je naam, adres, klantnummer en IBAN. Laat de verbruiks- en kostengegevens zichtbaar.</span></label>
@@ -69,7 +69,7 @@ let selectedFiles=[];
 function showError(message){errorBox.textContent=message;errorBox.style.display='block';}
 function hideError(){errorBox.textContent='';errorBox.style.display='none';}
 function refreshButton(){analyzeButton.disabled=!(selectedFiles.length>0 && consent.checked);}
-const MAX_UPLOAD_PAGES=9;
+const MAX_UPLOAD_PAGES=11;
 const MAX_UPLOAD_BYTES=10*1024*1024;
 function uploadKind(file){
   const ext=String(file.name||'').split('.').pop().toLowerCase();
@@ -79,7 +79,7 @@ function uploadKind(file){
   return null;
 }
 function validateUploadFiles(files){
-  if(files.length>MAX_UPLOAD_PAGES)return 'Selecteer maximaal 9 bestanden tegelijk.';
+  if(files.length>MAX_UPLOAD_PAGES)return 'Selecteer maximaal 11 bestanden tegelijk.';
   for(const file of files){
     if(!uploadKind(file))return 'Dit bestandstype wordt nog niet ondersteund: '+file.name+'. Kies PDF, een foto of een ondersteund document.';
     if(file.size===0)return file.name+' is leeg.';
@@ -208,7 +208,7 @@ async function pdfToDataUrls(file,remaining=MAX_UPLOAD_PAGES){
   const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
   const pages=[],pageTexts=[],textDiagnostics=[];
   try{
-  if(pdf.numPages>remaining)throw new Error('De geselecteerde bestanden bevatten samen meer dan 9 pagina’s. Kies maximaal 9 pagina’s van dezelfde rekening. Er is nog geen AI-analyse gestart.');
+  if(pdf.numPages>remaining)throw new Error('De geselecteerde bestanden bevatten samen meer dan 11 pagina’s. Kies maximaal 9 pagina’s van dezelfde rekening. Er is nog geen AI-analyse gestart.');
   for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
     const page=await pdf.getPage(pageNumber);
     // Send only narrowly relevant evidence lines, never the full PDF text layer or personal details.
@@ -497,7 +497,7 @@ analyzeButton.addEventListener('click',async()=>{
     const {convertFile}=await import('/invoice-formats.js');
     for(const file of files){
       const remaining=MAX_UPLOAD_PAGES-pages.length;
-      if(remaining<=0)throw new Error('Meer dan 9 analysepagina’s. Er is nog geen AI-analyse gestart.');
+      if(remaining<=0)throw new Error('Meer dan 11 analysepagina’s. Er is nog geen AI-analyse gestart.');
       statusBox.textContent='Bestand wordt voorbereid: '+file.name;
       const converted=await convertFile(file,remaining,{image:imageToDataUrl,pdf:pdfToDataUrls});
       pages.push(...converted.pages);pageTexts.push(...converted.pageTexts);
