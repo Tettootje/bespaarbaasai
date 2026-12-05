@@ -1,3 +1,7 @@
+export function needsGasOcr(value){
+ const text=String(value||"");
+ return /(?:^|\n)\s*=?\s*Totaal gas\b/im.test(text)&&/omschrijving|enkel|regiotoeslag/i.test(text)&&!completeDualVatGas(text);
+}
 export function completeDualVatGas(value){
  const lines=String(value||"").split(/\r?\n/);
  const money=l=>[...l.matchAll(/€\s*[-−]?\s*\d[\d.]*,\d{2,6}/g)].length;
@@ -17,7 +21,7 @@ export async function recognizeMissingPages(pages,pageTexts,{
      typeof createWorker!=="function"||typeof filterText!=="function"){
     throw new TypeError("Ongeldige OCR-invoer.");
   }
-  const missing=pages.map((_,i)=>i).filter(i=>!String(pageTexts[i]||"").trim());
+  const missing=pages.map((_,i)=>i).filter(i=>!String(pageTexts[i]||"").trim()||needsGasOcr(pageTexts[i]));
   if(!missing.length)return {success:0,failed:0,workerCount:0};
   const limit=Math.max(1,Math.min(2,Math.floor(Number(concurrency)||1),missing.length));
   const created=await Promise.allSettled(
@@ -53,7 +57,8 @@ export async function recognizeMissingPages(pages,pageTexts,{
             try{await worker.setParameters?.({tessedit_pageseg_mode:3});}catch{}
           }
         }
-        pageTexts[index]=filtered;
+        const previous=String(pageTexts[index]||"").trim();
+        pageTexts[index]=[...new Set([previous,filtered].filter(Boolean))].join("\n---PDF-LAYOUT---\n");
         if(String(pageTexts[index]||"").trim())success++;else failed++;
       }catch{failed++;}
     }
