@@ -22,7 +22,7 @@ async function library(name){
 export const extension=name=>String(name||"").split(".").pop().toLowerCase();
 export function checkPageCount(count,remaining){
  if(!Number.isInteger(count)||count<1)throw Error("Geen leesbare pagina's gevonden.");
- if(count>remaining)throw Error("De bestanden bevatten samen meer dan 9 analysepagina's. Er is nog geen AI-analyse gestart.");
+ if(count>remaining)throw Error("De bestanden bevatten samen meer dan 11 analysepagina's. Er is nog geen AI-analyse gestart.");
 }
 export function checkZip(buffer){
  const v=new DataView(buffer);let end=-1;
