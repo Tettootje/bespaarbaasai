@@ -347,7 +347,7 @@ export function readBudgetPage(text) {
     const money=line=>[...String(line||"").matchAll(/€\s*([−-]?\s*[\d.]+,\d{2,6})(?!\d)/g)].map(m=>Number(m[1].replace(/\s/g,"").replace(/−/g,"-").replace(/\./g,"").replace(",",".")));
     const num=x=>Number(x.replace(/\./g,"").replace(",",".").replace(/−/g,"-"));
     const find=regex=>lines.find(x=>regex.test(x));
-    const one=regex=>{const a=money(find(regex));return a.length===1?a[0]:null};
+    const one=regex=>{const matches=lines.filter(x=>regex.test(x)).map(money);if(!matches.length||matches.some(a=>a.length!==1||!Number.isFinite(a[0])))return null;const values=[...new Set(matches.map(a=>a[0]))];return values.length===1?values[0]:null};
     if(lines.some(x=>/^(?:EINDNOTA|Overzicht)$/i.test(x))){
       const electricity=one(/^Leveringskosten elektriciteit\b/i),gas=one(/^Leveringskosten gas\b/i);
       const de=one(/^Korting prijsplafond elektriciteit\b/i),dg=one(/^Korting prijsplafond gas\b/i);
@@ -565,7 +565,7 @@ export function mergeSourceFields(pages) {
     const values=[...new Set(tariffs.map(r=>r.supply))];
     const incomplete=costPages.some(p=>{
       if(!Array.isArray(p.cost_rows)||!p.cost_rows.length)return true;
-      return p.cost_rows.some(r=>r?.commodity===commodity&&r.kind==="supply"&&r.amount!==0&&!/CO[₂2]|bijdrage|regiotoeslag|toeslag|vaste|teruglever/i.test(String(r.label||""))&&!(Array.isArray(p.tariff_rows)&&p.tariff_rows.map(canonicalTariff).some(t=>usable(t)&&t.period.trim()===String(r.period||"").trim())));
+      return p.cost_rows.some(r=>r?.commodity===commodity&&r.kind==="supply"&&r.amount!==0&&!/CO[₂2]|bijdrage|regiotoeslag|toeslag|vaste|teruglever/i.test(String(r.label||""))&&!(Array.isArray(p.tariff_rows)&&p.tariff_rows.map(canonicalTariff).some(t=>usable(t)&&normalizeInvoicePeriod(t.period)===normalizeInvoicePeriod(r.period))));
     });
     result[field]=values.length===1&&!incomplete?values[0]:null;
     result[field+"_status"]=values.length>1?"multiple":incomplete?"incomplete":values.length===1?"single":"unknown";
