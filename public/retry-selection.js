@@ -19,12 +19,15 @@ export function selectInvoiceRetries(results,pageTexts,limit=3){
   const hasMeterEvidence=data.page_type==='meter_readings'||/meterstanden|meterstand|telwerk|meterwissel|verbruiksoverzicht\s+(?:elektriciteit|gas)|afgenomen\s+kwh|teruggeleverd\s+kwh/i.test(text);
   if(hasMeterEvidence&&!classifiedCost&&data.page_type!=='advances'){
    const ranges=Array.isArray(data.meter_period_ranges)?data.meter_period_ranges:[];
-   const hasElectricity=/elektriciteit|stroom|afgenomen|teruggeleverd/i.test(text);
-   const hasGas=/gas|m³/i.test(text);
-   const missing=(!ranges.length?2:0)||(hasElectricity&&![data.electricity_import_kwh,data.electricity_feed_in_kwh,data.electricity_net_kwh].some(v=>typeof v==='number'))?1:0;
+   const hasImport=/afgenomen|afname|verbruik stroom/i.test(text);
+   const hasFeed=/teruggeleverd|teruglevering/i.test(text);
+   const hasNet=/netto stroom/i.test(text);
+   const hasGas=/gasverbruik|gas afgenomen|m³/i.test(text);
+   const missingRanges=ranges.length===0;
+   const missingElectricity=(hasImport&&typeof data.electricity_import_kwh!=='number')||(hasFeed&&typeof data.electricity_feed_in_kwh!=='number')||(hasNet&&typeof data.electricity_net_kwh!=='number');
    const missingGas=hasGas&&typeof data.gas_m3!=='number';
    const mismatch=typeof data.electricity_import_kwh==='number'&&typeof data.electricity_feed_in_kwh==='number'&&typeof data.electricity_net_kwh==='number'&&Math.abs(data.electricity_import_kwh-data.electricity_feed_in_kwh-data.electricity_net_kwh)>1;
-   if(missing||missingGas||mismatch)candidates.push({i,mode:'retry_meter',score:mismatch?9:missing+(missingGas?2:0)+4});
+   if(missingRanges||missingElectricity||missingGas||mismatch)candidates.push({i,mode:'retry_meter',score:mismatch?9:(missingRanges?2:0)+(missingElectricity?2:0)+(missingGas?2:0)+4});
   }
   const settlementEvidence=/in rekening gebrachte termijnbedragen|in mindering gebrachte termijnbedragen|totaal betaalde termijnbedragen|betaalde voorschotten|te ontvangen|terug te ontvangen|bij te betalen|eindafrekening|eindsaldo|terugbetaling|terugstorting/i.test(text);
   if(settlementEvidence&&!classifiedCost&&data.page_type!=='meter_readings'){
