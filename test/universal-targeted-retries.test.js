@@ -78,3 +78,26 @@ test('verified PDF settlement data is immutable under redundant settlement retry
  const retry={page_type:'summary',total_energy_costs_eur:999,advances_paid_eur:0,refund_or_amount_due_eur:0,settlement_direction:'due'};
  assert.equal(combineRetryFields(original,retry,'settlement'),original);
 });
+
+test('conflicting retry values remain unknown rather than replacing original evidence',()=>{
+ const original={page_type:'summary',advances_paid_eur:900,refund_or_amount_due_eur:100,settlement_direction:'refund',annual_total_fields:['advances_paid_eur']};
+ const retry={page_type:'summary',advances_paid_eur:800,refund_or_amount_due_eur:100,settlement_direction:'refund'};
+ const merged=combineRetryFields(original,retry,'settlement');
+ assert.equal(merged.advances_paid_eur,null);
+ assert.equal(merged.refund_or_amount_due_eur,100);
+ assert.ok(merged.retry_conflict_fields.includes('advances_paid_eur'));
+ assert.ok(!merged.annual_total_fields.includes('advances_paid_eur'));
+ assert.equal(combineRetryFields(merged,retry,'settlement').advances_paid_eur,null);
+});
+test('invalid meter ranges cannot establish annual totals',()=>{
+ const original={page_type:'other',billing_period:'01-01-2025 tot 01-01-2026'};
+ const retry={page_type:'meter_readings',electricity_import_kwh:100,meter_period_ranges:[{start:'01-01-2025',end:'01-01-2026'},{start:'31-02-2025',end:'01-03-2025'}]};
+ assert.ok(!combineRetryFields(original,retry,'meter').annual_total_fields?.includes('electricity_import_kwh'));
+});
+test('conflicting billing periods cannot establish annual meter totals',()=>{
+ const original={page_type:'other',billing_period:'01-01-2025 tot 01-01-2026'};
+ const retry={page_type:'meter_readings',billing_period:'01-02-2025 tot 01-02-2026',electricity_import_kwh:100,meter_period_ranges:[{start:'01-02-2025',end:'01-02-2026'}]};
+ const merged=combineRetryFields(original,retry,'meter');
+ assert.equal(merged.billing_period,null);
+ assert.ok(!merged.annual_total_fields?.includes('electricity_import_kwh'));
+});
