@@ -28,7 +28,7 @@ test('settlement pages are retried for missing or inconsistent payment data',()=
  assert.deepEqual(selectInvoiceRetries(pages,texts).map(x=>[x.i,x.mode]),[[1,'retry_settlement'],[2,'retry_settlement']]);
 });
 test('a page gets one highest-priority retry and request count stays capped',()=>{
- const pages=[{page_type:'summary',cost_rows:[],total_energy_costs_eur:100,advances_paid_eur:200,refund_or_amount_due_eur:100,settlement_direction:'refund'}];
+ const pages=[{page_type:'summary',cost_rows:[],total_energy_costs_eur:100,advances_paid_eur:200,refund_or_amount_due_eur:99,settlement_direction:'refund'}];
  const texts=['Eindafrekening\nIn mindering gebrachte termijnbedragen\nKostenoverzicht stroom\nOmschrijving Bedrag\nTotaal stroom € 100,00'];
  const result=selectInvoiceRetries(pages,texts,1);
  assert.equal(result.length,1);assert.equal(result[0].mode,'retry_settlement');
