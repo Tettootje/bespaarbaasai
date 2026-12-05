@@ -26,3 +26,7 @@ test('net annual electricity export remains negative',()=>{
  assert.equal(result.electricity_net_kwh,-500);
  assert.equal(result.electricity_total_eur,-50);
 });
+
+test('tariff evidence rejects impossible dates and tax credit labels',()=>{
+ for(const invalid of [{...row,period:'31-02-2025 tot 01-03-2025'},{...row,period:'01-03-2025 tot 01-02-2025'},{...row,label:'Heffingskorting energiebelasting',supply:null,tax:0.1},{...row,label:'Teruggave energiebelasting',supply:null,tax:0.1}])assert.deepEqual(mergeTariffEvidence([invalid]),[]);
+});
