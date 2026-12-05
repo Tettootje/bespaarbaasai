@@ -573,3 +573,12 @@ test("verified line rounding survives final reconciliation without changing sour
  assert.equal(reconcileCostRows({gas_total_eur:80.03},[page]).gas_network_costs_eur,null);
  assert.equal(reconcileCostRows({gas_total_eur:80.01},[{...page,pdf_cost_rows_verified:false}]).gas_network_costs_eur,null);
 });
+
+test("inferred invoice period requires uninterrupted valid meter ranges",()=>{
+ const page=(start,end)=>({page_type:"meter_readings",meter_period_ranges:[{start,end}]});
+ const first=page("01-01-2025","01-06-2025"),last=page("01-07-2025","01-01-2026");
+ assert.equal(mergeSourceFields([first,last]).billing_period,null);
+ assert.equal(mergeSourceFields([first,page("01-06-2025","01-07-2025"),last]).billing_period,"01-01-2025 tot 01-01-2026");
+ assert.equal(mergeSourceFields([first,page("01-05-2025","01-08-2025"),last]).billing_period,"01-01-2025 tot 01-01-2026");
+ assert.equal(mergeSourceFields([first,page("01-06-2025","01-01-2026"),page("01-06-2025","01-06-2025")]).billing_period,null);
+});
