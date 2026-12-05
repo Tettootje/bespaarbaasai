@@ -69,6 +69,7 @@ const analysisTimerBox=document.getElementById('analysisTimer');
 let analysisTimerStartedAt=null;
 let analysisTimerInterval=null;
 let selectedFiles=[];
+let analysisRunning=false;
 
 function formatElapsedTime(milliseconds){
   const totalSeconds=Math.max(0,milliseconds)/1000;
@@ -103,7 +104,7 @@ function resetAnalysisTimer(){
 
 function showError(message){errorBox.textContent=message;errorBox.style.display='block';}
 function hideError(){errorBox.textContent='';errorBox.style.display='none';}
-function refreshButton(){analyzeButton.disabled=!(selectedFiles.length>0 && consent.checked);}
+function refreshButton(){analyzeButton.disabled=analysisRunning||!(selectedFiles.length>0 && consent.checked);}
 const MAX_UPLOAD_PAGES=11;
 const MAX_UPLOAD_BYTES=10*1024*1024;
 function uploadKind(file){
@@ -123,6 +124,7 @@ function validateUploadFiles(files){
   return null;
 }
 function selectFiles(fileList){
+  if(analysisRunning)return;
   resetAnalysisTimer();hideError();resultBox.style.display='none';statusBox.style.display='none';
   selectedFiles=[];
   const files=Array.from(fileList||[]);
@@ -141,7 +143,7 @@ document.getElementById('clear').addEventListener('click',()=>{
 });
 ['dragover','dragenter'].forEach(eventName=>drop.addEventListener(eventName,event=>{event.preventDefault();drop.style.borderColor='#20a66a';}));
 ['dragleave','drop'].forEach(eventName=>drop.addEventListener(eventName,event=>{event.preventDefault();drop.style.borderColor='';}));
-drop.addEventListener('drop',event=>{if(event.dataTransfer.files.length){input.files=event.dataTransfer.files;selectFiles(input.files);}});
+drop.addEventListener('drop',event=>{if(!analysisRunning&&event.dataTransfer.files.length){input.files=event.dataTransfer.files;selectFiles(input.files);}});
 
 async function imageToDataUrl(file){
   let bitmap=null,img=null,objectUrl=null,canvas=null;
@@ -468,6 +470,10 @@ function renderAnalysis(data){
     const direction=balance>=0?'refund':'due';
     const ok=data.settlement_direction===direction&&Math.abs(Math.abs(balance)-Math.abs(data.refund_or_amount_due_eur))<0.02;
     addCheck((ok?'Eindafrekening sluit rekenkundig aan volgens deze posten.':'Let op: eindafrekening sluit niet aan. Controleer voorschotten, korting en eventuele andere posten.')+' Berekend: '+euro(Math.abs(balance))+(balance>=0?' terug te ontvangen.':' bij te betalen.'));
+  }else if(known('total_energy_costs_eur','advances_paid_eur','refund_or_amount_due_eur')&&['refund','due'].includes(data.settlement_direction)){
+    const balance=data.advances_paid_eur-data.total_energy_costs_eur;
+    const recorded=(data.settlement_direction==='refund'?1:-1)*Math.abs(data.refund_or_amount_due_eur);
+    addCheck(Math.abs(Math.round(balance*100)-Math.round(recorded*100))<=2?'Voorschotten minus energiekosten sluiten aan op de eindafrekening. Afzonderlijke korting niet vastgesteld.':'Eindafrekening nog niet volledig te controleren: verschil zonder afzonderlijke korting of overige posten '+euro(Math.abs(balance-recorded))+'.');
   }else addCheck('Eindafrekening kan nog niet volledig worden gecontroleerd.');
   const edit=document.createElement('details');edit.style.margin='16px 0';const summary=document.createElement('summary');summary.textContent='Bedragen zelf corrigeren';edit.append(summary);
   const hint=document.createElement('p');hint.textContent='Neem de juiste cijfers over van je factuur. Gebruik een komma of punt als decimaalteken, zonder duizendtallen. Leeg betekent onbekend. Correcties blijven alleen op deze pagina.';edit.append(hint);
@@ -515,7 +521,7 @@ function renderAnalysis(data){
       const {suggestAnnualUsage}=await import('/contract-calculator.js');
       const suggestion=suggestAnnualUsage(data);
       for(const [key,value] of Object.entries(suggestion))if(value!==null)usageFields[key].value=String(value).replace('.',',');
-      prefillNote.textContent=suggestion.electricity===null&&Number(data.electricity_feed_in_kwh)>0?'Gasverbruik is overgenomen. Stroomverbruik niet automatisch ingevuld: bij teruglevering hangt het afgerekende volume af van saldering en contractvoorwaarden. Vul het afgerekende stroomverbruik zelf in.':suggestion.electricity===null||suggestion.gas===null?'Niet alle verbruiksgegevens konden veilig worden overgenomen. Controleer de volledige jaarperiode en vul ontbrekende velden zelf in.':'Jaarverbruik overgenomen. Controleer of dit nog representatief is voor het komende jaar.';
+      prefillNote.textContent=suggestion.electricity===null&&Number(data.electricity_feed_in_kwh)>0?(suggestion.gas!==null?'Gasverbruik is overgenomen. ':'Gasverbruik niet automatisch ingevuld. ')+'Stroomverbruik niet automatisch ingevuld: bij teruglevering hangt het afgerekende volume af van saldering en contractvoorwaarden. Vul het afgerekende stroomverbruik zelf in.':suggestion.electricity===null||suggestion.gas===null?'Niet alle verbruiksgegevens konden veilig worden overgenomen. Controleer de volledige jaarperiode en vul ontbrekende velden zelf in.':'Jaarverbruik overgenomen. Controleer of dit nog representatief is voor het komende jaar.';
     }catch{prefillNote.textContent='Overnemen niet beschikbaar; vul het verbruik zelf in.';}
   });
   const labels={electricityRate:'Stroomprijs (€/kWh)',gasRate:'Gasprijs (€/m³)',fixed:'Vaste leveringskosten per jaar (€)',feedCosts:'Terugleverkosten per jaar (€)',feedCredit:'Terugleververgoeding per jaar (€ positief)',discount:'Eenmalige korting (€)',exitFee:'Eenmalige kosten in dit scenario (€; bij overstap: opzegkosten oud contract bij nieuw)'};
@@ -545,7 +551,9 @@ function renderAnalysis(data){
   resultBox.style.display='block';
 }
 analyzeButton.addEventListener('click',async()=>{
-  if(!selectedFiles.length||!consent.checked)return;
+  if(analysisRunning||!selectedFiles.length||!consent.checked)return;
+  analysisRunning=true;
+  input.disabled=true;consent.disabled=true;document.getElementById('clear').disabled=true;
   startAnalysisTimer();
   let analysisSucceeded=false;
   hideError();resultBox.style.display='none';analyzeButton.disabled=true;
@@ -655,7 +663,7 @@ analyzeButton.addEventListener('click',async()=>{
     statusBox.textContent='De paginaresultaten worden samengevoegd…';
     const payload=await send({mode:'merge',results});
     if(payload.analysis && typeof payload.analysis==='object'){payload.analysis.observations=[...(payload.analysis.observations||[]),...new Set(conversionNotes)];renderAnalysis(payload.analysis);
-      const details=document.createElement('details');details.open=true;const heading=document.createElement('summary');heading.textContent='Technische analysecontrole (geen persoonsgegevens)';details.append(heading);const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=results.map((value,i)=>{const p=JSON.parse(value);const e=pageTexts[i]||'';return 'Pagina '+(i+1)+': '+(['summary','electricity_costs','gas_costs','meter_readings','advances','other'].includes(p.page_type)?p.page_type:'onbekend')+'; tekstregels '+e.split('\n').filter(Boolean).length+'; kostenregels '+(Array.isArray(p.cost_rows)?p.cost_rows.length:0)+'; gecontroleerde tabel '+(p.pdf_cost_rows_verified===true?'ja':'nee')+'; conflict '+(p.cost_conflict?'ja':'nee')+'; subtotaal '+(Number.isFinite(p.pdf_cost_subtotal_eur)?p.pdf_cost_subtotal_eur.toFixed(2):'onbekend');}).join('\n');details.append(pre);document.getElementById('observations').append(details);}
+      const details=document.createElement('details');details.open=results.some(value=>{const p=JSON.parse(value);return p.cost_conflict===true||(['gas_costs','electricity_costs'].includes(p.page_type)&&p.pdf_cost_rows_verified!==true);});const heading=document.createElement('summary');heading.textContent='Technische analysecontrole (geen persoonsgegevens)';details.append(heading);const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=results.map((value,i)=>{const p=JSON.parse(value);const e=pageTexts[i]||'';return 'Pagina '+(i+1)+': '+(['summary','electricity_costs','gas_costs','meter_readings','advances','other'].includes(p.page_type)?p.page_type:'onbekend')+'; tekstregels '+e.split('\n').filter(Boolean).length+'; kostenregels '+(Array.isArray(p.cost_rows)?p.cost_rows.length:0)+'; gecontroleerde tabel '+(p.pdf_cost_rows_verified===true?'ja':'nee')+'; conflict '+(p.cost_conflict?'ja':'nee')+'; subtotaal '+(Number.isFinite(p.pdf_cost_subtotal_eur)?p.pdf_cost_subtotal_eur.toFixed(2):'onbekend');}).join('\n');details.append(pre);document.getElementById('observations').append(details);}
     else if(typeof payload.analysisText==='string' && payload.analysisText.trim()){
       const pre=document.createElement('pre');pre.textContent=payload.analysisText;document.getElementById('observations').replaceChildren(pre);resultBox.style.display='block';
     } else {
@@ -667,7 +675,7 @@ analyzeButton.addEventListener('click',async()=>{
   }catch(error){
     showError(error.message||'Er ging iets mis tijdens de analyse. Probeer het later opnieuw.');
     statusBox.textContent='De analyse kon niet worden afgerond.';
-  }finally{stopAnalysisTimer(analysisSucceeded);refreshButton();}
+  }finally{analysisRunning=false;input.disabled=false;consent.disabled=false;document.getElementById('clear').disabled=false;stopAnalysisTimer(analysisSucceeded);refreshButton();}
 });
 </script>
 </body></html>
