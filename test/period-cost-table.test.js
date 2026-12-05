@@ -132,3 +132,60 @@ test('Vandebron-style gas table does not suppress the base unit tariff because o
  const merged=mergeSourceFields([{page_type:'summary',gas_total_eur:249.18},p]);
  assert.equal(merged.gas_rate_eur_m3,.4059);
 });
+
+
+test('Vandebron OCR variants select the inclusive-VAT amount column for both gas periods',()=>{
+ const first=[
+  'Periode 1 7-8-2024 tot 1-1-2025','Specificatie',
+  'Omschrijving Aantal Prijs exci. BTW Prijs inct. stw Bedragexi.etw Bedrag inci. stw',
+  'Levering gas',
+  'Enkel 125 m? € 0,3354 € 0,4059 € 41,93 € 50,74',
+  'Vaste leveringskosten 147 dagen € 0,1965 € 0,2377 € 28,88 € 34,94',
+  'CO, investeringsbijdrage 125 m? € 0,0047 € 0,0057 € 0,59 € 0,71',
+  'Regiotoeslag 125 m? € 0,0278 € 0,0337 € 3,48 € 4,21',
+  '+ Totaal levering € 74,88 € 90,60',
+  'Energiebelasting (0 - 1000) 125 m3 € 0,5830 € 0,7054 € 72,88 € 88,18',
+  'Opslag Duurzame Energie en 3',
+  'Klimaattransitie 0-000 125 m3 € 0,0000 € 0,0000 € 0,00 € 0,00',
+  '+ Totaal overheidsheffingen € 72,88 € 88,18',
+  '+ Netbeheerkosten 147 dagen € 0,3958 € 0,4789 € 58,18 € 70,40',
+  '= Totaal gas € 205,94 € 249,18',
+  'Waarvan BTW 21% € 205,94 € 43,24'
+ ].join('\n');
+ const second=[
+  'Periode 2 1-1-2025 tot 7-8-2025','Specificatie',
+  'Omschrijving Aantal Prijs exct erw Prijs inci. rw Bedragexctetw Bedrag inci. srw',
+  'L ring gas',
+  'Enkel 269 m? € 0.3354 € 0,4059 € 90,23 € 109,18',
+  'Vaste leveringskosten 218 dagen € 01970 € 0,2384 € 42,94 € 51,96',
+  'CO, investeringsbijdrage 269 m? € 0,0047 € 0,0057 € 1,27 € 1,54',
+  'Regiotoeslag 269 m? € 0,0278 € 0,0337 € 7,48 € 9,05',
+  '+ Totaal levering € 141,92 € 171,73',
+  'Energiebelasting 0. 1000; 269 m? € 0.5782 € 0,6996 € 155,53 € 188,19',
+  'Opslag Duurzame Energie en 3',
+  'Klimaattransitie 40.1000 269 m? € 0,0000 € 0,0000 € 0,00 € 0,00',
+  '+ Totaal overheidsheffingen € 155,53 € 188,19',
+  '+ Netbeheerkosten 218 dagen € € 87,33 € 105,67',
+  '= Totaal gas € 384,78 € 465,59',
+  'Waarvan BTW 21% € 384,78 € 80,81'
+ ].join('\n');
+ const p1=readPeriodCostTable(first),p2=readPeriodCostTable(second);
+ assert.equal(p1?.pdf_cost_rows_verified,true);
+ assert.equal(p1?.pdf_cost_subtotal_eur,249.18);
+ assert.equal(p1?.cost_rows.length,7);
+ assert.equal(p1?.cost_rows.reduce((n,r)=>n+r.amount,0),249.18);
+ assert.equal(p1?.cost_rows.some(r=>r.label.includes('Waarvan BTW')),false);
+ assert.equal(p2?.pdf_cost_rows_verified,true);
+ assert.equal(p2?.pdf_cost_subtotal_eur,465.59);
+ assert.equal(p2?.cost_rows.length,7);
+ assert.equal(Math.round(p2?.cost_rows.reduce((n,r)=>n+r.amount,0)*100)/100,465.59);
+ assert.equal(p2?.cost_rows.some(r=>r.label.includes('Waarvan BTW')),false);
+ const analysis={gas_total_eur:714.77,observations:[]};
+ reconcileCostRows(analysis,[p1,p2]);
+ assert.equal(analysis.gas_supply_costs_eur,175.43);
+ assert.equal(analysis.fixed_gas_costs_eur,86.90);
+ assert.equal(analysis.gas_tax_eur,276.37);
+ assert.equal(analysis.gas_network_costs_eur,176.07);
+ assert.equal(analysis.cost_diagnostics.gas.difference_eur,0);
+ assert.equal(analysis.observations.some(x=>x.includes('detailkosten voor gas')),false);
+});
