@@ -265,7 +265,8 @@ function filterPdfEvidence(lines){
     /^Startdatum\s+\d{2}-\d{2}-\d{4}\s+Einddatum\s+\d{2}-\d{2}-\d{4}$/i.test(x) ||
     /^Hoeveelheid\s+\(Gemiddeld\)\s+tarief\s+incl\.?\s+btw\s+Bedrag$/i.test(x) ||
     /^(?:Gastarief|Elektriciteit\s+enkel\s+tarief|Energiebelasting|Vermindering energiebelasting|Netbeheer\s*\(transport\)|Vaste leveringskosten)\b.*€.*€.*$/i.test(x) ||
-    /^Meterstanden(?:\s+(?:normaal|teruglevering normaal))?\s+[\d.]+\s+\(K\)\s+[\d.]+\s+\(K\)(?:\s+[\d.,]+)?$/i.test(x) ||
+        /^(?:Normaal|Laag|Teruglevering\s+(?:normaal|laag))\s+[\d.]+\s+\(P4\)\s+\d{1,2}-\d{1,2}-\d{4}\s+[\d.]+\s+\(P4\)\s+\d{1,2}-\d{1,2}-\d{4}\s+\d+\s+[\d.]+$/i.test(x) ||
+/^Meterstanden(?:\s+(?:normaal|teruglevering normaal))?\s+[\d.]+\s+\(K\)\s+[\d.]+\s+\(K\)(?:\s+[\d.,]+)?$/i.test(x) ||
     /^Totaal verbruik\s*\*?\s*[-−]?[\d.,]+$/i.test(x) ||
     /^Overzicht\s*$/i.test(x) ||
     /^(?:Leveringskosten elektriciteit|Leveringskosten gas|In mindering gebrachte termijnbedragen)\s+€\s*[-−]?\s*[\d.]+,\d{2}$/i.test(x) ||
