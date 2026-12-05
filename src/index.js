@@ -705,7 +705,7 @@ export function validateAnalysis(a) {
     a.tariff_rows = a.tariff_rows.filter(row =>
       row && ["electricity", "gas"].includes(row.commodity) &&
       typeof row.label === "string" && row.label.trim().length > 0 &&
-      (row.supply === null || (numeric(row.supply) && row.supply >= 0 && row.supply <= 5)) &&
+      (row.supply === null || (numeric(row.supply) && row.supply >= (row.commodity === "electricity" ? -5 : 0) && row.supply <= 5)) &&
       (row.tax === null || (numeric(row.tax) && row.tax >= 0 && row.tax <= 5)) &&
       (row.vat_included === null || typeof row.vat_included === "boolean")
     );
