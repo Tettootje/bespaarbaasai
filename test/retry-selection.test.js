@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {selectCostRetries,selectInvoiceRetries} from '../public/retry-selection.js';
 const page={page_type:'electricity_costs',cost_rows:[{amount:10}]};
 test('verified tables and protected pages are excluded',()=>{
@@ -32,4 +33,16 @@ test('a page gets one highest-priority retry and request count stays capped',()=
  const texts=['Eindafrekening\nIn mindering gebrachte termijnbedragen\nKostenoverzicht stroom\nOmschrijving Bedrag\nTotaal stroom € 100,00'];
  const result=selectInvoiceRetries(pages,texts,1);
  assert.equal(result.length,1);assert.equal(result[0].mode,'retry_settlement');
+});
+
+test('browser and shared retry selectors choose the same meter and settlement pages',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const start=html.indexOf('function selectInvoiceRetries(');
+ const end=html.indexOf('const candidates=selectInvoiceRetries',start);
+ assert.ok(start>=0&&end>start);
+ const browser=Function(html.slice(start,end)+';return selectInvoiceRetries;')();
+ const pages=[{page_type:'meter_readings',meter_period_ranges:[],electricity_import_kwh:null},{page_type:'summary',total_energy_costs_eur:1000,advances_paid_eur:1200,refund_or_amount_due_eur:199,settlement_direction:'refund'}];
+ const texts=['Meterstanden elektriciteit\nAfgenomen kWh 100','Eindafrekening\nIn mindering gebrachte termijnbedragen'];
+ assert.deepEqual(browser(pages,texts),selectInvoiceRetries(pages,texts));
+ assert.deepEqual(browser(pages,texts).map(x=>x.mode),['retry_settlement','retry_meter']);
 });
