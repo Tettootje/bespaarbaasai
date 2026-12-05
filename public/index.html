@@ -503,7 +503,7 @@ function renderAnalysis(data){
     const li=document.createElement('li');li.textContent=checkLabels[id]+': '+(checkStatuses[row?.status]||checkStatuses.unknown);
     check.append(li);
   }
-  const checkNote=document.createElement('p');checkNote.className='analysis-note';checkNote.textContent='Een sluitende berekening is geen garantie dat de factuur volledig of foutloos is uitgelezen. Als korting onbekend is, kan een sluitende eindafrekening alleen zonder afzonderlijke korting worden bevestigd.';observations.append(checkNote);
+  const checkNote=document.createElement('p');checkNote.className='analysis-note';checkNote.textContent='Een sluitende berekening is geen garantie dat de factuur volledig of foutloos is uitgelezen. De kostenopbouw wordt alleen gecontroleerd wanneer alle benodigde posten duidelijk zijn uitgelezen. Als korting onbekend is, kan een sluitende eindafrekening alleen zonder afzonderlijke korting worden bevestigd.';observations.append(checkNote);
   const edit=document.createElement('details');edit.style.margin='16px 0';const summary=document.createElement('summary');summary.textContent='Bedragen zelf corrigeren';edit.append(summary);
   const hint=document.createElement('p');hint.textContent='Neem de juiste cijfers over van je factuur. Gebruik een komma of punt als decimaalteken, zonder duizendtallen. Leeg betekent onbekend. Correcties blijven alleen op deze pagina.';edit.append(hint);
   const inputs={};
