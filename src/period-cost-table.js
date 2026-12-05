@@ -8,10 +8,15 @@ export function readPeriodMeterData(text){
   const lines=layout.split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean);
   const periods=[...new Set(lines.map(x=>x.match(/^Periode\s+\d+\s+(.+)$/i)).filter(Boolean).map(m=>normalizeInvoicePeriod(m[1])).filter(Boolean))];
   if(periods.length!==1||!lines.some(x=>/^Telwerk\s+Beginstand\s+Eindstand\s+Verbruik$/i.test(x)))continue;
-  const meterRows=lines.map(x=>x.match(/^(Normaal|Dal)(\s*\(teruglevering\))?\s+([\d.]+)\s+([\d.]+)\s+([−-]?[\d.]+)\s*kWh$/i)).filter(Boolean);
+  // A single-rate meter has an explicit Enkel import and feed-in register.
+  // Never treat a missing feed-in register or a missing dual-rate row as zero.
+  const meterRows=lines.map(x=>x.match(/^(Normaal|Dal|Enkel)(\s*\(teruglevering\))?\s+([\d.]+)\s+([\d.]+)\s+([−-]?[\d.]+)\s*kWh$/i)).filter(Boolean);
   const asInt=x=>Number(x.replace(/\./g,"").replace("−","-"));
   const keys=new Set(meterRows.map(m=>m[1].toLowerCase()+Boolean(m[2])));
-  if(meterRows.length!==4||keys.size!==4||!meterRows.every(m=>[m[3],m[4],m[5]].every(x=>Number.isFinite(asInt(x)))&&asInt(m[4])-asInt(m[3])===Math.abs(asInt(m[5]))&&(m[2]?asInt(m[5])<=0:asInt(m[5])>=0)))continue;
+  const dual=["normaalfalse","normaaltrue","dalfalse","daltrue"];
+  const single=["enkelfalse","enkeltrue"];
+  const complete=[dual,single].some(expected=>meterRows.length===expected.length&&keys.size===expected.length&&expected.every(k=>keys.has(k)));
+  if(!complete||!meterRows.every(m=>[m[3],m[4],m[5]].every(x=>Number.isSafeInteger(asInt(x)))&&asInt(m[4])-asInt(m[3])===Math.abs(asInt(m[5]))&&(m[2]?asInt(m[5])<=0:asInt(m[5])>=0)))continue;
   found.push({period:periods[0],period_meter:{period:periods[0],import_kwh:meterRows.filter(m=>!m[2]).reduce((n,m)=>n+asInt(m[5]),0),feed_kwh:meterRows.filter(m=>m[2]).reduce((n,m)=>n+Math.abs(asInt(m[5])),0)},period_meter_verified:true});
  }
  const unique=[...new Map(found.map(x=>[JSON.stringify(x),x])).values()];
