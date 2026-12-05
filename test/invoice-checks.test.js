@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {invoiceChecks} from '../public/invoice-checks.js';
+import {validateAnalysis} from '../src/index.js';
+const a={electricity_only_invoice:true,electricity_import_kwh:1107,electricity_feed_in_kwh:0,electricity_net_kwh:1107,electricity_total_eur:178.22,total_energy_costs_eur:178.22,advances_paid_eur:363,refund_or_amount_due_eur:184.78,settlement_direction:'refund'};
+const statuses=x=>invoiceChecks(x).map(r=>r.status);
+test('electricity-only balanced bill with unknown discount',()=>assert.deepEqual(statuses(a),['consistent','consistent','consistent']));
+test('missing data remains unknown, not zero',()=>assert.deepEqual(statuses({}),['unknown','unknown','unknown']));
+test('arithmetic conflicts detected with explicit discount',()=>assert.deepEqual(statuses({...a,electricity_net_kwh:1000,total_energy_costs_eur:200,discount_eur:0}),['conflict','conflict','conflict']));
+test('unknown discount prevents definitive settlement conflict',()=>assert.equal(statuses({...a,refund_or_amount_due_eur:180})[2],'unknown'));
+test('server attaches same checks as browser',()=>{const result=validateAnalysis({...a});assert.deepEqual(result.invoice_checks,invoiceChecks(result));});

@@ -480,25 +480,14 @@ function renderAnalysis(data){
   observations.append(list);
   const checkTitle=document.createElement('h4');checkTitle.textContent='Rekencontrole';observations.append(checkTitle);
   const check=document.createElement('ul');check.className='analysis-list';observations.append(check);
-  const addCheck=message=>{const li=document.createElement('li');li.textContent=message;check.append(li);};
-  const known=(...keys)=>keys.every(k=>num(data[k])!==null);
-  if(known('electricity_import_kwh','electricity_feed_in_kwh','electricity_net_kwh')){
-    const expected=data.electricity_import_kwh-data.electricity_feed_in_kwh;
-    addCheck(Math.abs(expected-data.electricity_net_kwh)<=1?'Netto stroomverbruik sluit rekenkundig aan.':'Let op: netto stroomverbruik wijkt af van afname min teruglevering.');
-  }else addCheck('Stroomverbruik kan nog niet volledig worden gecontroleerd.');
-  if(known('electricity_total_eur','gas_total_eur','total_energy_costs_eur')){
-    addCheck(Math.abs(data.electricity_total_eur+data.gas_total_eur-data.total_energy_costs_eur)<0.02?'Stroom- en gaskosten sluiten aan op het totaal.':'Let op: stroom- en gaskosten sluiten niet aan op het totaal.');
+  const checkLabels={meter:'Netto stroomverbruik',total:'Totale energiekosten',settlement:'Eindafrekening'};
+  const checkStatuses={consistent:'Rekenkundig sluitend',unknown:'Onvoldoende gegevens',conflict:'Afwijking gevonden'};
+  for(const id of Object.keys(checkLabels)){
+    const row=(Array.isArray(data.invoice_checks)?data.invoice_checks:[]).find(x=>x?.id===id);
+    const li=document.createElement('li');li.textContent=checkLabels[id]+': '+(checkStatuses[row?.status]||checkStatuses.unknown);
+    check.append(li);
   }
-  if(known('total_energy_costs_eur','advances_paid_eur','discount_eur','refund_or_amount_due_eur')){
-    const balance=data.advances_paid_eur+data.discount_eur-data.total_energy_costs_eur;
-    const direction=balance>=0?'refund':'due';
-    const ok=data.settlement_direction===direction&&Math.abs(Math.abs(balance)-Math.abs(data.refund_or_amount_due_eur))<0.02;
-    addCheck((ok?'Eindafrekening sluit rekenkundig aan volgens deze posten.':'Let op: eindafrekening sluit niet aan. Controleer voorschotten, korting en eventuele andere posten.')+' Berekend: '+euro(Math.abs(balance))+(balance>=0?' terug te ontvangen.':' bij te betalen.'));
-  }else if(known('total_energy_costs_eur','advances_paid_eur','refund_or_amount_due_eur')&&['refund','due'].includes(data.settlement_direction)){
-    const balance=data.advances_paid_eur-data.total_energy_costs_eur;
-    const recorded=(data.settlement_direction==='refund'?1:-1)*Math.abs(data.refund_or_amount_due_eur);
-    addCheck(Math.abs(Math.round(balance*100)-Math.round(recorded*100))<=2?'Voorschotten minus energiekosten sluiten aan op de eindafrekening. Afzonderlijke korting niet vastgesteld.':'Eindafrekening nog niet volledig te controleren: verschil zonder afzonderlijke korting of overige posten '+euro(Math.abs(balance-recorded))+'.');
-  }else addCheck('Eindafrekening kan nog niet volledig worden gecontroleerd.');
+  const checkNote=document.createElement('p');checkNote.className='analysis-note';checkNote.textContent='Een sluitende berekening is geen garantie dat de factuur volledig of foutloos is uitgelezen. Als korting onbekend is, kan een sluitende eindafrekening alleen zonder afzonderlijke korting worden bevestigd.';observations.append(checkNote);
   const edit=document.createElement('details');edit.style.margin='16px 0';const summary=document.createElement('summary');summary.textContent='Bedragen zelf corrigeren';edit.append(summary);
   const hint=document.createElement('p');hint.textContent='Neem de juiste cijfers over van je factuur. Gebruik een komma of punt als decimaalteken, zonder duizendtallen. Leeg betekent onbekend. Correcties blijven alleen op deze pagina.';edit.append(hint);
   const inputs={};
@@ -510,7 +499,7 @@ function renderAnalysis(data){
   }
   const save=document.createElement('button');save.type='button';save.className='btn primary';save.textContent='Correcties toepassen';edit.append(save);
   const feedback=document.createElement('p');edit.append(feedback);
-  save.addEventListener('click',()=>{const corrected={...data};for(const [key,field] of Object.entries(inputs)){const raw=field.value.trim();if(raw&&!/^-?[0-9]+(?:[.,][0-9]+)?$/.test(raw)){feedback.textContent='Ongeldig getal bij '+fieldLabels[key];return;}corrected[key]=raw?Number(raw.replace(',','.')):null;}corrected.observations=[...items,'Bedragen handmatig gecontroleerd of aangepast door de gebruiker.'];renderAnalysis(corrected);});
+  save.addEventListener('click',async()=>{const corrected={...data};for(const [key,field] of Object.entries(inputs)){const raw=field.value.trim();if(raw&&!/^-?[0-9]+(?:[.,][0-9]+)?$/.test(raw)){feedback.textContent='Ongeldig getal bij '+fieldLabels[key];return;}corrected[key]=raw?Number(raw.replace(',','.')):null;}corrected.observations=[...items,'Bedragen handmatig gecontroleerd of aangepast door de gebruiker.'];try{const {invoiceChecks}=await import('/invoice-checks.js');corrected.invoice_checks=invoiceChecks(corrected);}catch{corrected.invoice_checks=[];}renderAnalysis(corrected);});
   observations.append(edit);
   if(Array.isArray(data.tariff_rows)&&data.tariff_rows.length){
     const heading=document.createElement('h4');heading.textContent='Leveringstarieven en energiebelasting';observations.append(heading);

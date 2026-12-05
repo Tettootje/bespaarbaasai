@@ -9,16 +9,16 @@ test('analysis button remains disabled during active analysis',()=>{
  assert.equal(run(false,[{}],{checked:true},{}),false);
  assert.equal(run(false,[{}],{checked:false},{}),true);
 });
-test('settlement check can reconcile without inventing a discount',()=>{
- const start=html.indexOf("  if(known('total_energy_costs_eur','advances_paid_eur','discount_eur','refund_or_amount_due_eur'))");
- const end=html.indexOf("  const edit=",start);
- assert.ok(start>=0&&end>start);
- const check=Function('data','known','addCheck','euro',html.slice(start,end));
- const run=data=>{const notes=[];check(data,(...keys)=>keys.every(k=>Number.isFinite(data[k])),m=>notes.push(m),String);return notes.join(' ');};
+test('settlement check can reconcile without inventing a discount',async()=>{
+ const {invoiceChecks}=await import('../public/invoice-checks.js');
+ const run=data=>invoiceChecks(data).find(x=>x.id==='settlement').status;
  const a={total_energy_costs_eur:1200,advances_paid_eur:1500,refund_or_amount_due_eur:300,settlement_direction:'refund',discount_eur:null};
- assert.match(run(a),/sluiten aan/);
+ assert.equal(run(a),'consistent');
  assert.equal(a.discount_eur,null);
- assert.match(run({...a,settlement_direction:'due'}),/verschil/);
- assert.match(run({...a,refund_or_amount_due_eur:299}),/verschil/);
- assert.match(run({...a,advances_paid_eur:900,settlement_direction:'due'}),/sluiten aan/);
+ assert.equal(run({...a,settlement_direction:'due'}),'unknown');
+ assert.equal(run({...a,refund_or_amount_due_eur:299}),'unknown');
+ assert.equal(run({...a,advances_paid_eur:900,settlement_direction:'due'}),'consistent');
+ assert.equal(run({...a,discount_eur:0,refund_or_amount_due_eur:299}),'conflict');
+ assert.ok(html.includes('data.invoice_checks'));
+ assert.ok(html.includes('invoiceChecks(corrected)'));
 });
