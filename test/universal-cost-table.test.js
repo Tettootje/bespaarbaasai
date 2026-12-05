@@ -126,3 +126,25 @@ test('real Budget Energy overview reconciles advances and refund independently',
  assert.equal(p?.refund_or_amount_due_eur,1363.09);
  assert.equal(p?.settlement_direction,'refund');
 });
+
+test('PDF evidence filter keeps Budget Energy meter, average tariff and refund rows',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ const lines=[
+  'Budget Energie','Startdatum 05-09-2023 Einddatum 07-08-2024','Verbruik Elektriciteit',
+  'Meterstanden normaal 29.608 (K) 33.119 (K) 3.511',
+  'Meterstanden teruglevering normaal 11.592 (K) 13.830 (K) -2.238',
+  'Totaal verbruik 1.273','Leveringskosten',
+  'Hoeveelheid (Gemiddeld) tarief incl. btw Bedrag',
+  'Elektriciteit enkel tarief 1.273 kWh € 0,05349 € 68,09',
+  'Energiebelasting 1.273 kWh € 0,13921 € 177,22',
+  'Vermindering energiebelasting 337 dagen € -1,69365 € -570,76',
+  'Netbeheer (transport) 337 dagen € 1,04415 € 351,88',
+  'Vaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00',
+  'Totaal elektriciteit € 95,43',
+  'Overzicht','Leveringskosten elektriciteit € 95,43','Leveringskosten gas € 581,48',
+  'In mindering gebrachte termijnbedragen € -2.040,00','Totaal door u te ontvangen € 1.363,09'
+ ];
+ const filtered=filter(lines);
+ for(const line of lines)assert.ok(filtered.includes(line),'missing filtered evidence: '+line);
+});
