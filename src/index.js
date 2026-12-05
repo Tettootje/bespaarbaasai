@@ -181,9 +181,10 @@ export function mergeTariffEvidence(rows){
     if(!tax&&!/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering|beursprijs|inkoopvergoeding/i.test(label))continue;
     const amount=tax?r.tax:r.supply;
     if(typeof amount!=="number"||!Number.isFinite(amount)||amount<(r.commodity==="electricity"&&!tax?-5:0)||amount>5)continue;
-    const key=JSON.stringify([r.commodity,r.period.trim(),label.toLowerCase(),tax]);
+    const period=normalizeInvoicePeriod(r.period);
+    const key=JSON.stringify([r.commodity,period,label.toLowerCase(),tax]);
     if(!groups.has(key))groups.set(key,[]);
-    groups.get(key).push({...r,label,period:r.period.trim(),supply:tax?null:amount,tax:tax?amount:null});
+    groups.get(key).push({...r,label,period,supply:tax?null:amount,tax:tax?amount:null});
   }
   const result=[];
   for(const entries of groups.values()){
