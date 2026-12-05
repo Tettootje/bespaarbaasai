@@ -40,9 +40,9 @@ function readBudgetAverageCostTable(text){
 // tables. Unknown lines, ambiguous monetary columns or inconsistent totals
 // cause rejection rather than guessed data.
 export function readUniversalCostTable(text){
+ if(typeof text!=='string'||text.length>30000)return null;
  const budget=readBudgetAverageCostTable(text);
  if(budget)return budget;
- if(typeof text!=='string'||text.length>30000)return null;
  const matches=[];
  for(const layout of [...new Set(text.split('\n---PDF-LAYOUT---\n'))].slice(0,5)){
   const lines=layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
