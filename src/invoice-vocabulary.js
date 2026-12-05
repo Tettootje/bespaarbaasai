@@ -8,7 +8,7 @@ export function classifyInvoiceCost(row, commodity) {
     // not a cost, and must never be added to feed_in_costs_eur.
     if (/terugleververgoeding|vergoeding\s+(?:voor\s+)?teruglever/.test(label)) return commodity==="electricity" && typeof row.amount==="number" && row.amount<=0 ? "feed_in_credit" : null;
     if (/terugleverkosten|terugleveringskosten|kosten\s+teruglevering|teruglevering\s+kosten/.test(label)) return commodity==="electricity" ? "feed_in" : null;
-    if (/netbeheer|netwerkkosten|netwerktarief|aansluitkosten|capaciteitstarief|distributiesysteembeheer|transportkosten|transporttarief|systeembeheerkosten/.test(label)) return "network";
+    if (/netbeheer|netwerkkosten|netwerk\s+tarief|netwerktarief|aansluitkosten|capaciteitstarief|distributiesysteembeheer|transportkosten|transporttarief|systeembeheerkosten/.test(label)) return "network";
     if (/energiebelasting|overheidsheffing|belasting/.test(label)) return "tax";
     if (/vaste leveringskosten|vaste vergoeding leverancier|abonnementskosten levering|vastrecht|vaste kosten|vast bedrag levering/.test(label)) return "fixed";
     if (/beursprijs|inkoopvergoeding|leveringstarief|leveringskosten|levering stroom|levering elektriciteit|levering gas|normaal.*tarief|enkel.*tarief|daltarief|gastarief|stroomtarief/.test(label)) return "supply";
