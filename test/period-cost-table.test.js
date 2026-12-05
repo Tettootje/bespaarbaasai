@@ -367,3 +367,12 @@ test('PDF evidence retains alternative credit rows with quantity and unit prices
  const lines=['Heffingskorting energiebelasting 100 dagen € -1,00 € -100,00','Belastingvermindering energiebelasting 100 dagen € -1,00 € -100,00','Teruggave energiebelasting 100 dagen € -1,00 € -100,00','Terugleververgoeding 100 kWh € -0,10 € -10,00','Vergoeding voor teruglevering 100 kWh € -0,10 € -10,00'];
  assert.equal(filter([...lines,'Klantnummer 123456','Adres Voorbeeldstraat 10']),lines.join('\n'));
 });
+
+test('dual VAT tables recognize alternative tax and feed-in credit labels',()=>{
+ const original=electricity('1-1-2024 tot 1-7-2024');
+ const renamed=original.replace('Vermindering energiebelasting','Teruggave energiebelasting').replace('Enkel (standaard tarief) 0 kWh','Vergoeding voor teruglevering 0 kWh');
+ const p=readPeriodCostTable(renamed);
+ assert.equal(p?.pdf_cost_subtotal_eur,108.90);
+ assert.equal(p?.cost_rows.find(r=>r.kind==='reduction')?.amount,-60.50);
+ assert.equal(p?.cost_rows.find(r=>r.kind==='feed_in_credit')?.amount,0);
+});
