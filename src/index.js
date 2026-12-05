@@ -527,7 +527,11 @@ export function reconcileCostRows(analysis, pages) {
     const items=[...unique.values()];
     const sum=items.reduce((a,r)=>a+r.cents,0);
     analysis.cost_diagnostics = {...analysis.cost_diagnostics, [commodity]: {rows:rows.length, unique_rows:items.length, ignored_aggregate_rows:ignoredAggregateRows, invalid, reasons, difference_eur:typeof total==="number" ? (Math.round(total*100)-sum)/100 : null, verified_pages_count:verifiedPages.length,verified_subtotal_eur:verifiedPages.length?verifiedSubtotalCents/100:null,used_pdf_verified_pages:useVerifiedPages,pages:pages.map((p,i)=>({page:i+1,type:p?.page_type||"unknown",verified:p?.pdf_cost_rows_verified===true,subtotal:typeof p?.pdf_cost_subtotal_eur==="number"?p.pdf_cost_subtotal_eur:null,rows:Array.isArray(p?.cost_rows)?p.cost_rows.filter(r=>r?.commodity===commodity).length:0}))}};
-    if (!invalid && items.length && typeof total==="number" && Number.isFinite(total) && sum===Math.round(total*100)) {
+    // Allow at most two cents of rounding, only for independently verified PDF tables.
+    const deltaCents=typeof total==="number"&&Number.isFinite(total)?Math.round(total*100)-sum:null;
+    const verifiedRounding=deltaCents!==null&&Math.abs(deltaCents)<=2&&verifiedPages.length>0&&sourcePages.filter(p=>p?.page_type===expectedPageType).every(p=>verifiedPages.includes(p))&&verifiedSubtotalCents===sum;
+    if (!invalid && items.length && deltaCents!==null && (deltaCents===0||verifiedRounding)) {
+      if(deltaCents!==0)notes.push("Gecontroleerd afrondingsverschil voor "+(commodity==="gas"?"gas":"stroom")+": € "+(deltaCents/100).toFixed(2)+". Bronbedragen zijn behouden.");
       for (const [kind,field] of Object.entries(mapping[commodity])) {
         const matching=items.filter(r=>r.kind===kind);
         analysis[field]=matching.length?matching.reduce((a,r)=>a+r.cents,0)/100:null;
