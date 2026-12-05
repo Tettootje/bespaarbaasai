@@ -149,7 +149,7 @@ export function extractCostPageEvidence(text){
 }
 
 // An explicit invoice-wide credit is independent of page classification.
-export export function readAdvanceEvidence(text){
+export function readAdvanceEvidence(text){
   if(typeof text!=="string"||text.length>30000)return [];
   const values=[];
   for(const line of text.split(/\r?\n/)){
