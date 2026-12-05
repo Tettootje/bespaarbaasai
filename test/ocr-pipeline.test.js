@@ -72,3 +72,33 @@ test('OCR counts empty or failed pages without stopping the remaining queue',asy
  assert.equal(pageTexts[1],'');
  assert.equal(pageTexts[2],'');
 });
+
+
+test('incomplete cost-table OCR is retried on a focused crop while keeping the original period',async()=>{
+ const pageTexts=[''];
+ const parameterModes=[];
+ let recognized=0,terminated=0;
+ const createWorker=async()=>({
+  async recognize(page){
+   recognized++;
+   if(page==='full')return {data:{text:'Periode 2 1-1-2025 tot 7-8-2025\nSpecificatie\nTotaal gas € 465,59'}};
+   return {data:{text:'Omschrijving Aantal Prijs exci. btw Prijs incl. btw Bedrag excl. btw Bedrag incl. btw\nLevering gas\nEnkel 269 m3 € 0,3354 € 0,4059 € 90,23 € 109,18\nTotaal gas € 384,78 € 465,59'}};
+  },
+  async setParameters(value){parameterModes.push(value.tessedit_pageseg_mode);},
+  async terminate(){terminated++;}
+ });
+ const result=await recognizeMissingPages(['full'],pageTexts,{
+  createWorker,
+  filterText:lines=>lines.join('\n'),
+  cropForRetry:async page=>page==='full'?'crop':null
+ });
+ assert.equal(result.success,1);
+ assert.equal(result.failed,0);
+ assert.equal(result.workerCount,1);
+ assert.equal(recognized,2);
+ assert.equal(terminated,1);
+ assert.deepEqual(parameterModes,[4,3]);
+ assert.ok(pageTexts[0].includes('Periode 2 1-1-2025 tot 7-8-2025'));
+ assert.ok(pageTexts[0].includes('Enkel 269 m3'));
+ assert.equal((pageTexts[0].match(/Totaal gas/g)||[]).length,1);
+});
