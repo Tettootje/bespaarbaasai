@@ -520,3 +520,17 @@ test('Vandebron financial summary singular advance label is read as paid advance
  assert.deepEqual(readAdvanceEvidence('In rekening gebracht € 2.040,00'),[2040]);
  assert.deepEqual(readAdvanceEvidence('Je ontvangt: € 907,64'),[]);
 });
+
+
+test('page analysis applies the Vandebron financial summary advance from the original PDF text layer',async()=>{
+ const model={page_type:'summary',total_energy_costs_eur:1132.36,advances_paid_eur:null,discount_eur:0,refund_or_amount_due_eur:907.64,settlement_direction:'refund',observations:[],missing_data:[]};
+ const response=await worker.fetch(new Request('https://example.test/api/analyze-energy',{
+  method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:['In rekening gebracht € -2.040,00\nJe ontvangt: € 907,64']})
+ }),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>({response:JSON.stringify(model)})}});
+ assert.equal(response.status,200);
+ const result=await response.json();
+ assert.equal(result.analysis.advances_paid_eur,2040);
+ assert.equal(result.analysis.refund_or_amount_due_eur,907.64);
+ assert.equal(result.analysis.settlement_direction,'refund');
+});
