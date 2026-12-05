@@ -1,4 +1,5 @@
 // Read explicit settlement totals only when all three amounts reconcile.
+import {normalizeInvoicePeriod} from './period-overview.js';
 export function readDynamicSettlement(text){
  if(typeof text!=='string'||text.length>30000)return null;
  const found=[];
@@ -19,7 +20,28 @@ export function readDynamicSettlement(text){
   const signed=due===null?-refund:due;
   if(subtotal===null||Math.round(subtotal*100)!==Math.round(signed*100)||Math.round(costs*100)-Math.round(advances*100)!==Math.round(signed*100))continue;
   if(lines.some(x=>/^Verbruikskosten gas\b/i.test(x)))continue;
-  found.push({page_type:'summary',electricity_total_eur:costs,total_energy_costs_eur:costs,advances_paid_eur:advances,refund_or_amount_due_eur:Math.abs(signed),settlement_direction:due===null?'refund':'due'});
+  // A complete four-register meter table must reconcile to its printed total.
+  const groups=new Map();
+  let meterInvalid=false;
+  for(const line of lines){
+   const m=line.match(/^(Normaal|Laag|Teruglevering normaal|Teruglevering laag)\s+([\d.]+)\s+\(P4\)\s+(\d{1,2}-\d{1,2}-\d{4})\s+([\d.]+)\s+\(P4\)\s+(\d{1,2}-\d{1,2}-\d{4})\s+(\d+)\s+([\d.]+)$/i);
+   if(!m)continue;
+   const period=normalizeInvoicePeriod(m[3]+' tot '+m[5]),kind=m[1].toLowerCase(),start=Number(m[2].replace(/\./g,'')),end=Number(m[4].replace(/\./g,'')),usage=Number(m[7].replace(/\./g,''));
+   if(!period||end-start!==usage||usage<0){meterInvalid=true;break;}
+   if(!groups.has(period))groups.set(period,new Map());
+   if(groups.get(period).has(kind)){meterInvalid=true;break;}
+   groups.get(period).set(kind,{start,end,usage});
+  }
+  const time=s=>{const [d,m,y]=s.split('-').map(Number);return Date.UTC(y,m-1,d);};
+  const ordered=[...groups].sort((a,b)=>time(a[0].split(' tot ')[0])-time(b[0].split(' tot ')[0]));
+  const keys=['normaal','laag','teruglevering normaal','teruglevering laag'];
+  let meter={};
+  if(!meterInvalid&&ordered.length&&ordered.every(([p,g],i)=>keys.every(k=>g.has(k))&&(i===0||(ordered[i-1][0].split(' tot ')[1]===p.split(' tot ')[0]&&keys.every(k=>ordered[i-1][1].get(k).end===g.get(k).start))))){
+   const imp=ordered.reduce((n,[p,g])=>n+g.get('normaal').usage+g.get('laag').usage,0),feed=ordered.reduce((n,[p,g])=>n+g.get('teruglevering normaal').usage+g.get('teruglevering laag').usage,0);
+   const totals=[...new Set(lines.map(x=>x.match(/^Totaal verbruik\s+([\d.]+)$/i)).filter(Boolean).map(m=>Number(m[1].replace(/\./g,''))))];
+   if(totals.length===1&&totals[0]===imp&&feed===0)meter={billing_period:ordered[0][0].split(' tot ')[0]+' tot '+ordered.at(-1)[0].split(' tot ')[1],electricity_import_kwh:imp,electricity_feed_in_kwh:feed,electricity_net_kwh:imp};
+  }
+  found.push({...meter,page_type:'summary',electricity_total_eur:costs,total_energy_costs_eur:costs,advances_paid_eur:advances,refund_or_amount_due_eur:Math.abs(signed),settlement_direction:due===null?'refund':'due'});
  }
  const unique=[...new Map(found.map(x=>[JSON.stringify(x),x])).values()];
  return unique.length===1?unique[0]:null;
