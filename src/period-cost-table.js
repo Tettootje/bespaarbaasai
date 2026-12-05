@@ -56,6 +56,7 @@ export function readPeriodCostTable(text){
    return {raw,value};
   });
   const rows=[],tariffs=[];
+  let exclusiveCents=0;
   let returning=false,bad=false;
   for(let i=header+1;i<totalIndex;i++){
    let line=lines[i];
@@ -86,6 +87,7 @@ export function readPeriodCostTable(text){
    if(amounts.length<2||amounts.length>4||!amounts.slice(-2).every(x=>/[,.]\d{2}$/.test(x.raw))){bad=true;break;}
    if((match.kind==='reduction'||match.kind==='feed_in_credit')&&amount>0){bad=true;break;}
    const label=match.kind==='feed_in_credit'?'Terugleververgoeding':match.label.replace(/^\+\s*/,'').replace(/^CO.*investeringsbijdrage$/i,'CO₂ investeringsbijdrage');
+   exclusiveCents+=Math.round(amounts.at(-2).value*100);
    rows.push({commodity,kind:match.kind,label,period,amount});
    const isBase=match.kind==='supply'&&/^Enkel\b/i.test(match.label);
    const isTax=match.kind==='tax'&&/^Energiebelasting\b/i.test(match.label);
@@ -100,6 +102,8 @@ export function readPeriodCostTable(text){
   const subtotal=totalAmounts.at(-1).value;
   const sum=rows.reduce((n,r)=>n+Math.round(r.amount*100),0);
   if(!Number.isFinite(subtotal)||sum!==Math.round(subtotal*100))continue;
+  // Both amount columns must reconcile, allowing small per-line VAT rounding differences.
+  if(Math.abs(exclusiveCents-Math.round(totalAmounts[0].value*100))>2)continue;
   const page={page_type:commodity+'_costs',period,cost_rows:rows,tariff_rows:mergeTariffsForPeriod(tariffs),pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:subtotal};
   const meterEvidence=commodity==='electricity'?readPeriodMeterData(layout):null;
   if(meterEvidence)Object.assign(page,meterEvidence);
