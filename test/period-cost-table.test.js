@@ -62,3 +62,21 @@ test('digital text filtering preserves the evidence needed by the table parser',
  assert.equal(p?.pdf_cost_subtotal_eur,108.90);
  assert.equal(p?.period_meter?.import_kwh,500);
 });
+
+test('meter readings remain usable when the itemized cost table is not verifiable',()=>{
+ const text=electricity('1-1-2024 tot 1-7-2024').replace('Regiotoeslag','Onbekende toeslag');
+ assert.equal(readPeriodCostTable(text),null);
+ const meter=readPeriodMeterData(text);
+ assert.equal(meter.period,'01-01-2024 tot 01-07-2024');
+ assert.deepEqual(meter.period_meter,{period:'01-01-2024 tot 01-07-2024',import_kwh:500,feed_kwh:100});
+ const next=readPeriodMeterData(electricity('1-7-2024 tot 1-1-2025'));
+ assert.deepEqual(sumCoveredElectricityMeters([meter,next],'01-01-2024 tot 01-01-2025'),{electricity_import_kwh:1000,electricity_feed_in_kwh:200,electricity_net_kwh:800});
+});
+test('AI page results retain independently verified meter data when cost fast path declines',async()=>{
+ const text=electricity('1-1-2024 tot 1-7-2024').replace('Regiotoeslag','Onbekende toeslag');
+ const result=await worker.fetch(new Request('https://example.test/api/analyze-energy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:[text]})}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>({response:JSON.stringify({page_type:'electricity_costs',cost_rows:[],tariff_rows:[],observations:[],missing_data:[]})})}});
+ assert.equal(result.status,200);
+ const page=JSON.parse((await result.json()).pageResult);
+ assert.equal(page.period_meter_verified,true);
+ assert.equal(page.period_meter.import_kwh,500);
+});
