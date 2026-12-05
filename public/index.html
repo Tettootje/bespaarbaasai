@@ -208,7 +208,7 @@ async function pdfToDataUrls(file,remaining=MAX_UPLOAD_PAGES){
   const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
   const pages=[],pageTexts=[],textDiagnostics=[];
   try{
-  if(pdf.numPages>remaining)throw new Error('De geselecteerde bestanden bevatten samen meer dan 11 pagina’s. Kies maximaal 9 pagina’s van dezelfde rekening. Er is nog geen AI-analyse gestart.');
+  if(pdf.numPages>remaining)throw new Error('De geselecteerde bestanden bevatten samen meer dan 11 pagina’s. Kies maximaal 11 pagina’s van dezelfde rekening. Er is nog geen AI-analyse gestart.');
   for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
     const page=await pdf.getPage(pageNumber);
     // Send only narrowly relevant evidence lines, never the full PDF text layer or personal details.
