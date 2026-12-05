@@ -504,11 +504,15 @@ export function mergeSourceFields(pages) {
       const timestamp=Date.UTC(y,m-1,d),check=new Date(timestamp);
       return check.getUTCFullYear()===y&&check.getUTCMonth()===m-1&&check.getUTCDate()===d?timestamp:NaN;
     };
-    const validRanges=ranges.filter(r=>r&&typeof r.start==="string"&&typeof r.end==="string"&&Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>=toDate(r.start));
-    if(validRanges.length) {
-      const first=validRanges.reduce((a,b)=>toDate(a.start)<=toDate(b.start)?a:b).start;
-      const last=validRanges.reduce((a,b)=>toDate(a.end)>=toDate(b.end)?a:b).end;
-      result.billing_period=first+" tot "+last;
+    const validRanges=ranges.filter(r=>r&&typeof r.start==="string"&&typeof r.end==="string"&&Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>toDate(r.start)).sort((a,b)=>toDate(a.start)-toDate(b.start));
+    if(validRanges.length&&validRanges.length===ranges.length) {
+      const first=validRanges[0].start;
+      let last=validRanges[0].end, gap=false;
+      for(const range of validRanges.slice(1)){
+        if(toDate(range.start)>toDate(last)){gap=true;break;}
+        if(toDate(range.end)>toDate(last))last=range.end;
+      }
+      if(!gap)result.billing_period=normalizeInvoicePeriod(first+" tot "+last);
     }
   }
   if(!result.billing_period) result.missing_data.push("billing_period");
