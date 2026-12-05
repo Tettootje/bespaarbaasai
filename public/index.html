@@ -371,7 +371,7 @@ function renderAnalysis(data){
   const rateNote=document.createElement('p');rateNote.className='analysis-note';rateNote.textContent='De totaaltarieven zijn gemiddelde factuurkosten per netto kWh stroom en per m³ gas, inclusief alle kosten en credits die in de betreffende factuurtotalen zitten (zoals btw, belastingen, netbeheer en vaste kosten). Losse kortingen en voorschotten zijn niet meegerekend. Bij nul of negatief netto stroomverbruik is dit gemiddelde niet zinvol. Het is geen actueel contracttarief.';
   observations.append(rateNote);
   const projection=costProjectionRows(data);
-  if(projection){
+  if(projection&&projection.rows.length){
     renderCostDashboard(data,projection,observations);
     const costTitle=document.createElement('h4');costTitle.textContent='Kosten per maand en per jaar';observations.append(costTitle);
     const costIntro=document.createElement('p');costIntro.className='analysis-note';costIntro.textContent='Maandbedragen zijn gemiddelden op basis van de exacte factuurperiode ('+projection.days+' dagen). Jaarbedragen zijn naar 365,24 dagen omgerekend. Het zijn historische gemiddelden, geen voorspelling van toekomstig verbruik.';observations.append(costIntro);
@@ -383,6 +383,8 @@ function renderAnalysis(data){
     for(const row of projection.rows){const tr=document.createElement('tr');for(const value of [row.label,euro(row.period),euro(row.monthly),euro(row.annual)]){const td=document.createElement('td');td.textContent=value;tr.append(td);}tbody.append(tr);}
     tableEl.append(tbody);table.append(tableEl);observations.append(table);
     const caution=document.createElement('p');caution.className='analysis-note';caution.textContent='Let op: afzonderlijke factuurposten kunnen onderdeel zijn van de stroom-, gas- of totaalkosten. Tel deze regels daarom niet nogmaals bij de totaalkosten op. Voorschotten zijn betalingen en geen verbruikskosten.';observations.append(caution);
+  }else if(projection){
+    const note=document.createElement('p');note.className='analysis-note';note.textContent='Geen betrouwbare kostenbedragen beschikbaar voor het maand- en jaaroverzicht.';observations.append(note);
   }else if(data.billing_period||data.period){
     const costTitle=document.createElement('h4');costTitle.textContent='Kosten per maand en per jaar';observations.append(costTitle);
     const costIntro=document.createElement('p');costIntro.className='analysis-note';costIntro.textContent='De kosten kunnen niet betrouwbaar naar maand- en jaarbedragen worden omgerekend omdat de factuurperiode ontbreekt of ongeldig is.';observations.append(costIntro);
@@ -541,7 +543,7 @@ analyzeButton.addEventListener('click',async()=>{
     const results=new Array(pages.length);
     const diagnostics=new Array(pages.length);
     // Reserve one API request for the final merge. Keep the existing server limit.
-    let remainingRetries=Math.max(0,12-pages.length-1);
+    let remainingRetries=Math.max(0,12-pages.length-1)+Math.max(0,pages.length-9);
     let completed=0;
     for(let start=0;start<pages.length;start+=3){
       const indices=Array.from({length:Math.min(3,pages.length-start)},(_,offset)=>start+offset);
