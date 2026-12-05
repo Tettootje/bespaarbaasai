@@ -354,3 +354,9 @@ test('Original PDF encoding of CO2 survives filtering and reconciles both gas pe
  assert.equal(analysis.cost_diagnostics.gas.difference_eur,0);
  assert.equal(analysis.observations.some(x=>x.includes('detailkosten voor gas')),false);
 });
+
+test('dual VAT columns must both reconcile within cent rounding tolerance',()=>{
+ assert.equal(readPeriodCostTable(gas.replace('€ 113,00 € 136,73','€ 113,02 € 136,73'))?.pdf_cost_subtotal_eur,136.73);
+ assert.equal(readPeriodCostTable(gas.replace('€ 113,00 € 136,73','€ 113,03 € 136,73')),null);
+ assert.equal(readPeriodCostTable(gas.replace('€ 40,00 € 48,40','€ 41,00 € 48,40')),null);
+});
