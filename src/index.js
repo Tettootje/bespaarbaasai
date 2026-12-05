@@ -515,6 +515,21 @@ export function reconcileCostRows(analysis, pages) {
   };
   for (const commodity of ["electricity","gas"]) {
     const expectedPageType=commodity==="gas"?"gas_costs":"electricity_costs";
+    // No gas evidence is not proof of a zero gas bill. Keep unknown values
+    // null, but omit a detail reconciliation warning when electricity alone
+    // accounts for the complete invoice total and no gas evidence contradicts it.
+    if(commodity==="gas" && Number.isFinite(analysis.electricity_total_eur) &&
+       Number.isFinite(analysis.total_energy_costs_eur) &&
+       Math.round(analysis.electricity_total_eur*100)===Math.round(analysis.total_energy_costs_eur*100) &&
+       analysis.gas_total_eur==null && analysis.gas_m3==null &&
+       !pages.some(p=>p?.page_type==="gas_costs" || Number.isFinite(p?.gas_m3) ||
+          Number.isFinite(p?.gas_total_eur) || p?.cost_conflict ||
+          p?.cost_rows?.some?.(r=>r?.commodity==="gas") ||
+          p?.tariff_rows?.some?.(r=>r?.commodity==="gas")) &&
+       !notes.some(n=>typeof n==="string" && /Tegenstrijdige bronwaarden voor gas/i.test(n))){
+      for(const field of Object.values(mapping.gas))analysis[field]=null;
+      continue;
+    }
     const verifiedPages=pages.filter(p=>p?.page_type===expectedPageType&&p.pdf_cost_rows_verified===true&&Array.isArray(p.cost_rows)&&typeof p.pdf_cost_subtotal_eur==="number"&&Number.isFinite(p.pdf_cost_subtotal_eur));
     const verifiedSubtotalCents=verifiedPages.reduce((sum,p)=>sum+Math.round(p.pdf_cost_subtotal_eur*100),0);
     const invoiceTotal=analysis[commodity==="gas"?"gas_total_eur":"electricity_total_eur"];
