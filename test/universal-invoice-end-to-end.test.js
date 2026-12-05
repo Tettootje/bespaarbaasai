@@ -32,7 +32,7 @@ test('complete unknown-supplier electricity and gas invoice through browser filt
  assert.equal(a.network_costs_eur,350);
  assert.equal(a.total_energy_costs_eur,790);
  assert.equal(a.electricity_only_invoice,false);
- assert.deepEqual(a.invoice_checks.map(x=>x.status),['consistent','consistent','consistent']);
+ assert.deepEqual(a.invoice_checks.map(x=>x.status),['consistent','consistent','unknown','consistent']);
 });
 test('electricity-only invoice through same pipeline preserves unknown gas and discount',async()=>{
  const a=await run({page_type:'summary',billing_period:period,electricity_import_kwh:1100,electricity_feed_in_kwh:0,electricity_net_kwh:1100,electricity_total_eur:130,total_energy_costs_eur:130,advances_paid_eur:200,refund_or_amount_due_eur:70,settlement_direction:'refund'},[electricity]);
@@ -40,7 +40,7 @@ test('electricity-only invoice through same pipeline preserves unknown gas and d
  assert.equal(a.gas_m3,null);
  assert.equal(a.discount_eur,null);
  assert.equal(a.tax_reduction_eur,-600);
- assert.deepEqual(a.invoice_checks.map(x=>x.status),['consistent','consistent','consistent']);
+ assert.deepEqual(a.invoice_checks.map(x=>x.status),['consistent','consistent','unknown','consistent']);
 });
 
 
