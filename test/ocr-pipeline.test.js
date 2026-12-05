@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recognizeMissingPages} from '../public/ocr-pipeline.js';
+import {recognizeMissingPages,needsElectricityOcr,completeDualVatElectricity} from '../public/ocr-pipeline.js';
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
@@ -111,4 +111,32 @@ test('gas OCR retries six rows when VAT columns are incomplete',async()=>{
  const pageTexts=[''];let calls=0;
  await recognizeMissingPages(['full'],pageTexts,{createWorker:async()=>({recognize:async p=>{calls++;return {data:{text:p==='full'?first:second}}},terminate:async()=>{}}),filterText:lines=>lines.join('\n'),cropForRetry:async()=> 'crop'});
  assert.equal(calls,2);assert.match(pageTexts[0],/72,60/);
+});
+
+test('incomplete electricity cost tables trigger OCR but complete dual-VAT tables do not',async()=>{
+ const incomplete='Omschrijving Aantal Prijs incl. BTW Bedrag incl. BTW\nLevering elektriciteit\nEnkel 100 kWh € 12,10\n=Totaal elektriciteit € 12,10';
+ assert.equal(needsElectricityOcr(incomplete),true);
+ const complete=[
+  'Omschrijving Aantal Prijs excl. BTW Prijs incl. BTW Bedrag excl. BTW Bedrag incl. BTW',
+  'Levering elektriciteit',
+  'Enkel 100 kWh € 0,1000 € 0,1210 € 10,00 € 12,10',
+  'Vaste leveringskosten 100 dagen € 0,1000 € 0,1210 € 10,00 € 12,10',
+  'Energiebelasting 100 kWh € 0,1000 € 0,1210 € 10,00 € 12,10',
+  'Netbeheerkosten 100 dagen € 0,1000 € 0,1210 € 10,00 € 12,10',
+  '= Totaal elektriciteit € 40,00 € 48,40'
+ ].join('\n');
+ assert.equal(completeDualVatElectricity(complete),true);
+ assert.equal(needsElectricityOcr(complete),false);
+});
+test('existing digital electricity text with missing VAT columns is retried and merged with OCR',async()=>{
+ const pageTexts=['Periode 1 1-1-2025 tot 1-7-2025\nOmschrijving Aantal Prijs incl. BTW Bedrag incl. BTW\nLevering elektriciteit\n=Totaal elektriciteit € 12,10'];
+ let calls=0;
+ const result=await recognizeMissingPages(['page'],pageTexts,{
+  createWorker:async()=>({recognize:async()=>{calls++;return {data:{text:'Enkel 100 kWh € 0,1000 € 0,1210 € 10,00 € 12,10'}}},terminate:async()=>{}}),
+  filterText:lines=>lines.join('\n')
+ });
+ assert.equal(calls,1);
+ assert.equal(result.success,1);
+ assert.match(pageTexts[0],/Periode 1 1-1-2025/);
+ assert.match(pageTexts[0],/Enkel 100 kWh/);
 });
