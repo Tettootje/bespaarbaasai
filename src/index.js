@@ -615,10 +615,10 @@ export default {
       const retryCosts = body.mode === "retry_costs";
       if (retryCosts && (typeof body.original !== "string" || body.original.length > 20000 || ["summary","meter_readings","advances"].includes(parseModelJson(body.original)?.page_type))) return json({error:"Ongeldige heranalyse."},400);
       if (mergeOnly) {
-        if (!Array.isArray(body.results) || body.results.length < 1 || body.results.length > 9 || body.results.some(v=>typeof v!=="string" || v.length>20000 || !parseModelJson(v))) return json({error:"Ongeldige paginaresultaten."},400);
+        if (!Array.isArray(body.results) || body.results.length < 1 || body.results.length > 11 || body.results.some(v=>typeof v!=="string" || v.length>20000 || !parseModelJson(v))) return json({error:"Ongeldige paginaresultaten."},400);
       } else {
-      if (!Array.isArray(body.pages) || body.pages.length < 1 || body.pages.length > 9) {
-        return json({ error: "Er kunnen maximaal 9 pagina-afbeeldingen tegelijk worden geanalyseerd." }, 400);
+      if (!Array.isArray(body.pages) || body.pages.length < 1 || body.pages.length > 11) {
+        return json({ error: "Er kunnen maximaal 11 pagina-afbeeldingen tegelijk worden geanalyseerd." }, 400);
       }
       for (const page of body.pages) {
         if (typeof page !== "string" ||
