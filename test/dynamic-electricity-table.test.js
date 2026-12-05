@@ -141,3 +141,15 @@ test('conflicting complete dynamic cost tables across PDF layouts are rejected',
  const changed=pureInvoice.replace('€ 3,57','€ 3,58');
  assert.equal(readDynamicElectricityTable(pureInvoice+'\n---PDF-LAYOUT---\n'+changed),null);
 });
+
+test('browser evidence filter plus multi-layout reconstruction preserves the Pure Energie cost subtotal',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const start=html.indexOf('function filterPdfEvidence('),end=html.indexOf('async function pdfToDataUrls(',start);
+ const filter=Function(html.slice(start,end)+';return filterPdfEvidence;')();
+ const lines=pureInvoice.split('\n');
+ const filtered=[lines.slice(0,12),lines.slice(12,25),lines.slice(25)].map(part=>filter(part)).join('\n---PDF-LAYOUT---\n');
+ const p=readDynamicElectricityTable(filtered);
+ assert.equal(p?.pdf_cost_rows_verified,true);
+ assert.equal(p?.pdf_cost_subtotal_eur,178.22);
+ assert.equal(p?.cost_rows.length,25);
+});
