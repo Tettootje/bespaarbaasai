@@ -102,3 +102,13 @@ test('incomplete cost-table OCR is retried on a focused crop while keeping the o
  assert.ok(pageTexts[0].includes('Enkel 269 m3'));
  assert.equal((pageTexts[0].match(/Totaal gas/g)||[]).length,1);
 });
+
+test('gas OCR retries six rows when VAT columns are incomplete',async()=>{
+ const head='Specificatie\nOmschrijving Aantal Prijs excl. btw Prijs incl. btw Bedrag excl. btw Bedrag incl. btw\nLevering gas\n';
+ const labels=['Enkel','Vaste leveringskosten','CO2 investeringsbijdrage','Regiotoeslag','Energiebelasting','Netbeheerkosten'];
+ const first=head+labels.map(x=>x+' 10 m3 € 10,00').join('\n')+'\nTotaal gas € 60,00';
+ const second=head+labels.map(x=>x+' 10 m3 € 1,0000 € 1,2100 € 10,00 € 12,10').join('\n')+'\nTotaal gas € 60,00 € 72,60';
+ const pageTexts=[''];let calls=0;
+ await recognizeMissingPages(['full'],pageTexts,{createWorker:async()=>({recognize:async p=>{calls++;return {data:{text:p==='full'?first:second}}},terminate:async()=>{}}),filterText:lines=>lines.join('\n'),cropForRetry:async()=> 'crop'});
+ assert.equal(calls,2);assert.match(pageTexts[0],/72,60/);
+});
