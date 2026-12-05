@@ -637,7 +637,11 @@ analyzeButton.addEventListener('click',async()=>{
         /(?:^|\n)Subtotaal\s+(?:elektriciteit|gas)\s*\(/i.test(pageTexts[i]||'');
       return data.pdf_cost_rows_verified!==true&&
         (isCostPage||(hasPdfCostTable&&!['summary','meter_readings','advances'].includes(data.page_type)));
-    }).sort((a,b)=>a.i-b.i).slice(0,3);
+    }).sort((a,b)=>{
+      // Spend the limited retry budget first on missing or conflicting rows.
+      const score=p=>p.data.cost_conflict?3:!Array.isArray(p.data.cost_rows)||!p.data.cost_rows.length?2:1;
+      return score(b)-score(a)||a.i-b.i;
+    }).slice(0,3);
     for(const {i} of candidates){
       if(remainingRetries<=0){conversionNotes.push('Extra heranalyse beperkt om ruimte te houden voor het samenvoegen. Controleer ontbrekende kostenregels.');break;}
       remainingRetries--;
