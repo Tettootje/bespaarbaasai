@@ -475,3 +475,39 @@ test('actual Vandebron 2024-2025 multi-period invoice: meter periods, itemized t
  assert.equal([p1,p2].reduce((n,p)=>n+Math.round(p.pdf_cost_subtotal_eur*100),0),41759);
  assert.equal([q1,q2].reduce((n,p)=>n+Math.round(p.pdf_cost_subtotal_eur*100),0),71477);
 });
+
+
+test('Vandebron PDF evidence filter keeps all relevant 11-page invoice facts and excludes explanatory examples',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ const lines=[
+  'Vandebron','Eindafrekening periode 7 augustus 2024 tot 7 augustus 2025',
+  'In rekening gebracht € -2.040,00',
+  'Werkelijk verbruik Enkel 748 kWh Enkel 394 m³',
+  'Elektriciteit € 520,90','Gas € 262,33','Energiebelasting € 372,80',
+  'Vermindering energiebelasting € -632,96','Netbeheerkosten € 609,29',
+  'Totaal incl BTW € 1.132,36','Je ontvangt: € 907,64',
+  'Meetperiodes elektriciteit en gas','Periode Datum Reden Totaal incl.BTW',
+  '= Totaal elektriciteit € 417,59','= Totaal gas € 714,77',
+  'Specificatie elektriciteit','Periode 1 7-8-2024 tot 1-1-2025',
+  'Telwerk Beginstand Eindstand Verbruik',
+  'Normaal 33.119 34.555 1.436 kWh','Dal 17.933 17.933 0 kWh',
+  'Normaal (teruglevering) 13.830 14.751 -921 kWh',
+  'Dal (teruglevering) 1.971 1.971 -0 kWh',
+  'Omschrijving Aantal Prijs excl. BTW Prijs incl. BTW Bedrag excl. BTW Bedrag incl. BTW',
+  'Vaste terugleveringskosten (3.000 - 4.000) 147 dagen € 0,7858 € 0,9508 € 115,51 € 139,77',
+  'Specificatie gas','Gas 68.304 68.429 125 m³ 1,021099895',
+  'Gas 68.429 68.698 269 m³ 1,02413631',
+  'Enkel 125 m³ € 0,3354 € 0,4059 € 41,93 € 50,74',
+  '= Totaal gas € 205,94 € 249,18',
+  'Enkel 269 m³ € 0,3354 € 0,4059 € 90,23 € 109,18',
+  '= Totaal gas € 384,78 € 465,59',
+  'Stel dat 60% van je verbruik was en je contracttarief €1,00 was',
+  'In dit voorbeeld is de korting €0,7125 per kWh',
+  'Het verbruiksplafond lag op 2.900 kWh en 1.200 m³',
+  'Stroometiket 2024','Onze missie: zo snel mogelijk naar 100% duurzame energie'
+ ];
+ const filtered=filter(lines);
+ for(const line of lines.slice(0,lines.indexOf('Stel dat 60%')))assert.ok(filtered.includes(line),'invoice fact lost: '+line);
+ for(const example of lines.slice(lines.indexOf('Stel dat 60%')))assert.ok(!filtered.includes(example),'explanatory example leaked: '+example);
+});
