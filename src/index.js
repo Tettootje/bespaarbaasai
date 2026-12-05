@@ -198,6 +198,7 @@ export function mergeTariffEvidence(rows){
 export function combineRetryFields(original,retry,kind){
  if(!original||!retry||!["meter","settlement"].includes(kind))return original;
  const fields=kind==="meter"?["meter_period_ranges","electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3","billing_period","period"]:["total_energy_costs_eur","advances_paid_eur","discount_eur","refund_or_amount_due_eur","settlement_direction"];
+ if(original.pdf_settlement_verified===true)return original;
  const result={...original};
  let found=false;
  for(const field of fields){
@@ -210,7 +211,7 @@ export function combineRetryFields(original,retry,kind){
  }
  if(!found)return original;
  if(kind==="meter"&&(Array.isArray(retry.meter_period_ranges)&&retry.meter_period_ranges.length)){
-  result.page_type="meter_readings";
+  if(original.page_type!=="summary")result.page_type="meter_readings";
   const target=normalizeInvoicePeriod(retry.billing_period||original.billing_period||retry.period||original.period);
   const targetParts=target?.split(" tot ")||[];
   const toDate=value=>{const m=String(value||"").match(/^(\d{2})-(\d{2})-(\d{4})$/);if(!m)return NaN;const [,d,mo,y]=m.map(Number);const t=Date.UTC(y,mo-1,d),dt=new Date(t);return dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d?t:NaN;};
@@ -837,7 +838,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         if (pageOnly && !retryMode && Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string") {
           const pageEvidence=body.pageTexts[0];
           const settlement=readDynamicSettlement(pageEvidence);
-          if(settlement)return json({pageResult:JSON.stringify(applyPdfEvidence(settlement)),revision:"production-15"});
+          if(settlement)return json({pageResult:JSON.stringify(applyPdfEvidence({...settlement,pdf_settlement_verified:true})),revision:"production-16"});
           const overview=readPeriodOverview(pageEvidence);
           if(overview)return json({pageResult:JSON.stringify(applyPdfEvidence(overview)),revision:"production-13"});
           const periodTable=readPeriodCostTable(pageEvidence)||readDynamicElectricityTable(pageEvidence);
