@@ -200,6 +200,26 @@ function filterOcrEvidence(lines){
   }
   return [...new Set(kept)].join("\n").slice(0,12000);
 }
+async function cropForTableOcr(dataUrl){
+  let bitmap=null;
+  try{
+    const response=await fetch(dataUrl);
+    bitmap=await createImageBitmap(await response.blob());
+    const top=Math.floor(bitmap.height*0.24);
+    const cropHeight=Math.max(1,Math.floor(bitmap.height*0.70));
+    const scale=Math.min(1.7,2400/bitmap.width);
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+    canvas.height=Math.max(1,Math.round(cropHeight*scale));
+    const context=canvas.getContext('2d');
+    context.filter='grayscale(1) contrast(1.45)';
+    context.imageSmoothingQuality='high';
+    context.drawImage(bitmap,0,top,bitmap.width,cropHeight,0,0,canvas.width,canvas.height);
+    const result=canvas.toDataURL('image/png');
+    canvas.width=0;canvas.height=0;
+    return result;
+  }finally{bitmap?.close?.();}
+}
 function filterPdfEvidence(lines){
   return lines.filter(x=>
     /^EINDNOTA\s*$/i.test(x) ||
@@ -563,6 +583,7 @@ analyzeButton.addEventListener('click',async()=>{
           },
           // Two workers on multi-core devices; one on low-core devices.
           concurrency:Math.min(2,Math.max(1,Math.floor((navigator.hardwareConcurrency||2)/2))),
+          cropForRetry:cropForTableOcr,
           onProgress:index=>{statusBox.textContent='Tekstherkenning pagina '+(index+1)+' van '+pages.length+'…';}
         });
         if(ocr.success)conversionNotes.push('Lokale tekstherkenning vond bruikbare regels op '+ocr.success+' pagina’s. Controleer de bedragen op de originele rekening.');
