@@ -45,3 +45,13 @@ test('annual usage suggestion accepts leap-year full periods',()=>{
  const invoice={billing_period:'01-01-2024 tot 01-01-2025',electricity_import_kwh:2100,electricity_feed_in_kwh:0,gas_m3:400};
  assert.deepEqual(suggestAnnualUsage(invoice),{electricity:2100,gas:400});
 });
+
+test('electricity-only comparison does not require or fabricate gas usage and prices',()=>{
+ const electricityOnly={electricityRate:.22,fixed:100,feedCosts:0,feedCredit:0,discount:0,exitFee:0,vatBasis:'incl'};
+ const r=compareContracts({electricity:1107},electricityOnly,{...electricityOnly,electricityRate:.20},{gasApplicable:false});
+ assert.equal(r.current.electricity,243.54);
+ assert.equal(r.current.gas,null);
+ assert.equal(r.current.recurring,343.54);
+ assert.equal(r.annualSavings,22.14);
+ assert.throws(()=>compareContracts({electricity:1107},electricityOnly,{...electricityOnly,electricityRate:.20}),/jaarverbruik/i);
+});

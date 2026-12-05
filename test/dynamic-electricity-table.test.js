@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readDynamicElectricityTable} from '../src/dynamic-electricity-table.js';
-import worker,{mergeSourceFields,reconcileCostRows} from '../src/index.js';
+import worker,{mergeSourceFields,reconcileCostRows,readAdvanceEvidence} from '../src/index.js';
+
 // Synthetic grouped table; no customer information or real invoice amounts.
 const text=[
 'Verbruiksoverzicht elektriciteit - 100% groen',
@@ -23,6 +24,44 @@ const text=[
 '1-1-2025 tot 1-1-2026 365 -€ 1,50000 -€ 547,50',
 'Totale verbruikskosten elektriciteit € -17,50'
 ].join('\n');
+
+const pureInvoice=[
+'Verbruiksoverzicht elektriciteit - 100% groen',
+'Beursprijs (verbruik)',
+'14-2-2024 tot 1-3-2024 47 € 0,07659 € 3,57',
+'1-3-2024 tot 1-4-2024 102 € 0,07645 € 7,80',
+'1-4-2024 tot 1-5-2024 88 € 0,07762 € 6,85',
+'1-5-2024 tot 1-6-2024 102 € 0,07482 € 7,64',
+'1-6-2024 tot 1-7-2024 88 € 0,08104 € 7,14',
+'1-7-2024 tot 1-8-2024 59 € 0,07911 € 4,67',
+'1-8-2024 tot 1-9-2024 75 € 0,09869 € 7,41',
+'1-9-2024 tot 1-10-2024 115 € 0,09562 € 11,02',
+'1-10-2024 tot 1-11-2024 97 € 0,10744 € 10,37',
+'1-11-2024 tot 1-12-2024 94 € 0,15216 € 14,30',
+'1-12-2024 tot 1-1-2025 91 € 0,15216 € 13,84',
+'1-1-2025 tot 1-2-2025 99 € 0,15595 € 15,50',
+'1-2-2025 tot 14-2-2025 51 € 0,16529 € 8,42',
+'Inkoopvergoeding (verbruik)',
+'14-2-2024 tot 1-1-2025 958 € 0,04000 € 38,33',
+'1-1-2025 tot 14-2-2025 150 € 0,04000 € 6,01',
+'Energiebelasting* Staffel',
+'14-2-2024 tot 1-1-2025 0 - 2.900 958 € 0,13165 € 126,14',
+'1-1-2025 tot 14-2-2025 0 - 2.900 150 € 0,12286 € 18,46',
+'Opslag Duurzame Energie- en Klimaattransitie* Staffel',
+'14-2-2024 tot 1-1-2025 0 - 2.900 958 € 0,00000 € 0,00',
+'1-1-2025 tot 14-2-2025 0 - 2.900 150 € 0,00000 € 0,00',
+'Vaste leveringskosten',
+'14-2-2024 tot 1-1-2025 322 € 0,19836 € 63,88',
+'1-1-2025 tot 14-2-2025 44 € 0,19890 € 8,75',
+'Netbeheerkosten*',
+'14-2-2024 tot 1-1-2025 Netwerkkosten 322 € 1,15858 € 373,07',
+'1-1-2025 tot 14-2-2025 Netwerkkosten 44 € 1,29797 € 57,11',
+'Vermindering energiebelasting*',
+'14-2-2024 tot 1-1-2025 322 -€ 1,72511 -€ 555,49',
+'1-1-2025 tot 14-2-2025 44 -€ 1,74024 -€ 76,57',
+'Totale verbruikskosten elektriciteit € 178,22'
+].join('\n');
+
 test('grouped dynamic costs survive evidence filtering and reconcile',()=>{
  const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
  const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
@@ -35,6 +74,7 @@ test('grouped dynamic costs survive evidence filtering and reconcile',()=>{
  assert.equal(a.electricity_tax_eur,30);
  assert.equal(a.tax_reduction_eur,-547.5);
  assert.equal(a.electricity_rate_eur_kwh,null);
+ assert.equal(a.electricity_rate_eur_kwh_status,'multiple');
  assert.equal(a.gas_m3,null);
 });
 test('incomplete or conflicting dynamic table is rejected',()=>{
@@ -45,4 +85,32 @@ test('verified dynamic table bypasses model invocation',async()=>{
  const r=await worker.fetch(new Request('https://example.test/api/analyze-energy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:[text]})}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>{throw Error('unexpected AI call')}}});
  assert.equal(r.status,200);
  assert.equal(JSON.parse((await r.json()).pageResult).pdf_cost_subtotal_eur,-17.5);
+});
+test('Pure Energie dynamic invoice retains each dated variable kWh price and reconciles every cost',()=>{
+ const p=readDynamicElectricityTable(pureInvoice);
+ assert.equal(p?.pdf_cost_rows_verified,true);
+ assert.equal(p.pdf_cost_subtotal_eur,178.22);
+ assert.equal(p.cost_rows.length,25);
+ assert.equal(p.tariff_rows.length,17);
+ assert.equal(p.tariff_rows.filter(r=>r.label==='Beursprijs (verbruik)').length,13);
+ assert.equal(p.tariff_rows.filter(r=>r.label==='Inkoopvergoeding (verbruik)').length,2);
+ assert.equal(p.tariff_rows.filter(r=>r.label==='Energiebelasting').length,2);
+ const summary={page_type:'summary',supplier:'Pure Energie',billing_period:'14-02-2024 tot 14-02-2025',electricity_total_eur:178.22,total_energy_costs_eur:178.22,advances_paid_eur:360};
+ const pages=[summary,{...p,pdf_advance_amounts:[363]},{page_type:'meter_readings',pdf_has_electricity_evidence:true}];
+ const merged=mergeSourceFields(pages);
+ assert.equal(merged.electricity_only_invoice,true);
+ assert.equal(merged.advances_paid_eur,363);
+ assert.equal(merged.electricity_rate_eur_kwh_status,'multiple');
+ assert.ok(!merged.observations.some(x=>x.includes('Tegenstrijdige bronwaarden voor advances_paid_eur')));
+ assert.ok(!merged.missing_data.includes('gas_m3'));
+ assert.ok(!merged.missing_data.includes('gas_total_eur'));
+ reconcileCostRows(merged,pages);
+ assert.equal(merged.electricity_supply_costs_eur,162.87);
+ assert.equal(merged.network_costs_eur,430.18);
+ assert.equal(merged.electricity_tax_eur,144.60);
+ assert.equal(merged.fixed_electricity_costs_eur,72.63);
+ assert.equal(merged.tax_reduction_eur,-632.06);
+});
+test('repeated positive and negative invoice representations of the same advances deduplicate',()=>{
+ assert.deepEqual(readAdvanceEvidence('Af: In rekening gebrachte termijnbedragen € -363,00\nTotaal betaalde termijnbedragen: € 363,00'),[363]);
 });
