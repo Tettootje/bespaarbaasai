@@ -82,6 +82,8 @@ export function readPeriodCostTable(text){
    if(!amounts.length||!amounts.every(x=>Number.isFinite(x.value))){bad=true;break;}
    // Prefer the last currency value: the invoice's final column is Bedrag incl. btw.
    const amount=amounts.at(-1).value;
+   // On a dual-VAT table a single surviving monetary column is ambiguous.
+   if(amounts.length!==2&&amounts.length!==4){bad=true;break;}
    if((match.kind==='reduction'||match.kind==='feed_in_credit')&&amount>0){bad=true;break;}
    const label=match.kind==='feed_in_credit'?'Terugleververgoeding':match.label.replace(/^\+\s*/,'');
    rows.push({commodity,kind:match.kind,label,period,amount});
@@ -94,7 +96,7 @@ export function readPeriodCostTable(text){
    }
   }
   const totalAmounts=currency(totalLine);
-  if(bad||!rows.length||!rows.some(r=>r.kind==='supply')||!rows.some(r=>r.kind==='network')||!totalAmounts.length)continue;
+  if(bad||!rows.length||!rows.some(r=>r.kind==='supply')||!rows.some(r=>r.kind==='network')||totalAmounts.length!==2)continue;
   const subtotal=totalAmounts.at(-1).value;
   const sum=rows.reduce((n,r)=>n+Math.round(r.amount*100),0);
   if(!Number.isFinite(subtotal)||sum!==Math.round(subtotal*100))continue;
@@ -102,7 +104,7 @@ export function readPeriodCostTable(text){
   const meterEvidence=commodity==='electricity'?readPeriodMeterData(layout):null;
   if(meterEvidence)Object.assign(page,meterEvidence);
   found.push(page);
-  if(layout===mergedLayout)return page;
+
  }
  const unique=[...new Map(found.map(x=>[JSON.stringify(x),x])).values()];
  return unique.length===1?unique[0]:null;
