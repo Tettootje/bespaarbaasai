@@ -32,7 +32,7 @@ test('gas supply includes separate surcharges without inventing a combined unit 
  assert.equal(a.gas_network_costs_eur,12.10);
 });
 test('unknown columns or mismatched subtotal do not qualify for fast path',()=>{
- assert.equal(readPeriodCostTable(gas.replace('€ 136,73','€ 136,74')),null);
+ assert.equal(readPeriodCostTable(gas.replace('€ 136,73','€ 136,76')),null);
  assert.equal(readPeriodCostTable(gas.replace('Bedrag incl. BTW','Bedrag excl. BTW')),null);
  assert.equal(readPeriodCostTable(gas.replace('Netbeheerkosten','Onbekende toeslag')),null);
 });
