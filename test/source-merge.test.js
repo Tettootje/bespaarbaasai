@@ -529,3 +529,13 @@ test("Budget Thuis original four cost pages reconcile from PDF subtotals and ign
  assert.equal(analysis.refund_or_amount_due_eur,1145.21);
  assert.equal(analysis.gas_rate_eur_m3_status,"multiple");
 });
+
+
+test("verified PDF rounding keeps detail costs but rejects larger or unverified differences",()=>{
+ const page={page_type:"gas_costs",pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:80,cost_rows:[row("gas","supply",60),row("gas","network",20)]};
+ for(const [total,verified,expected] of [[80.01,true,20],[80.02,true,20],[80.03,true,null],[80.01,false,null]]){
+  const a={gas_total_eur:total};
+  reconcileCostRows(a,[{...page,pdf_cost_rows_verified:verified}]);
+  assert.equal(a.gas_network_costs_eur,expected);
+ }
+});
