@@ -30,3 +30,18 @@ test('net annual electricity export remains negative',()=>{
 test('tariff evidence rejects impossible dates and tax credit labels',()=>{
  for(const invalid of [{...row,period:'31-02-2025 tot 01-03-2025'},{...row,period:'01-03-2025 tot 01-02-2025'},{...row,label:'Heffingskorting energiebelasting',supply:null,tax:0.1},{...row,label:'Teruggave energiebelasting',supply:null,tax:0.1}])assert.deepEqual(mergeTariffEvidence([invalid]),[]);
 });
+
+test('identical tariff duplicates coalesce and prefer explicit VAT evidence',()=>{
+ const merged=mergeTariffEvidence([{...row,vat_included:null},{...row,vat_included:true},{...row,vat_included:null}]);
+ assert.equal(merged.length,1);
+ assert.equal(merged[0].supply,-0.025);
+ assert.equal(merged[0].vat_included,true);
+});
+test('conflicting VAT inclusion evidence is withheld',()=>{
+ assert.deepEqual(mergeTariffEvidence([{...row,vat_included:true},{...row,vat_included:false}]),[]);
+});
+test('different valid tariff periods remain separate',()=>{
+ const merged=mergeTariffEvidence([row,{...row,period:'01-07-2025 tot 01-01-2026',supply:0.18}]);
+ assert.equal(merged.length,2);
+ assert.deepEqual(merged.map(x=>x.supply),[-0.025,0.18]);
+});
