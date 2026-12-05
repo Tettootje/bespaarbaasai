@@ -17,3 +17,11 @@ test('verified PDF table includes both feed-in costs and reimbursement',()=>{
  assert.equal(result.feed_in_costs_eur,150);
  assert.equal(result.feed_in_credit_eur,-90);
 });
+
+test('ambiguous positive reimbursement is not silently converted into a credit',()=>{
+ const period='01-01-2025 tot 01-01-2026';
+ const result=reconcileCostRows({electricity_total_eur:60},[{page_type:'electricity_costs',cost_rows:[{commodity:'electricity',kind:'feed_in',period,label:'Terugleverkosten',amount:150},{commodity:'electricity',kind:'feed_in_credit',period,label:'Terugleververgoeding',amount:90}]}]);
+ assert.equal(result.feed_in_credit_eur,null);
+ assert.equal(result.feed_in_costs_eur,null);
+ assert.equal(result.cost_diagnostics.electricity.invalid,true);
+});
