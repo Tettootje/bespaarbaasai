@@ -178,7 +178,7 @@ test('Vandebron OCR variants select the inclusive-VAT amount column for both gas
  assert.equal(p2?.pdf_cost_rows_verified,true);
  assert.equal(p2?.pdf_cost_subtotal_eur,465.59);
  assert.equal(p2?.cost_rows.length,7);
- assert.equal(p2?.cost_rows.reduce((n,r)=>n+r.amount,0),465.59);
+ assert.equal(Math.round(p2?.cost_rows.reduce((n,r)=>n+r.amount,0)*100)/100,465.59);
  assert.equal(p2?.cost_rows.some(r=>r.label.includes('Waarvan BTW')),false);
  const analysis={gas_total_eur:714.77,observations:[]};
  reconcileCostRows(analysis,[p1,p2]);
