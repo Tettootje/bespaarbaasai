@@ -791,7 +791,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           analysis.pdf_advance_amounts=values;
           const notes = Array.isArray(analysis.observations) ? analysis.observations : [];
           if (values.length === 1) {
-            if (analysis.advances_paid_eur != null && analysis.advances_paid_eur !== values[0]) notes.push("AI en PDF-tekst geven verschillende voorschotten; controleer de originele factuur.");
+            // Explicit invoice text is authoritative; page-level AI guesses are not a conflict.
             analysis.advances_paid_eur = values[0];
             notes.push("Voorschotten uit de PDF-tekstlaag, pagina " + pdfAdvanceEvidence.map(e=>e.page).join(", ") + ". Controleer de zichtbare factuur.");
           } else {
