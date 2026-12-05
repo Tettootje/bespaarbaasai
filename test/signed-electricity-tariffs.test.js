@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeTariffEvidence, mergeSourceFields } from '../src/index.js';
+import { mergeTariffEvidence, mergeSourceFields, validateAnalysis } from '../src/index.js';
 
 const period='01-01-2025 tot 01-01-2026';
 const row={commodity:'electricity',period,label:'Leveringstarief',supply:-0.025,tax:null,unit:'kWh',basis:'per_unit',vat_included:true};
@@ -15,4 +15,14 @@ test('negative electricity tax and negative gas supply are not accepted',()=>{
 });
 test('conflicting signed rates remain unresolved',()=>{
  assert.deepEqual(mergeTariffEvidence([row,{...row,supply:0.025}]),[]);
+});
+
+test('final validation retains negative electricity tariff but rejects negative tax and gas',()=>{
+ const result=validateAnalysis({tariff_rows:[row,{...row,commodity:'gas',unit:'m³'},{...row,supply:null,tax:-0.025}]});
+ assert.deepEqual(result.tariff_rows,[row]);
+});
+test('net annual electricity export remains negative',()=>{
+ const result=validateAnalysis({electricity_import_kwh:1000,electricity_feed_in_kwh:1500,electricity_total_eur:-50});
+ assert.equal(result.electricity_net_kwh,-500);
+ assert.equal(result.electricity_total_eur,-50);
 });
