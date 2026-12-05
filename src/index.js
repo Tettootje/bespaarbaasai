@@ -196,7 +196,18 @@ export function combineRetryRows(original,retry){
  if(retry.pdf_cost_rows_verified)return {...original,...retry};
  const before=Array.isArray(original.cost_rows)?original.cost_rows:[];
  const after=Array.isArray(retry.cost_rows)?retry.cost_rows:[];
- const conflicts=before.some(a=>after.some(b=>a?.commodity===b?.commodity&&a?.kind===b?.kind&&
+ const identity=r=>{
+   const label=String(r?.label||"").toLowerCase().trim().replace(/\s+/g," ");
+   if(r?.kind==="fixed")return "fixed";
+   if(r?.kind==="supply"&&r?.commodity==="gas"){
+     if(/co[₂2]|investeringsbijdrage/.test(label))return "co2";
+     if(/regiotoeslag/.test(label))return "region";
+     if(/^(enkel|gastarief|levering(?:skosten)? gas)\b/.test(label))return "base";
+     return label;
+   }
+   return r?.kind;
+ };
+ const conflicts=before.some(a=>after.some(b=>a?.commodity===b?.commodity&&a?.kind===b?.kind&&identity(a)===identity(b)&&
    String(a?.period||"").trim()===String(b?.period||"").trim()&&
    typeof a?.amount==="number"&&typeof b?.amount==="number"&&Math.round(a.amount*100)!==Math.round(b.amount*100)));
  const chosen=after.length>before.length?retry:original;
@@ -790,7 +801,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
             if(/Btw[- ]specificatie/i.test(pageText)){parsed.page_type="other";parsed.cost_rows=[];parsed.tariff_rows=[];}
             else {const costEvidence=extractCostPageEvidence(pageText);if(costEvidence){parsed.page_type=costEvidence.page_type;parsed.period=costEvidence.period;parsed.cost_period=costEvidence.period;if(Array.isArray(parsed.cost_rows))parsed.cost_rows=parsed.cost_rows.map(row=>({...row,period:costEvidence.period}));if(Array.isArray(parsed.tariff_rows))parsed.tariff_rows=parsed.tariff_rows.map(row=>({...row,period:costEvidence.period}));}}
           }
-          const verifiedCosts=pageText?extractVerifiedCostRows(pageText):null;
+          const verifiedCosts=pageText?(readPeriodCostTable(pageText)||extractVerifiedCostRows(pageText)):null;
           if(verifiedCosts)Object.assign(parsed,verifiedCosts);
           else if(pageText){const directTariffs=extractVerifiedCostRows(pageText,true)?.tariff_rows||[];if(directTariffs.length)parsed.tariff_rows=mergeTariffEvidence([...(Array.isArray(parsed.tariff_rows)?parsed.tariff_rows:[]),...directTariffs]);}
           if(!retryCosts){const meterRanges=extractMeterPeriodRanges(pageText);if(meterRanges.length){parsed.meter_period_ranges=meterRanges;if(!/^\s*(?:Leveringskosten|Kosten)\b/im.test(pageText))parsed.page_type="meter_readings";}}
