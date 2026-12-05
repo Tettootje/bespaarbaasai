@@ -565,7 +565,8 @@ analyzeButton.addEventListener('click',async()=>{
     }
     // Only use OCR for pages without existing digital evidence.
     // Tesseract runs locally in a browser worker. Filtered text and page images are sent to the analysis endpoint.
-    if(pages.some((_,i)=>!pageTexts[i]?.trim())){
+    const {needsGasOcr}=await import('/ocr-pipeline.js');
+    if(pages.some((_,i)=>!pageTexts[i]?.trim()||needsGasOcr(pageTexts[i]))){
       try{
         statusBox.textContent='Tekstherkenning wordt geladen…';
         const [{createWorker},{recognizeMissingPages}]=await Promise.all([
