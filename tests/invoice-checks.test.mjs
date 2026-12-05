@@ -36,3 +36,9 @@ test("electricity-only invoices can validate without gas fields",()=>{
  const rows=invoiceChecks(electric);
  assert.equal(status(rows,"breakdown"),"consistent");
 });
+
+test("negative PDF feed-in credit is deducted as a credit, not added as a cost",()=>{
+ const credit={...vandebron,feed_in_credit_eur:-10,electricity_total_eur:407.59,total_energy_costs_eur:1122.36,refund_or_amount_due_eur:917.64};
+ const rows=invoiceChecks(credit);
+ for(const id of ["meter","total","breakdown","settlement"])assert.equal(status(rows,id),"consistent",id);
+});
