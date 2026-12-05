@@ -54,3 +54,16 @@ test('eleven pages allow two retries plus a final merge',async()=>{
  assert.equal(calls.length,14);
  assert.equal(calls.at(-1),'merge');
 });
+
+
+test('limited retries prioritize conflicting and empty tables over partial tables',async()=>{
+ const pages=Array.from({length:11},(_,i)=>String(i)),retried=[];
+ const send=async body=>{
+  if(body.mode==='merge')return {analysis:{}};
+  const i=Number(body.pages[0]);
+  if(body.mode==='retry_costs')retried.push(i);
+  return {pageResult:JSON.stringify({page_type:'electricity_costs',cost_rows:i===9?[]:[{}],cost_conflict:i===10,pdf_cost_rows_verified:false})};
+ };
+ await run(pages,pages.map(()=>''),send,{},[]);
+ assert.deepEqual(retried,[10,9]);
+});
