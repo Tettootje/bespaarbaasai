@@ -360,3 +360,10 @@ test('dual VAT columns must both reconcile within cent rounding tolerance',()=>{
  assert.equal(readPeriodCostTable(gas.replace('€ 113,00 € 136,73','€ 113,03 € 136,73')),null);
  assert.equal(readPeriodCostTable(gas.replace('€ 40,00 € 48,40','€ 41,00 € 48,40')),null);
 });
+
+test('PDF evidence retains alternative credit rows with quantity and unit prices',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ const lines=['Heffingskorting energiebelasting 100 dagen € -1,00 € -100,00','Belastingvermindering energiebelasting 100 dagen € -1,00 € -100,00','Teruggave energiebelasting 100 dagen € -1,00 € -100,00','Terugleververgoeding 100 kWh € -0,10 € -10,00','Vergoeding voor teruglevering 100 kWh € -0,10 € -10,00'];
+ assert.equal(filter([...lines,'Klantnummer 123456','Adres Voorbeeldstraat 10']),lines.join('\n'));
+});
