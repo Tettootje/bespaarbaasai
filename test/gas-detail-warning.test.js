@@ -19,3 +19,20 @@ test('gas evidence or unexplained total retains gas detail warning',()=>{
   assert.equal(gasWarning(run(pages)),true);
  }
 });
+
+test('partial electricity page cannot establish an electricity-only invoice or invent its total',()=>{
+ const a=mergeSourceFields([{page_type:'summary',electricity_total_eur:178.22},electricity]);
+ assert.equal(a.electricity_only_invoice,false);
+ assert.equal(a.total_energy_costs_eur,null);
+ assert.ok(a.missing_data.includes('gas_m3'));
+});
+test('gas text evidence prevents hiding gas even if no gas amount was extracted',()=>{
+ const a=run([summary,electricity,{page_type:'other',pdf_has_gas_evidence:true}]);
+ assert.equal(a.electricity_only_invoice,false);
+ assert.equal(gasWarning(a),true);
+});
+test('conflicting annual totals cannot establish electricity-only scope',()=>{
+ const a=mergeSourceFields([summary,electricity,{page_type:'summary',total_energy_costs_eur:200}]);
+ assert.equal(a.electricity_only_invoice,false);
+ assert.equal(a.total_energy_costs_eur,null);
+});
