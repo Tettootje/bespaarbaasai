@@ -224,6 +224,9 @@ async function cropForTableOcr(dataUrl){
 }
 function filterPdfEvidence(lines){
   return lines.filter(x=>
+    /^(?:Verbruiksoverzicht elektriciteit - 100% groen|Beursprijs \(verbruik\)|Inkoopvergoeding \(verbruik\)|Energiebelasting\*(?: Staffel)?|Opslag Duurzame Energie- en Klimaattransitie\*(?: Staffel)?|Vaste leveringskosten|Netbeheerkosten\*|Vermindering energiebelasting\*)$/i.test(x) ||
+    /^Totale verbruikskosten elektriciteit\s+€\s*[-−]?[\d.]+,\d{2}$/i.test(x) ||
+    /^\d{1,2}-\d{1,2}-\d{4}\s+tot\s+\d{1,2}-\d{1,2}-\d{4}\s+(?:(?:\d[\d.]*\s*-\s*\d[\d.]*|Netwerkkosten)\s+)?[\d.]+\s+[-−]?€\s*[\d.]+,\d{2,6}\s+[-−]?€\s*[\d.]+,\d{2}$/i.test(x) ||
     /^EINDNOTA\s*$/i.test(x) ||
     /^Meetperiodes elektriciteit en gas\s*$/i.test(x) ||
     /^Periode\s+\d+\s+\d{1,2}-\d{1,2}-\d{4}\s+tot\s+\d{1,2}-\d{1,2}-\d{4}$/i.test(x) ||
