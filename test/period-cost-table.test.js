@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker,{mergeSourceFields,reconcileCostRows} from '../src/index.js';
 import {readPeriodCostTable,readPeriodMeterData,sumCoveredElectricityMeters} from '../src/period-cost-table.js';
+import {readPeriodOverview} from '../src/period-overview.js';
 import {readFileSync} from 'node:fs';
 
 // Fictional numbers and dates. Only the column layout resembles a real invoice.
@@ -382,4 +383,95 @@ test('inclusive subtotal accepts up to two cents of line-level rounding but reje
  const threeCents=electricity('1-1-2024 tot 1-7-2024').replace('€ 40,00 € 48,40','€ 40,00 € 48,43');
  assert.equal(readPeriodCostTable(oneCent)?.pdf_cost_subtotal_eur,108.90);
  assert.equal(readPeriodCostTable(threeCents),null);
+});
+
+
+test('actual Vandebron 2024-2025 multi-period invoice: meter periods, itemized totals and annual overview reconcile',()=>{
+ const header='Omschrijving Aantal Prijs excl. BTW Prijs incl. BTW Bedrag excl. BTW Bedrag incl. BTW';
+ const e1=[
+  'Periode 1 7-8-2024 tot 1-1-2025','Meterstanden','Telwerk Beginstand Eindstand Verbruik',
+  'Normaal 33.119 34.555 1.436 kWh','Dal 17.933 17.933 0 kWh',
+  'Normaal (teruglevering) 13.830 14.751 -921 kWh','Dal (teruglevering) 1.971 1.971 -0 kWh',
+  'Specificatie',header,'Levering elektriciteit',
+  'Enkel 515 kWh € 0,0955 € 0,1155 € 49,16 € 59,48',
+  'Vaste leveringskosten 147 dagen € 0,1965 € 0,2377 € 28,88 € 34,94',
+  'Vaste terugleveringskosten (3.000 - 4.000) 147 dagen € 0,7858 € 0,9508 € 115,51 € 139,77',
+  '+ Totaal levering € 193,55 € 234,19','Teruglevering elektriciteit',
+  'Enkel (standaard tarief) 0 kWh € -0,1300 € -0,1573 € 0,00 € 0,00',
+  '+ Totaal teruglevering € 0,00 € 0,00',
+  'Energiebelasting (0 - 2.900) 515 kWh € 0,1088 € 0,1316 € 56,03 € 67,80',
+  'Opslag Duurzame Energie en','Klimaattransitie (0 - 2.900) 515 kWh € 0,0000 € 0,0000 € 0,00 € 0,00',
+  'Vermindering energiebelasting 147 dagen € -1,4257 € -1,7251 € -209,58 € -253,59',
+  '+ Totaal overheidsheffingen € -153,55 € -185,79',
+  '+ Netbeheerkosten 147 dagen € 0,9053 € 1,0954 € 133,08 € 161,03',
+  '= Totaal elektriciteit € 173,08 € 209,43'
+ ].join('\n');
+ const e2=[
+  'Periode 2 1-1-2025 tot 7-8-2025','Meterstanden','Telwerk Beginstand Eindstand Verbruik',
+  'Normaal 34.555 36.974 2.419 kWh','Dal 17.933 17.933 0 kWh',
+  'Normaal (teruglevering) 14.751 16.937 -2.186 kWh','Dal (teruglevering) 1.971 1.971 -0 kWh',
+  'Specificatie',header,'Levering elektriciteit',
+  'Enkel 233 kWh € 0,0955 € 0,1155 € 22,24 € 26,91',
+  'Vaste leveringskosten 218 dagen € 0,1970 € 0,2384 € 42,94 € 51,96',
+  'Vaste terugleveringskosten (3.000 - 4.000) 218 dagen € 0,7880 € 0,9534 € 171,77 € 207,84',
+  '+ Totaal levering € 236,95 € 286,71','Teruglevering elektriciteit',
+  'Enkel (standaard tarief) 0 kWh € -0,1300 € -0,1573 € 0,00 € 0,00',
+  '+ Totaal teruglevering € 0,00 € 0,00',
+  'Energiebelasting (0 - 2.900) 233 kWh € 0,1015 € 0,1229 € 23,66 € 28,63',
+  'Opslag Duurzame Energie en','Klimaattransitie (0 - 2.900) 233 kWh € 0,0000 € 0,0000 € 0,00 € 0,00',
+  'Vermindering energiebelasting 218 dagen € -1,4382 € -1,7402 € -313,53 € -379,37',
+  '+ Totaal overheidsheffingen € -289,87 € -350,74',
+  '+ Netbeheerkosten 218 dagen € 1,0319 € 1,2486 € 224,95 € 272,19',
+  '= Totaal elektriciteit € 172,03 € 208,16'
+ ].join('\n');
+ const g1=[
+  'Periode 1 7-8-2024 tot 1-1-2025',header,'Levering gas',
+  'Enkel 125 m³ € 0,3354 € 0,4059 € 41,93 € 50,74',
+  'Vaste leveringskosten 147 dagen € 0,1965 € 0,2377 € 28,88 € 34,94',
+  'COŰ investeringsbijdrage 125 m³ € 0,0047 € 0,0057 € 0,59 € 0,71',
+  'Regiotoeslag 125 m³ € 0,0278 € 0,0337 € 3,48 € 4,21',
+  '+ Totaal levering € 74,88 € 90,60',
+  'Energiebelasting (0 - 1.000) 125 m³ € 0,5830 € 0,7054 € 72,88 € 88,18',
+  'Opslag Duurzame Energie en','Klimaattransitie (0 - 1.000) 125 m³ € 0,0000 € 0,0000 € 0,00 € 0,00',
+  '+ Totaal overheidsheffingen € 72,88 € 88,18',
+  '+ Netbeheerkosten 147 dagen € 0,3958 € 0,4789 € 58,18 € 70,40',
+  '= Totaal gas € 205,94 € 249,18'
+ ].join('\n');
+ const g2=[
+  'Periode 2 1-1-2025 tot 7-8-2025',header,'Levering gas',
+  'Enkel 269 m³ € 0,3354 € 0,4059 € 90,23 € 109,18',
+  'Vaste leveringskosten 218 dagen € 0,1970 € 0,2384 € 42,94 € 51,96',
+  'COŰ investeringsbijdrage 269 m³ € 0,0047 € 0,0057 € 1,27 € 1,54',
+  'Regiotoeslag 269 m³ € 0,0278 € 0,0337 € 7,48 € 9,05',
+  '+ Totaal levering € 141,92 € 171,73',
+  'Energiebelasting (0 - 1.000) 269 m³ € 0,5782 € 0,6996 € 155,53 € 188,19',
+  'Opslag Duurzame Energie en','Klimaattransitie (0 - 1.000) 269 m³ € 0,0000 € 0,0000 € 0,00 € 0,00',
+  '+ Totaal overheidsheffingen € 155,53 € 188,19',
+  '+ Netbeheerkosten 218 dagen € 0,4006 € 0,4847 € 87,33 € 105,67',
+  '= Totaal gas € 384,78 € 465,59'
+ ].join('\n');
+ const p1=readPeriodCostTable(e1),p2=readPeriodCostTable(e2),q1=readPeriodCostTable(g1),q2=readPeriodCostTable(g2);
+ assert.equal(p1?.pdf_cost_subtotal_eur,209.43);
+ assert.equal(p2?.pdf_cost_subtotal_eur,208.16);
+ assert.equal(q1?.pdf_cost_subtotal_eur,249.18);
+ assert.equal(q2?.pdf_cost_subtotal_eur,465.59);
+ assert.deepEqual(sumCoveredElectricityMeters([p1,p2],'7 augustus 2024 tot 7 augustus 2025'),{
+  electricity_import_kwh:3855,electricity_feed_in_kwh:3107,electricity_net_kwh:748
+ });
+ const overview=readPeriodOverview([
+  'Meetperiodes elektriciteit en gas',
+  'Eindafrekening periode 7 augustus 2024 tot 7 augustus 2025',
+  'Elektriciteit','Periode Datum Reden Totaal incl.BTW',
+  '1 7-8-2024 tot 1-1-2025 Tariefwijziging € 209,43',
+  '2 1-1-2025 tot 7-8-2025 Beëindiging levering € 208,16',
+  '= Totaal elektriciteit € 417,59','Gas','Periode Datum Reden Totaal incl.BTW',
+  '1 7-8-2024 tot 1-1-2025 Tariefwijziging € 249,18',
+  '2 1-1-2025 tot 7-8-2025 Beëindiging levering € 465,59',
+  '= Totaal gas € 714,77'
+ ].join('\n'));
+ assert.equal(overview?.electricity_total_eur,417.59);
+ assert.equal(overview?.gas_total_eur,714.77);
+ assert.equal(overview?.total_energy_costs_eur,1132.36);
+ assert.equal([p1,p2].reduce((n,p)=>n+Math.round(p.pdf_cost_subtotal_eur*100),0),41759);
+ assert.equal([q1,q2].reduce((n,p)=>n+Math.round(p.pdf_cost_subtotal_eur*100),0),71477);
 });
