@@ -27,3 +27,51 @@ test('universal verified PDF table bypasses the AI model',async()=>{
  const r=await worker.fetch(new Request('https://example.test/api/analyze-energy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:[bill]})}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>{throw Error('unexpected AI call')}}});
  assert.equal(r.status,200);assert.equal(JSON.parse((await r.json()).pageResult).pdf_cost_subtotal_eur,130);
 });
+
+test('Budget Energy average-tariff electricity table is reconciled from invoice evidence',()=>{
+ const text=[
+  'Startdatum 05-09-2023 Einddatum 07-08-2024',
+  'Leveringskosten',
+  'Hoeveelheid (Gemiddeld) tarief incl. btw Bedrag',
+  'Elektriciteit enkel tarief 1.273 kWh € 0,05349 € 68,09',
+  'Energiebelasting 1.273 kWh € 0,13921 € 177,22',
+  'Vermindering energiebelasting 337 dagen € -1,69365 € -570,76',
+  'Netbeheer (transport) 337 dagen € 1,04415 € 351,88',
+  'Vaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00',
+  'Totaal elektriciteit € 95,43'
+ ].join('\n');
+ const p=readUniversalCostTable(text);
+ assert.equal(p?.page_type,'electricity_costs');
+ assert.equal(p?.period,'05-09-2023 tot 07-08-2024');
+ assert.equal(p?.pdf_cost_subtotal_eur,95.43);
+ assert.deepEqual(p.cost_rows.map(x=>x.amount),[68.09,177.22,-570.76,351.88,69]);
+});
+test('Budget Energy average-tariff gas table is reconciled from invoice evidence',()=>{
+ const text=[
+  'Startdatum 05-09-2023 Einddatum 07-08-2024',
+  'Leveringskosten',
+  'Hoeveelheid (Gemiddeld) tarief incl. btw Bedrag',
+  'Gastarief 407,47 m³ € 0,20330 € 82,84',
+  'Energiebelasting 407,47 m³ € 0,66215 € 269,81',
+  'Netbeheer (transport) 337 dagen € 0,47427 € 159,83',
+  'Vaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00',
+  'Totaal gas € 581,48'
+ ].join('\n');
+ const p=readUniversalCostTable(text);
+ assert.equal(p?.page_type,'gas_costs');
+ assert.equal(p?.period,'05-09-2023 tot 07-08-2024');
+ assert.equal(p?.pdf_cost_subtotal_eur,581.48);
+ assert.deepEqual(p.cost_rows.map(x=>x.amount),[82.84,269.81,159.83,69]);
+});
+test('Budget Energy average-tariff table rejects a mismatched subtotal',()=>{
+ const text=[
+  'Startdatum 05-09-2023 Einddatum 07-08-2024','Leveringskosten',
+  'Hoeveelheid (Gemiddeld) tarief incl. btw Bedrag',
+  'Gastarief 407,47 m³ € 0,20330 € 82,84',
+  'Energiebelasting 407,47 m³ € 0,66215 € 269,81',
+  'Netbeheer (transport) 337 dagen € 0,47427 € 159,83',
+  'Vaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00',
+  'Totaal gas € 580,48'
+ ].join('\n');
+ assert.equal(readUniversalCostTable(text),null);
+});
