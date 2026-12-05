@@ -1,16 +1,18 @@
 // Compare like-for-like annual scenarios, not historic invoice totals.
 // Rates must use the same tax/VAT basis and the same annual consumption.
-export function compareContracts(usage,current,offer){
+export function compareContracts(usage,current,offer,options={}){
+ const gasApplicable=options.gasApplicable!==false;
  const number=(v,min=0)=>typeof v==="number"&&Number.isFinite(v)&&v>=min&&v<=1e7;
- for(const k of ["electricity","gas"])if(!number(usage[k]))throw new Error("Vul het jaarverbruik in.");
+ for(const k of (gasApplicable?["electricity","gas"]:["electricity"]))if(!number(usage[k]))throw new Error("Vul het jaarverbruik in.");
  if(!["incl","excl"].includes(current.vatBasis)||!["incl","excl"].includes(offer.vatBasis))throw new Error("Kies voor beide contracten dezelfde prijsbasis: inclusief btw en energiebelasting, of exclusief.");
  if(current.vatBasis!==offer.vatBasis)throw new Error("De prijsbasis verschilt. Kies voor beide contracten dezelfde btw- en energiebelastingbasis.");
  const calculate=c=>{
-  for(const k of ["electricityRate","gasRate","fixed","feedCosts","feedCredit","discount","exitFee"])if(!number(c[k]))throw new Error("Vul alle contractbedragen in, ook nul.");
-  const electricity=usage.electricity*c.electricityRate,gas=usage.gas*c.gasRate;
-  const recurring=electricity+gas+c.fixed+c.feedCosts-c.feedCredit;
+  const contractFields=["electricityRate",...(gasApplicable?["gasRate"]:[]),"fixed","feedCosts","feedCredit","discount","exitFee"];
+  for(const k of contractFields)if(!number(c[k]))throw new Error("Vul alle contractbedragen in, ook nul.");
+  const electricity=usage.electricity*c.electricityRate,gas=gasApplicable?usage.gas*c.gasRate:null;
+  const recurring=electricity+(gas??0)+c.fixed+c.feedCosts-c.feedCredit;
   const round=v=>Math.round((v+Number.EPSILON)*100)/100;
-  return {electricity:round(electricity),gas:round(gas),fixed:round(c.fixed),feedCosts:round(c.feedCosts),feedCredit:round(c.feedCredit),recurring:round(recurring),discount:round(c.discount),exitFee:round(c.exitFee),firstYear:round(recurring-c.discount+c.exitFee),vatBasis:c.vatBasis};
+  return {electricity:round(electricity),gas:gas===null?null:round(gas),fixed:round(c.fixed),feedCosts:round(c.feedCosts),feedCredit:round(c.feedCredit),recurring:round(recurring),discount:round(c.discount),exitFee:round(c.exitFee),firstYear:round(recurring-c.discount+c.exitFee),vatBasis:c.vatBasis};
  };
  const a=calculate(current),b=calculate(offer);
  return {current:a,offer:b,annualSavings:Math.round((a.recurring-b.recurring)*100)/100,firstYearSavings:Math.round((a.firstYear-b.firstYear)*100)/100};
