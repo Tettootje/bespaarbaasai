@@ -91,7 +91,7 @@ export function readPeriodCostTable(text){
    const isTax=match.kind==='tax'&&/^Energiebelasting\b/i.test(match.label);
    const unitPattern=commodity==='gas'?/\d[\d.,]*\s*m\s*(?:³|\^?\s*3|\?)\s*€/i:/\d[\d.,]*\s*kWh\s*€/i;
    // Unit prices are only reliable when all four monetary columns were read.
-   if(amounts.length>=4&&(isBase||isTax)&&unitPattern.test(line)&&amounts[1].value>=0&&amounts[1].value<=5){
+   if(amounts.length>=4&&(isBase||isTax)&&unitPattern.test(line)&&amounts[1].value>=(commodity==='electricity'&&isBase?-5:0)&&amounts[1].value<=5){
     tariffs.push({commodity,period,label:isBase?'Enkel leveringstarief':'Energiebelasting',unit,basis:'per_unit',supply:isBase?amounts[1].value:null,tax:isTax?amounts[1].value:null,vat_included:true});
    }
   }
@@ -135,6 +135,7 @@ export function sumCoveredElectricityMeters(pages,billingPeriod){
   const range=normalizeInvoicePeriod(m.period);
   if(!range||range!==p.period||![m.import_kwh,m.feed_kwh].every(v=>Number.isFinite(v)&&v>=0))return null;
   const [a,b]=range.split(' tot ').map(toTime);
+  if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a)return null;
   const value={a,b,imp:m.import_kwh,feed:m.feed_kwh};
   if(byPeriod.has(range)&&JSON.stringify(byPeriod.get(range))!==JSON.stringify(value))return null;
   byPeriod.set(range,value);
