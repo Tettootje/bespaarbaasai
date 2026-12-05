@@ -675,7 +675,7 @@ export function validateAnalysis(a) {
   const note = message => { if (!notes.includes(message)) notes.push(message); };
 
   // Recalculate only derived net usage. Never overwrite amounts read from the invoice.
-  if (numeric(a.electricity_import_kwh) && numeric(a.electricity_feed_in_kwh)) {
+  if (numeric(a.electricity_import_kwh) && a.electricity_import_kwh>=0 && numeric(a.electricity_feed_in_kwh) && a.electricity_feed_in_kwh>=0) {
     const expected = Math.round((a.electricity_import_kwh - a.electricity_feed_in_kwh) * 1000) / 1000;
     if (!numeric(a.electricity_net_kwh)) {
       a.electricity_net_kwh = expected;
