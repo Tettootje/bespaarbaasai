@@ -53,7 +53,7 @@ test("flags inconsistent settlement and preserves source amount", () => {
 test("rejects malformed or implausible tariff rows", () => {
   const result = validateAnalysis({
     tariff_rows: [
-      { commodity: "electricity", label: "Normaaltarief", supply: 0.2, tax: 0.1, vat_included: true },
+      { commodity: "electricity", label: "Normaaltarief", supply: 0.2, tax: null, vat_included: true },
       { commodity: "electricity", label: "Transport per dag", supply: 1.0, tax: null, vat_included: true },
       { commodity: "gas", label: "Gastarief", supply: 100.0, tax: null, vat_included: true }
     ],
