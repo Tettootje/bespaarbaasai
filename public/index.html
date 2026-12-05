@@ -496,7 +496,7 @@ function renderAnalysis(data){
   observations.append(list);
   const checkTitle=document.createElement('h4');checkTitle.textContent='Rekencontrole';observations.append(checkTitle);
   const check=document.createElement('ul');check.className='analysis-list';observations.append(check);
-  const checkLabels={meter:'Netto stroomverbruik',total:'Totale energiekosten',settlement:'Eindafrekening'};
+  const checkLabels={meter:'Netto stroomverbruik',total:'Totale energiekosten',breakdown:'Opbouw stroom- en gaskosten',settlement:'Eindafrekening'};
   const checkStatuses={consistent:'Rekenkundig sluitend',unknown:'Onvoldoende gegevens',conflict:'Afwijking gevonden'};
   for(const id of Object.keys(checkLabels)){
     const row=(Array.isArray(data.invoice_checks)?data.invoice_checks:[]).find(x=>x?.id===id);
