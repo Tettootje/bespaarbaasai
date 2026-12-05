@@ -1,5 +1,23 @@
 import {normalizeInvoicePeriod} from './period-overview.js';
 
+// Read electricity meter periods independently of whether the cost table can be reconciled.
+export function readPeriodMeterData(text){
+ if(typeof text!=="string"||text.length>30000)return null;
+ const found=[];
+ for(const layout of [...new Set(text.split("\n---PDF-LAYOUT---\n"))].slice(0,4)){
+  const lines=layout.split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean);
+  const periods=[...new Set(lines.map(x=>x.match(/^Periode\s+\d+\s+(.+)$/i)).filter(Boolean).map(m=>normalizeInvoicePeriod(m[1])).filter(Boolean))];
+  if(periods.length!==1||!lines.some(x=>/^Telwerk\s+Beginstand\s+Eindstand\s+Verbruik$/i.test(x)))continue;
+  const meterRows=lines.map(x=>x.match(/^(Normaal|Dal)(\s*\(teruglevering\))?\s+([\d.]+)\s+([\d.]+)\s+([−-]?[\d.]+)\s*kWh$/i)).filter(Boolean);
+  const asInt=x=>Number(x.replace(/\./g,"").replace("−","-"));
+  const keys=new Set(meterRows.map(m=>m[1].toLowerCase()+Boolean(m[2])));
+  if(meterRows.length!==4||keys.size!==4||!meterRows.every(m=>[m[3],m[4],m[5]].every(x=>Number.isFinite(asInt(x)))&&asInt(m[4])-asInt(m[3])===Math.abs(asInt(m[5]))&&(m[2]?asInt(m[5])<=0:asInt(m[5])>=0)))continue;
+  found.push({period:periods[0],period_meter:{period:periods[0],import_kwh:meterRows.filter(m=>!m[2]).reduce((n,m)=>n+asInt(m[5]),0),feed_kwh:meterRows.filter(m=>m[2]).reduce((n,m)=>n+Math.abs(asInt(m[5])),0)},period_meter_verified:true});
+ }
+ const unique=[...new Map(found.map(x=>[JSON.stringify(x),x])).values()];
+ return unique.length===1?unique[0]:null;
+}
+
 // Read explicitly labelled dual-VAT cost tables. Do not mix subtotal or
 // VAT-only columns into the itemized amounts.
 export function readPeriodCostTable(text){
@@ -59,16 +77,9 @@ export function readPeriodCostTable(text){
   }
   if(bad||!rows.length||!rows.some(r=>r.kind==='supply')||!rows.some(r=>r.kind==='network')||rows.reduce((n,r)=>n+Math.round(r.amount*100),0)!==Math.round(subtotal*100))continue;
   const page={page_type:commodity+'_costs',period,cost_rows:rows,tariff_rows:tariffs,pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:subtotal};
-  // Explicit meter difference rows, not the net billed quantity.
-  const meterLines=lines.slice(0,header);
-  if(electricity&&meterLines.some(x=>/^Telwerk\s+Beginstand\s+Eindstand\s+Verbruik$/i.test(x))){
-   const meterRows=meterLines.map(x=>x.match(/^(Normaal|Dal)(\s*\(teruglevering\))?\s+([\d.]+)\s+([\d.]+)\s+([−-]?[\d.]+)\s*kWh$/i)).filter(Boolean);
-   const asInt=x=>Number(x.replace(/\./g,'').replace('−','-'));
-   const keys=new Set(meterRows.map(m=>m[1].toLowerCase()+Boolean(m[2])));
-   if(meterRows.length===4&&keys.size===4&&meterRows.every(m=>asInt(m[4])-asInt(m[3])===Math.abs(asInt(m[5]))&&(m[2]?asInt(m[5])<=0:asInt(m[5])>=0))){
-    page.period_meter={period,import_kwh:meterRows.filter(m=>!m[2]).reduce((n,m)=>n+asInt(m[5]),0),feed_kwh:meterRows.filter(m=>m[2]).reduce((n,m)=>n+Math.abs(asInt(m[5])),0)};
-   }
-  }
+  // Meter evidence is independently verified; cost reconciliation may still fail.
+  const meterEvidence=electricity?readPeriodMeterData(layout):null;
+  if(meterEvidence)Object.assign(page,meterEvidence);
   found.push(page);
  }
  const unique=[...new Map(found.map(x=>[JSON.stringify(x),x])).values()];
@@ -81,7 +92,7 @@ export function sumCoveredElectricityMeters(pages,billingPeriod){
  const [start,end]=period.split(' tot ').map(toTime),byPeriod=new Map();
  for(const p of pages){
   const m=p?.period_meter;
-  if(p?.pdf_cost_rows_verified!==true||p.page_type!=='electricity_costs'||!m)continue;
+  if(p?.period_meter_verified!==true||!m)continue;
   const range=normalizeInvoicePeriod(m.period);
   if(!range||range!==p.period||![m.import_kwh,m.feed_kwh].every(v=>Number.isFinite(v)&&v>=0))return null;
   const [a,b]=range.split(' tot ').map(toTime);

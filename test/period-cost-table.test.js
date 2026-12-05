@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker,{mergeSourceFields,reconcileCostRows} from '../src/index.js';
-import {readPeriodCostTable,sumCoveredElectricityMeters} from '../src/period-cost-table.js';
+import {readPeriodCostTable,readPeriodMeterData,sumCoveredElectricityMeters} from '../src/period-cost-table.js';
 import {readFileSync} from 'node:fs';
 
 // Fictional numbers and dates. Only the column layout resembles a real invoice.
@@ -34,7 +34,7 @@ test('gas supply includes separate surcharges without inventing a combined unit 
 test('unknown columns or mismatched subtotal do not qualify for fast path',()=>{
  assert.equal(readPeriodCostTable(gas.replace('€ 136,73','€ 136,74')),null);
  assert.equal(readPeriodCostTable(gas.replace('Bedrag incl. BTW','Bedrag excl. BTW')),null);
- assert.equal(readPeriodCostTable(gas.replace('Regiotoeslag','Onbekende toeslag')),null);
+ assert.equal(readPeriodCostTable(gas.replace('Netbeheerkosten','Onbekende toeslag')),null);
 });
 test('meter data requires complete non-overlapping coverage and deduplicates identical pages',()=>{
  const p=readPeriodCostTable(electricity('1-1-2024 tot 1-7-2024'));
@@ -61,4 +61,74 @@ test('digital text filtering preserves the evidence needed by the table parser',
  const p=readPeriodCostTable(filter(electricity('1-1-2024 tot 1-7-2024').split('\n')));
  assert.equal(p?.pdf_cost_subtotal_eur,108.90);
  assert.equal(p?.period_meter?.import_kwh,500);
+});
+
+test('meter readings remain usable when the itemized cost table is not verifiable',()=>{
+ const text=electricity('1-1-2024 tot 1-7-2024').replace('Netbeheerkosten','Onbekende toeslag');
+ assert.equal(readPeriodCostTable(text),null);
+ const meter=readPeriodMeterData(text);
+ assert.equal(meter.period,'01-01-2024 tot 01-07-2024');
+ assert.deepEqual(meter.period_meter,{period:'01-01-2024 tot 01-07-2024',import_kwh:500,feed_kwh:100});
+ const next=readPeriodMeterData(electricity('1-7-2024 tot 1-1-2025'));
+ assert.deepEqual(sumCoveredElectricityMeters([meter,next],'01-01-2024 tot 01-01-2025'),{electricity_import_kwh:1000,electricity_feed_in_kwh:200,electricity_net_kwh:800});
+});
+test('AI page results retain independently verified meter data when cost fast path declines',async()=>{
+ const text=electricity('1-1-2024 tot 1-7-2024').replace('Netbeheerkosten','Onbekende toeslag');
+ const result=await worker.fetch(new Request('https://example.test/api/analyze-energy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:[text]})}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>({response:JSON.stringify({page_type:'electricity_costs',cost_rows:[],tariff_rows:[],observations:[],missing_data:[]})})}});
+ assert.equal(result.status,200);
+ const page=JSON.parse((await result.json()).pageResult);
+ assert.equal(page.period_meter_verified,true);
+ assert.equal(page.period_meter.import_kwh,500);
+});
+
+test('gas unit tariff remains available when separate regulatory surcharges are present',()=>{
+ const p=readPeriodCostTable(gas);
+ const merged=mergeSourceFields([{page_type:'summary',gas_total_eur:136.73},p]);
+ assert.equal(merged.gas_rate_eur_m3,0.484);
+ assert.equal(merged.gas_rate_eur_m3_status,'single');
+});
+
+test('Vandebron-style electricity table preserves the all-in subtotal and separate meter registers',()=>{
+ const text=[
+ 'Periode 1 7-8-2024 tot 1-1-2025','Meterstanden','Telwerk Beginstand Eindstand Verbruik',
+ 'Normaal 33.119 34.555 1.436 kWh','Dal 17.933 17.933 0 kWh',
+ 'Normaal (teruglevering) 13.830 14.751 -921 kWh','Dal (teruglevering) 1.971 1.971 -0 kWh',
+ 'Specificatie',header,'Levering elektriciteit',
+ 'Enkel 515 kWh € 0,0955 € 0,1155 € 49,16 € 59,48',
+ 'Vaste leveringskosten 147 dagen € 0,1965 € 0,2377 € 28,88 € 34,94',
+ 'Vaste terugleveringskosten (3.000 - 4.000) 147 dagen € 0,7858 € 0,9508 € 115,51 € 139,77',
+ '+ Totaal levering € 193,55 € 234,19','Teruglevering elektriciteit',
+ 'Enkel (standaard tarief) 0 kWh € -0,1300 € -0,1573 € 0,00 € 0,00',
+ '+ Totaal teruglevering € 0,00 € 0,00',
+ 'Energiebelasting (0 - 2.900) 515 kWh € 0,1088 € 0,1316 € 56,03 € 67,80',
+ 'Opslag Duurzame Energie en','Klimaattransitie (0 - 2.900) 515 kWh € 0,0000 € 0,0000 € 0,00 € 0,00',
+ 'Vermindering energiebelasting 147 dagen € -1,4257 € -1,7251 € -209,58 € -253,59',
+ '+ Totaal overheidsheffingen € -153,55 € -185,79',
+ '+ Netbeheerkosten 147 dagen € 0,9053 € 1,0954 € 133,08 € 161,03',
+ '= Totaal elektriciteit € 173,08 € 209,43'
+ ].join('\n');
+ const p=readPeriodCostTable(text);
+ assert.equal(p.pdf_cost_subtotal_eur,209.43);
+ assert.deepEqual(p.period_meter,{period:'07-08-2024 tot 01-01-2025',import_kwh:1436,feed_kwh:921});
+ assert.equal(p.tariff_rows.find(x=>x.label==='Enkel leveringstarief').supply,.1155);
+ assert.equal(p.cost_rows.reduce((n,x)=>n+x.amount,0),209.43);
+});
+test('Vandebron-style gas table does not suppress the base unit tariff because of surcharges',()=>{
+ const text=[
+ 'Periode 1 7-8-2024 tot 1-1-2025',header,'Levering gas',
+ 'Enkel 125 m³ € 0,3354 € 0,4059 € 41,93 € 50,74',
+ 'Vaste leveringskosten 147 dagen € 0,1965 € 0,2377 € 28,88 € 34,94',
+ 'CO₂ investeringsbijdrage 125 m³ € 0,0047 € 0,0057 € 0,59 € 0,71',
+ 'Regiotoeslag 125 m³ € 0,0278 € 0,0337 € 3,48 € 4,21',
+ '+ Totaal levering € 74,88 € 90,60',
+ 'Energiebelasting (0 - 1.000) 125 m³ € 0,5830 € 0,7054 € 72,88 € 88,18',
+ 'Opslag Duurzame Energie en','Klimaattransitie (0 - 1.000) 125 m³ € 0,0000 € 0,0000 € 0,00 € 0,00',
+ '+ Totaal overheidsheffingen € 72,88 € 88,18',
+ '+ Netbeheerkosten 147 dagen € 0,3958 € 0,4789 € 58,18 € 70,40',
+ '= Totaal gas € 205,94 € 249,18'
+ ].join('\n');
+ const p=readPeriodCostTable(text);
+ assert.equal(p.pdf_cost_subtotal_eur,249.18);
+ const merged=mergeSourceFields([{page_type:'summary',gas_total_eur:249.18},p]);
+ assert.equal(merged.gas_rate_eur_m3,.4059);
 });
