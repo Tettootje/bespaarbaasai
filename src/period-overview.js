@@ -4,9 +4,9 @@ const months=['januari','februari','maart','april','mei','juni','juli','augustus
 export function normalizeInvoicePeriod(value){
  if(typeof value!=='string')return null;
  const date=s=>{
-  const iso=s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})$/);
-  const n=s.match(/^(\\d{1,2})[-./](\\d{1,2})[-./](\\d{4})$/);
-  const w=s.match(/^(\\d{1,2})\\s+([a-z]+)\\s+(\\d{4})$/i);
+  const iso=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const n=s.match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{4})$/);
+  const w=s.match(/^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/i);
   if(!iso&&!n&&!w)return null;
   const d=Number(iso?iso[3]:(n||w)[1]),m=Number(iso?iso[2]:(n?n[2]:months.indexOf(w[2].toLowerCase())+1)),y=Number(iso?iso[1]:(n||w)[3]);
   const t=new Date(Date.UTC(y,m-1,d));
