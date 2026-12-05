@@ -35,7 +35,7 @@ export function readPeriodCostTable(text){
   // the final amount on every cost row is the amount including VAT.
   const headerBlock=lines.slice(header,Math.min(lines.length,header+8)).join(' ');
   const headerHasAmounts=(headerBlock.match(/bedrag/gi)||[]).length>=2;
-  if(!/\bAantal\b/i.test(headerBlock)||!/Prijs/i.test(headerBlock)||!headerHasAmounts)continue;
+  if(!/\bAantal\b/i.test(headerBlock)||!/Prijs/i.test(headerBlock)||!headerHasAmounts||!/bedrag.{0,14}in/i.test(headerBlock))continue;
   const totalMatches=lines.map((line,index)=>({line,index,match:line.match(/^=?\s*Totaal\s+(gas|elektriciteit)\b/i)})).filter(x=>x.match);
   if(totalMatches.length!==1)continue;
   const totalLine=totalMatches[0].line,totalIndex=totalMatches[0].index;
