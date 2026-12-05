@@ -148,3 +148,53 @@ test('PDF evidence filter keeps Budget Energy meter, average tariff and refund r
  const filtered=filter(lines);
  for(const line of lines)assert.ok(filtered.includes(line),'missing filtered evidence: '+line);
 });
+
+test('Budget Energy three-page year statement reconciles usage, itemized costs and refund end to end',()=>{
+ const electricity=readBudgetPage([
+  'Budget Energie','Startdatum 05-09-2023 Einddatum 07-08-2024','Verbruik Elektriciteit',
+  'Meterstanden normaal 29.608 (K) 33.119 (K) 3.511',
+  'Meterstanden teruglevering normaal 11.592 (K) 13.830 (K) -2.238',
+  'Totaal verbruik 1.273','Leveringskosten',
+  'Hoeveelheid (Gemiddeld) tarief incl. btw Bedrag',
+  'Elektriciteit enkel tarief 1.273 kWh € 0,05349 € 68,09',
+  'Energiebelasting 1.273 kWh € 0,13921 € 177,22',
+  'Vermindering energiebelasting 337 dagen € -1,69365 € -570,76',
+  'Netbeheer (transport) 337 dagen € 1,04415 € 351,88',
+  'Vaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00',
+  'Totaal elektriciteit € 95,43'
+ ].join('\n'));
+ const gas=readBudgetPage([
+  'Budget Energie','Startdatum 05-09-2023 Einddatum 07-08-2024','Verbruik Gas',
+  'Meterstanden 67.896 (K) 68.304 (K)','Totaal verbruik 407,47',
+  'Leveringskosten','Hoeveelheid (Gemiddeld) tarief incl. btw Bedrag',
+  'Gastarief 407,47 m³ € 0,20330 € 82,84',
+  'Energiebelasting 407,47 m³ € 0,66215 € 269,81',
+  'Netbeheer (transport) 337 dagen € 0,47427 € 159,83',
+  'Vaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00',
+  'Totaal gas € 581,48'
+ ].join('\n'));
+ const summary=readBudgetPage([
+  'Budget Energie','Overzicht','Leveringskosten elektriciteit € 95,43',
+  'Leveringskosten gas € 581,48','In mindering gebrachte termijnbedragen € -2.040,00',
+  'Totaal door u te ontvangen € 1.363,09'
+ ].join('\n'));
+ assert.ok(electricity&&gas&&summary);
+ const pages=[electricity,gas,summary];
+ const result=mergeSourceFields(pages);
+ reconcileCostRows(result,pages);
+ assert.equal(result.electricity_import_kwh,3511);
+ assert.equal(result.electricity_feed_in_kwh,2238);
+ assert.equal(result.electricity_net_kwh,1273);
+ assert.equal(result.gas_m3,407.47);
+ assert.equal(result.electricity_total_eur,95.43);
+ assert.equal(result.gas_total_eur,581.48);
+ assert.equal(result.total_energy_costs_eur,676.91);
+ assert.equal(result.advances_paid_eur,2040);
+ assert.equal(result.refund_or_amount_due_eur,1363.09);
+ assert.equal(result.settlement_direction,'refund');
+ assert.equal(result.electricity_supply_costs_eur,68.09);
+ assert.equal(result.electricity_network_costs_eur??result.network_costs_eur,351.88);
+ assert.equal(result.tax_reduction_eur,-570.76);
+ assert.equal(result.gas_supply_costs_eur,82.84);
+ assert.equal(result.gas_network_costs_eur,159.83);
+});
