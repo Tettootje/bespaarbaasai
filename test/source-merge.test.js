@@ -66,7 +66,7 @@ test("billing period stays unknown if only tariff validity periods exist",()=>{
 
 test("reconciles multi-period electricity and gas rows without mixing periods",()=>{
  const a={electricity_total_eur:200,gas_total_eur:160,observations:[]};
- const p1="01-03-2024 tot 31-12-2025",p2="01-01-2026 tot 01-03-2025";
+ const p1="01-03-2024 tot 31-12-2025",p2="01-01-2026 tot 01-03-2026";
  const pages=[
   {page_type:"electricity_costs",cost_rows:[
    row("electricity","supply",60),row("electricity","network",15),row("electricity","tax",20),row("electricity","reduction",-10),row("electricity","fixed",10),row("electricity","feed_in",5)
