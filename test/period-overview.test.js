@@ -61,3 +61,10 @@ test('corroborated annual overview survives a conflicting AI subtotal',()=>{
  assert.equal(merged.electricity_total_eur,300);
  assert.equal(merged.gas_total_eur,700);
 });
+
+test('ISO date periods normalize to the same canonical Dutch invoice period',()=>{
+ assert.equal(normalizeInvoicePeriod('2024-08-06 tot 2025-08-06'),'06-08-2024 tot 06-08-2025');
+ assert.equal(normalizeInvoicePeriod('2024-02-29 to 2025-02-28'),'29-02-2024 tot 28-02-2025');
+ assert.equal(normalizeInvoicePeriod('2025-02-29 tot 2026-02-28'),null);
+ assert.equal(normalizeInvoicePeriod('2024-13-01 tot 2025-01-01'),null);
+});
