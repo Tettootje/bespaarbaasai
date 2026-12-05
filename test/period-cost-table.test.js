@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker,{mergeSourceFields,reconcileCostRows} from '../src/index.js';
+import worker,{mergeSourceFields,reconcileCostRows,readAdvanceEvidence} from '../src/index.js';
 import {readPeriodCostTable,readPeriodMeterData,sumCoveredElectricityMeters} from '../src/period-cost-table.js';
 import {readPeriodOverview} from '../src/period-overview.js';
 import {readFileSync} from 'node:fs';
@@ -511,4 +511,12 @@ test('Vandebron PDF evidence filter keeps all relevant 11-page invoice facts and
  const explanatoryStart=31;
  for(const line of lines.slice(0,explanatoryStart))assert.ok(filtered.includes(line),'invoice fact lost: '+line);
  for(const example of lines.slice(explanatoryStart))assert.ok(!filtered.includes(example),'explanatory example leaked: '+example);
+});
+
+
+test('Vandebron financial summary singular advance label is read as paid advances',()=>{
+ assert.deepEqual(readAdvanceEvidence('In rekening gebracht € -2.040,00'),[2040]);
+ assert.deepEqual(readAdvanceEvidence('In rekening gebrachte termijnbedragen € -2.040,00'),[2040]);
+ assert.deepEqual(readAdvanceEvidence('In rekening gebracht € 2.040,00'),[2040]);
+ assert.deepEqual(readAdvanceEvidence('Je ontvangt: € 907,64'),[]);
 });
