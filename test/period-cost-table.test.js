@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker,{mergeSourceFields,reconcileCostRows} from '../src/index.js';
-import {readPeriodCostTable,sumCoveredElectricityMeters} from '../src/period-cost-table.js';
+import {readPeriodCostTable,readPeriodMeterData,sumCoveredElectricityMeters} from '../src/period-cost-table.js';
 import {readFileSync} from 'node:fs';
 
 // Fictional numbers and dates. Only the column layout resembles a real invoice.
