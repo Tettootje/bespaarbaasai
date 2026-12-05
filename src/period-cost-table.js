@@ -68,7 +68,8 @@ export function readPeriodCostTable(text){
    }
    const patterns=[
     [/^Vaste terugleverings?kosten\b/i,'feed_in'],
-    [/^(?:Vermindering energiebelasting|Heffingskorting energiebelasting|Belastingvermindering energiebelasting)\b/i,'reduction'],
+    [/^(?:Terugleververgoeding|Vergoeding\s+(?:voor\s+)?teruglevering)\b/i,'feed_in_credit'],
+    [/^(?:Vermindering energiebelasting|Heffingskorting energiebelasting|Belastingvermindering energiebelasting|Teruggave energiebelasting)\b/i,'reduction'],
     [/^\+?\s*Netbeheerkosten\b/i,'network'],
     [/^Vaste leveringskosten\b/i,'fixed'],
     [/^Energiebelasting\b/i,'tax'],
