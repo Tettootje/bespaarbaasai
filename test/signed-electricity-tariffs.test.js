@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mergeTariffEvidence, mergeSourceFields } from '../src/index.js';
+
+const period='01-01-2025 tot 01-01-2026';
+const row={commodity:'electricity',period,label:'Leveringstarief',supply:-0.025,tax:null,unit:'kWh',basis:'per_unit',vat_included:true};
+test('negative electricity supply rate survives evidence merging and invoice analysis',()=>{
+ assert.equal(mergeTariffEvidence([row])[0].supply,-0.025);
+ const result=mergeSourceFields([{page_type:'electricity_costs',tariff_rows:[row],cost_rows:[{commodity:'electricity',kind:'supply',label:'Leveringstarief',period,amount:-2.50}]}]);
+ assert.equal(result.electricity_rate_eur_kwh,-0.025);
+});
+test('negative electricity tax and negative gas supply are not accepted',()=>{
+ assert.deepEqual(mergeTariffEvidence([{...row,label:'Energiebelasting',supply:null,tax:-0.025}]),[]);
+ assert.deepEqual(mergeTariffEvidence([{...row,commodity:'gas',unit:'m³'}]),[]);
+});
+test('conflicting signed rates remain unresolved',()=>{
+ assert.deepEqual(mergeTariffEvidence([row,{...row,supply:0.025}]),[]);
+});
