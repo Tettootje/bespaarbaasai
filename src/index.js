@@ -415,7 +415,7 @@ export function extractMeterPeriodRanges(text) {
   };
   return [...text.matchAll(/Startdatum\s+(\d{2}-\d{2}-\d{4})[\s\S]{0,240}?Einddatum\s+(\d{2}-\d{2}-\d{4})/gi)]
     .map(match=>({start:match[1],end:match[2]}))
-    .filter(range=>validDate(range.start)&&validDate(range.end));
+    .filter(range=>validDate(range.start)&&validDate(range.end)&&Date.parse(range.end.split("-").reverse().join("-")+"T00:00:00Z")>Date.parse(range.start.split("-").reverse().join("-")+"T00:00:00Z"));
 }
 
 export function readNewMonthlyAdvance(text){
