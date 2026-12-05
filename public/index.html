@@ -224,6 +224,12 @@ async function cropForTableOcr(dataUrl){
 }
 function filterPdfEvidence(lines){
   return lines.filter(x=>
+    /^(?:In rekening gebracht|In rekening gebrachte termijnbedragen|Af:\\s*In rekening gebrachte termijnbedragen)\\s+€\\s*[-−]?\\s*[\\d.]+,\\d{2}$/i.test(x) ||
+    /^In rekening gebrachte termijnbedragen$/i.test(x) ||
+    /^(?:Elektriciteit|Gas|Energiebelasting|Netbeheerkosten|Totaal incl\\.?\\s*BTW|Je ontvangt:?)\\s+€\\s*[-−]?\\s*[\\d.]+,\\d{2}$/i.test(x) ||
+    /^(?:(?:Jan|Feb|Mrt|Apr|Mei|Jun|Jul|Aug|Sep|Okt|Nov|Dec)\\s+\\d{4}\\s+€\\s*[\\d.]+,\\d{2}\\s*){1,3}$/i.test(x) ||
+    /^Werkelijk verbruik\\s+Enkel\\s+[\\d.]+\\s+kWh\\s+Enkel\\s+[\\d.]+\\s+m³$/i.test(x) ||
+    /^Gas\\s+[\\d.]+\\s+[\\d.]+\\s+[\\d.]+\\s*m³(?:\\s+[\\d.,]+)?$/i.test(x) ||
     /^(?:Kostenoverzicht|Kostenspecificatie|Specificatie|Kosten)\s+(?:elektriciteit|stroom|gas)$/i.test(x) ||
     /^(?:Periode\s*:?\s*)?\d{1,2}-\d{1,2}-\d{4}\s+tot\s+\d{1,2}-\d{1,2}-\d{4}$/i.test(x) ||
     /^Omschrijving\s+Bedrag\s+incl\.?\s+btw$/i.test(x) ||
