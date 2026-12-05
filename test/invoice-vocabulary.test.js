@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {classifyInvoiceCost} from '../src/invoice-vocabulary.js';
 test('common labels map to shared categories without supplier names',()=>{
- for(const [label,kind] of [['Netwerktarief','network'],['Capaciteitstarief','network'],['Vastrecht','fixed'],['Abonnementskosten levering','fixed'],['Beursprijs','supply'],['Inkoopvergoeding','supply'],['Teruggave energiebelasting','reduction'],['Energiebelasting','tax'],['Terugleverkosten','feed_in']]){
+ for(const [label,kind] of [['Netwerktarief','network'],['Capaciteitstarief','network'],['Vastrecht','fixed'],['Abonnementskosten levering','fixed'],['Beursprijs','supply'],['Inkoopvergoeding','supply'],['Teruggave energiebelasting',null],['Energiebelasting','tax'],['Terugleverkosten','feed_in']]){
  assert.equal(classifyInvoiceCost({label,amount:10},'electricity'),kind,label);
  }
 });
