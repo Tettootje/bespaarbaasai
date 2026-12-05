@@ -508,6 +508,7 @@ test('Vandebron PDF evidence filter keeps all relevant 11-page invoice facts and
   'Stroometiket 2024','Onze missie: zo snel mogelijk naar 100% duurzame energie'
  ];
  const filtered=filter(lines);
- for(const line of lines.slice(0,lines.indexOf('Stel dat 60%')))assert.ok(filtered.includes(line),'invoice fact lost: '+line);
- for(const example of lines.slice(lines.indexOf('Stel dat 60%')))assert.ok(!filtered.includes(example),'explanatory example leaked: '+example);
+ const explanatoryStart=31;
+ for(const line of lines.slice(0,explanatoryStart))assert.ok(filtered.includes(line),'invoice fact lost: '+line);
+ for(const example of lines.slice(explanatoryStart))assert.ok(!filtered.includes(example),'explanatory example leaked: '+example);
 });
