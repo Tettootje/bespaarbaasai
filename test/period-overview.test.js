@@ -53,3 +53,11 @@ test('verified overview skips the model call on the page endpoint',async()=>{
  assert.equal(p.electricity_total_eur,300);
  assert.equal(p.period_overview_verified,true);
 });
+
+test('corroborated annual overview survives a conflicting AI subtotal',()=>{
+ const p=readPeriodOverview(text);
+ const merged=mergeSourceFields([p,{page_type:'summary',total_energy_costs_eur:1000},{page_type:'summary',total_energy_costs_eur:500}]);
+ assert.equal(merged.total_energy_costs_eur,1000);
+ assert.equal(merged.electricity_total_eur,300);
+ assert.equal(merged.gas_total_eur,700);
+});
