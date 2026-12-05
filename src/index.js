@@ -440,7 +440,7 @@ export function mergeSourceFields(pages) {
     const values=[...new Set(tariffs.map(r=>r.supply))];
     const incomplete=costPages.some(p=>{
       if(!Array.isArray(p.cost_rows)||!p.cost_rows.length)return true;
-      return p.cost_rows.some(r=>r?.commodity===commodity&&r.kind==="supply"&&r.amount!==0&&!(Array.isArray(p.tariff_rows)&&p.tariff_rows.map(canonicalTariff).some(t=>usable(t)&&t.period.trim()===String(r.period||"").trim())));
+      return p.cost_rows.some(r=>r?.commodity===commodity&&r.kind==="supply"&&r.amount!==0&&!/CO[₂2]|bijdrage|regiotoeslag|toeslag|vaste|teruglever/i.test(String(r.label||""))&&!(Array.isArray(p.tariff_rows)&&p.tariff_rows.map(canonicalTariff).some(t=>usable(t)&&t.period.trim()===String(r.period||"").trim())));
     });
     result[field]=values.length===1&&!incomplete?values[0]:null;
     result[field+"_status"]=values.length>1?"multiple":incomplete?"incomplete":values.length===1?"single":"unknown";
