@@ -40,3 +40,17 @@ test('transient retries count against the same budget; merge retains a slot',asy
  assert.equal(calls.filter(x=>x==='retry_costs').length,1);
  assert.equal(calls.at(-1),'merge');
 });
+
+test('eleven pages allow two retries plus a final merge',async()=>{
+ const pages=Array.from({length:11},(_,i)=>String(i)),calls=[];
+ const send=async body=>{
+  calls.push(body.mode);
+  if(body.mode==='merge')return {analysis:{},merged:body.results};
+  return {pageResult:JSON.stringify({page_type:'electricity_costs',page:Number(body.pages[0]),pdf_cost_rows_verified:false})};
+ };
+ const r=await run(pages,pages.map(()=>''),send,{},[]);
+ assert.equal(r.payload.merged.length,11);
+ assert.equal(calls.filter(x=>x==='retry_costs').length,2);
+ assert.equal(calls.length,14);
+ assert.equal(calls.at(-1),'merge');
+});
