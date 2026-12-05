@@ -102,7 +102,7 @@ export function readPeriodCostTable(text){
   if(bad||!rows.length||!rows.some(r=>r.kind==='supply')||!rows.some(r=>r.kind==='network')||totalAmounts.length!==2)continue;
   const subtotal=totalAmounts.at(-1).value;
   const sum=rows.reduce((n,r)=>n+Math.round(r.amount*100),0);
-  if(!Number.isFinite(subtotal)||sum!==Math.round(subtotal*100))continue;
+  if(!Number.isFinite(subtotal)||Math.abs(sum-Math.round(subtotal*100))>2)continue;
   // Both amount columns must reconcile, allowing small per-line VAT rounding differences.
   if(Math.abs(exclusiveCents-Math.round(totalAmounts[0].value*100))>2)continue;
   const page={page_type:commodity+'_costs',period,cost_rows:rows,tariff_rows:mergeTariffsForPeriod(tariffs),pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:subtotal};
