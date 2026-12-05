@@ -174,9 +174,9 @@ export function mergeTariffEvidence(rows){
     const r=canonicalTariff(raw);
     if(!r||!["gas","electricity"].includes(r.commodity)||r.basis!=="per_unit"||
        r.unit!==(r.commodity==="gas"?"m³":"kWh")||
-       typeof r.period!=="string"||!/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/.test(r.period.trim()))continue;
+       typeof r.period!=="string"||!normalizeInvoicePeriod(r.period.trim()))continue;
     const label=String(r.label||"").trim().replace(/\s+/g," ");
-    if(!label||/teruglever|distributie|netbeheer|transport|vaste|vermindering/i.test(label))continue;
+    if(!label||/teruglever|distributie|netbeheer|transport|vaste|vermindering|heffingskorting|teruggave/i.test(label))continue;
     const tax=/belasting/i.test(label);
     if(!tax&&!/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering|beursprijs|inkoopvergoeding/i.test(label))continue;
     const amount=tax?r.tax:r.supply;
