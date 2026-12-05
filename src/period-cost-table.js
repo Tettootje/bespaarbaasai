@@ -28,7 +28,11 @@ export function readPeriodMeterData(text){
 export function readPeriodCostTable(text){
  if(typeof text!=='string'||text.length>30000)return null;
  const found=[];
- for(const layout of [...new Set(text.split('\n---PDF-LAYOUT---\n'))].slice(0,4)){
+ const rawLayouts=[...new Set(text.split("\n---PDF-LAYOUT---\n"))].slice(0,4);
+ const mergedLayout=[...new Set(rawLayouts.flatMap(layout=>layout.split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean)))].join("\n");
+ // PDF.js can split one table differently at each coordinate tolerance.
+ // Subtotal reconciliation rejects any conflicting OCR rows in this union.
+ for(const layout of [mergedLayout,...rawLayouts]){
   const lines=layout.split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
   const periods=[...new Set(lines.map(x=>x.match(/^Periode\s+\d+\s+(.+)$/i)).filter(Boolean).map(m=>normalizeInvoicePeriod(m[1])).filter(Boolean))];
   if(periods.length!==1)continue;
