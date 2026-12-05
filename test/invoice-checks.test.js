@@ -42,3 +42,19 @@ test('signed invoice totals can reconcile for a genuine credit invoice',()=>{
  assert.equal(statuses({...credit,refund_or_amount_due_eur:149})[2],'conflict');
  assert.equal(statuses({...credit,electricity_only_invoice:false,gas_total_eur:100,total_energy_costs_eur:50})[1],'consistent');
 });
+
+test('server warnings agree with browser checks at exact two-cent total tolerance',()=>{
+ const base={electricity_total_eur:100,gas_total_eur:100,total_energy_costs_eur:200.02};
+ for(const [total,expected] of [[200.02,false],[200.03,true],[199.98,false],[199.97,true]]){
+  const result=validateAnalysis({...base,total_energy_costs_eur:total});
+  assert.equal(result.observations.some(x=>x.includes('tellen niet op')),expected);
+  assert.equal(result.invoice_checks.find(x=>x.id==='total').status,expected?'conflict':'consistent');
+ }
+});
+test('server settlement warnings agree with browser checks at exact two-cent tolerance',()=>{
+ for(const [refund,expected] of [[184.80,false],[184.81,true],[184.76,false],[184.75,true]]){
+  const result=validateAnalysis({...a,discount_eur:0,refund_or_amount_due_eur:refund});
+  assert.equal(result.observations.some(x=>x.includes('eindafrekening wijkt af')),expected);
+  assert.equal(result.invoice_checks.find(x=>x.id==='settlement').status,expected?'conflict':'consistent');
+ }
+});
