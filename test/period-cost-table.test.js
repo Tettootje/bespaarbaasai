@@ -189,3 +189,14 @@ test('Vandebron OCR variants select the inclusive-VAT amount column for both gas
  assert.equal(analysis.cost_diagnostics.gas.difference_eur,0);
  assert.equal(analysis.observations.some(x=>x.includes('detailkosten voor gas')),false);
 });
+
+
+test('single-rate meter requires both explicit registers and matching arithmetic',()=>{
+ const period='1-1-2024 tot 1-7-2024';
+ const rows=['Enkel 1.000 1.500 500 kWh','Enkel (teruglevering) 100 200 -100 kWh'];
+ assert.deepEqual(readPeriodMeterData(electricity(period,rows)).period_meter,{period:'01-01-2024 tot 01-07-2024',import_kwh:500,feed_kwh:100});
+ assert.equal(readPeriodMeterData(electricity(period,rows.slice(0,1))),null);
+ assert.equal(readPeriodMeterData(electricity(period,[rows[0],rows[1].replace('-100','-99')])),null);
+ assert.equal(readPeriodMeterData(electricity(period,[...rows,'Dal 0 0 0 kWh'])),null);
+ assert.equal(readPeriodMeterData(electricity(period,[rows[0],'Enkel (teruglevering) 0 0 0 kWh'])).period_meter.feed_kwh,0);
+});
