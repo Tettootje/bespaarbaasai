@@ -651,24 +651,8 @@ analyzeButton.addEventListener('click',async()=>{
       const failure=batch.find(r=>r.status==='rejected');
       if(failure)throw failure.reason;
     }
-    // Retry one electricity and one gas cost page even when the first pass
-    // found some rows: partial tables were previously skipped and then nulled
-    // by the strict reconciliation check. Prefer pages with the richest table.
-    const parsedPages=results.map((value,i)=>({i,data:JSON.parse(value)}));
-    // Retry every unverified cost table, not just the largest electricity
-    // and gas page. A bill can contain multiple contract periods (1/2 and 2/2).
-    const candidates=parsedPages.filter(({i,data})=>{
-      const isCostPage=['electricity_costs','gas_costs'].includes(data.page_type);
-      const hasPdfCostTable=/(?:^|\n)Specificatie\s+(?:Elektriciteit|Gas)\s*(?:\n|$)/i.test(pageTexts[i]||'')&&
-        /(?:^|\n)Kosten\s*\(\s*\d+\s*\/\s*\d+\s*\)/i.test(pageTexts[i]||'')&&
-        /(?:^|\n)Subtotaal\s+(?:elektriciteit|gas)\s*\(/i.test(pageTexts[i]||'');
-      return data.pdf_cost_rows_verified!==true&&
-        (isCostPage||(hasPdfCostTable&&!['summary','meter_readings','advances'].includes(data.page_type)));
-    }).sort((a,b)=>{
-      // Spend the limited retry budget first on missing or conflicting rows.
-      const score=p=>p.data.cost_conflict?3:!Array.isArray(p.data.cost_rows)||!p.data.cost_rows.length?2:1;
-      return score(b)-score(a)||a.i-b.i;
-    }).slice(0,3);
+    const {selectCostRetries}=await import('/retry-selection.js');
+    const candidates=selectCostRetries(results,pageTexts,Math.min(3,remainingRetries));
     for(const {i} of candidates){
       if(remainingRetries<=0){conversionNotes.push('Extra heranalyse beperkt om ruimte te houden voor het samenvoegen. Controleer ontbrekende kostenregels.');break;}
       remainingRetries--;
