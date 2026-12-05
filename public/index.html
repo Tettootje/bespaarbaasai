@@ -242,6 +242,9 @@ function filterPdfEvidence(lines){
     /^Eindafrekening periode\s+\d{1,2}(?:[-./]\d{1,2}[-./]|\s+[a-z]+\s+)\d{4}\s+tot\s+\d{1,2}(?:[-./]\d{1,2}[-./]|\s+[a-z]+\s+)\d{4}\s*$/i.test(x) ||
     /^Periode Datum Reden Totaal\s*incl\.?\s*btw\s*$/i.test(x) ||
     /^=?\s*Totaal\s+(?:elektriciteit|gas)\s+€?\s*[−-]?[\d.]+,\d{2}\s*$/i.test(x) ||
+    /^(?:Vattenfall|Eneco|Essent|Greenchoice|Oxxio|ENGIE|Pure Energie|UnitedConsumers|Mega|Innova Energie|NextEnergy|Vandebron|Budget Energie|Coolblue Energie|Frank Energie)\\s*$/i.test(x) ||
+    /^www\\.(?:vattenfall|eneco|essent|greenchoice|oxxio|engie|pure-energie|vandebron|budgetthuis)\\.[a-z.]+\\b.*$/i.test(x) ||
+    /^(?:Jaarafrekening|Eindafrekening|Jaarnota|Termijnbedrag|Voorschotbedrag|Levering elektriciteit|Levering gas|Teruglevering|Terugleverkosten|Netbeheerkosten|Vaste leveringskosten|Energiebelasting|Vermindering energiebelasting|Totaal elektriciteit|Totaal gas|Totaalbedrag|Te ontvangen|Te betalen|Openstaand bedrag)\\b.*$/i.test(x) ||
     /^Budget Energie\s*$/i.test(x) ||
     /^Budget Energie\b.*Reguliersdwarsstraat\b/i.test(x) ||
     /^www\.budgetthuis\.nl\/energie\b/i.test(x) ||
