@@ -636,7 +636,7 @@ export function reconcileCostRows(analysis, pages) {
         continue;
       }
       const normalizedLabel=kind==="fixed"?"vaste leveringskosten":row.label.trim().toLowerCase().replace(/\s+/g," ");
-      const key=JSON.stringify([row.period.trim().replace(/\s+/g," "),kind,normalizedLabel]);
+      const key=JSON.stringify([normalizeInvoicePeriod(row.period),kind,normalizedLabel]);
       const cents=Math.round(row.amount*100);
       if(unique.has(key) && unique.get(key).cents!==cents) {
         invalid=true;
