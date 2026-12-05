@@ -9,3 +9,17 @@ test('missing data remains unknown, not zero',()=>assert.deepEqual(statuses({}),
 test('arithmetic conflicts detected with explicit discount',()=>assert.deepEqual(statuses({...a,electricity_net_kwh:1000,total_energy_costs_eur:200,discount_eur:0}),['conflict','conflict','conflict']));
 test('unknown discount prevents definitive settlement conflict',()=>assert.equal(statuses({...a,refund_or_amount_due_eur:180})[2],'unknown'));
 test('server attaches same checks as browser',()=>{const result=validateAnalysis({...a});assert.deepEqual(result.invoice_checks,invoiceChecks(result));});
+
+test('amount due uses the opposite sign convention to a refund',()=>{
+ const due={electricity_only_invoice:true,electricity_import_kwh:100,electricity_feed_in_kwh:0,electricity_net_kwh:100,electricity_total_eur:250,total_energy_costs_eur:250,advances_paid_eur:200,discount_eur:0,refund_or_amount_due_eur:50,settlement_direction:'due'};
+ assert.deepEqual(statuses(due),['consistent','consistent','consistent']);
+});
+test('settlement check allows at most two cents of rounding difference',()=>{
+ assert.equal(statuses({...a,refund_or_amount_due_eur:184.80})[2],'consistent');
+ assert.equal(statuses({...a,refund_or_amount_due_eur:184.81})[2],'conflict');
+});
+test('missing discount remains unknown when settlement arithmetic cannot be proven',()=>{
+ const x={...a,refund_or_amount_due_eur:180};
+ delete x.discount_eur;
+ assert.equal(statuses(x)[2],'unknown');
+});
