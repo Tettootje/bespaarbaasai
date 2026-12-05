@@ -224,6 +224,11 @@ async function cropForTableOcr(dataUrl){
 }
 function filterPdfEvidence(lines){
   return lines.filter(x=>
+    /^Jaarafrekening \d{4}\/\d{4}$/i.test(x) ||
+    /^Verbruikskosten elektriciteit - 100% groen\s+€\s*[-−]?[\d.]+,\d{2}$/i.test(x) ||
+    /^Totaal betaalde termijnbedragen:\s*€\s*[\d.]+,\d{2}$/i.test(x) ||
+    /^Door je te (?:ontvangen|betalen)\s+€\s*[\d.]+,\d{2}$/i.test(x) ||
+    /^Subtotaal \(incl\. btw\)\s+€\s*[-−]?[\d.]+,\d{2}$/i.test(x) ||
     /^(?:Verbruiksoverzicht elektriciteit - 100% groen|Beursprijs \(verbruik\)|Inkoopvergoeding \(verbruik\)|Energiebelasting\*(?: Staffel)?|Opslag Duurzame Energie- en Klimaattransitie\*(?: Staffel)?|Vaste leveringskosten|Netbeheerkosten\*|Vermindering energiebelasting\*)$/i.test(x) ||
     /^Totale verbruikskosten elektriciteit\s+€\s*[-−]?[\d.]+,\d{2}$/i.test(x) ||
     /^\d{1,2}-\d{1,2}-\d{4}\s+tot\s+\d{1,2}-\d{1,2}-\d{4}\s+(?:(?:\d[\d.]*\s*-\s*\d[\d.]*|Netwerkkosten)\s+)?[\d.]+\s+[-−]?€\s*[\d.]+,\d{2,6}\s+[-−]?€\s*[\d.]+,\d{2}$/i.test(x) ||
