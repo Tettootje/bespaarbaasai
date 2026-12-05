@@ -671,7 +671,7 @@ analyzeButton.addEventListener('click',async()=>{
       }
       return candidates.sort((a,b)=>b.score-a.score||a.i-b.i).slice(0,Math.max(0,Math.min(3,Number.isInteger(limit)?limit:0)));
     }
-    const candidates=selectCostRetries(results,pageTexts,Math.min(3,remainingRetries));
+    const candidates=selectCostRetries(results,pageTexts,3);
     for(const {i} of candidates){
       if(remainingRetries<=0){conversionNotes.push('Extra heranalyse beperkt om ruimte te houden voor het samenvoegen. Controleer ontbrekende kostenregels.');break;}
       remainingRetries--;
