@@ -216,8 +216,8 @@ export function combineRetryFields(original,retry,kind){
   const target=normalizeInvoicePeriod(retry.billing_period||original.billing_period||retry.period||original.period);
   const targetParts=target?.split(" tot ")||[];
   const toDate=value=>{const m=String(value||"").match(/^(\d{2})-(\d{2})-(\d{4})$/);if(!m)return NaN;const [,d,mo,y]=m.map(Number);const t=Date.UTC(y,mo-1,d),dt=new Date(t);return dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d?t:NaN;};
-  const ranges=retry.meter_period_ranges.map(r=>({start:r?.start,end:r?.end})).filter(r=>Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>=toDate(r.start)).sort((a,b)=>toDate(a.start)-toDate(b.start));
-  const covers=targetParts.length===2&&ranges.length>0&&toDate(ranges[0].start)===toDate(targetParts[0])&&toDate(ranges.at(-1).end)===toDate(targetParts[1])&&ranges.every((r,i)=>i===0||toDate(r.start)===toDate(ranges[i-1].end));
+  const ranges=retry.meter_period_ranges.map(r=>({start:r?.start,end:r?.end})).filter(r=>Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>toDate(r.start)).sort((a,b)=>toDate(a.start)-toDate(b.start));
+  const covers=targetParts.length===2&&ranges.length===retry.meter_period_ranges.length&&ranges.length>0&&toDate(ranges[0].start)===toDate(targetParts[0])&&toDate(ranges.at(-1).end)===toDate(targetParts[1])&&ranges.every((r,i)=>i===0||toDate(r.start)===toDate(ranges[i-1].end));
   if(covers){
    const meterFields=["electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3"].filter(field=>typeof result[field]==="number"&&Number.isFinite(result[field]));
    result.annual_total_fields=[...new Set([...(Array.isArray(original.annual_total_fields)?original.annual_total_fields:[]),...meterFields])];
