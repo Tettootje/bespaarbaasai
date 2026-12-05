@@ -6,27 +6,27 @@ import {normalizeInvoicePeriod} from './period-overview.js';
 export function readDynamicElectricityTable(text){
  if(typeof text!=='string'||text.length>30000)return null;
  const found=[];
- for(const layout of [...new Set(text.split('\\n---PDF-LAYOUT---\\n'))].slice(0,5)){
-  const lines=layout.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+ for(const layout of [...new Set(text.split('\n---PDF-LAYOUT---\n'))].slice(0,5)){
+  const lines=layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   if(!lines.some(x=>/^Verbruiksoverzicht elektriciteit - 100% groen$/i.test(x)))continue;
   const headings=[
-   [/^Beursprijs \\(verbruik\\)/i,'supply','Beursprijs (verbruik)'],
-   [/^Inkoopvergoeding \\(verbruik\\)/i,'supply','Inkoopvergoeding (verbruik)'],
-   [/^Energiebelasting\\*/i,'tax','Energiebelasting'],
-   [/^Opslag Duurzame Energie- en Klimaattransitie\\*/i,'tax','Opslag duurzame energie'],
-   [/^Vaste leveringskosten\\b/i,'fixed','Vaste leveringskosten'],
-   [/^Netbeheerkosten\\*/i,'network','Netbeheerkosten'],
-   [/^Vermindering energiebelasting\\*/i,'reduction','Vermindering energiebelasting']
+   [/^Beursprijs \(verbruik\)/i,'supply','Beursprijs (verbruik)'],
+   [/^Inkoopvergoeding \(verbruik\)/i,'supply','Inkoopvergoeding (verbruik)'],
+   [/^Energiebelasting\*/i,'tax','Energiebelasting'],
+   [/^Opslag Duurzame Energie- en Klimaattransitie\*/i,'tax','Opslag duurzame energie'],
+   [/^Vaste leveringskosten\b/i,'fixed','Vaste leveringskosten'],
+   [/^Netbeheerkosten\*/i,'network','Netbeheerkosten'],
+   [/^Vermindering energiebelasting\*/i,'reduction','Vermindering energiebelasting']
   ];
   const rows=[],tariffRows=[],seen=new Set();let active=null,invalid=false,total=null;
-  const money=s=>Number(s.replace(/\\./g,'').replace(',','.'));
+  const money=s=>Number(s.replace(/\./g,'').replace(',','.'));
   for(const line of lines){
    const heading=headings.find(([p])=>p.test(line));
    if(heading){active=heading;continue;}
-   const t=line.match(/^Totale verbruikskosten elektriciteit\\s+€\\s*([-−]?[\\d.]+,\\d{2})$/i);
+   const t=line.match(/^Totale verbruikskosten elektriciteit\s+€\s*([-−]?[\d.]+,\d{2})$/i);
    if(t){if(total!==null)invalid=true;total=money(t[1].replace('−','-'));break;}
-   if(!active||!/^\\d{1,2}-\\d{1,2}-\\d{4}\\s+tot\\b/.test(line))continue;
-   const m=line.match(/^(\\d{1,2}-\\d{1,2}-\\d{4}\\s+tot\\s+\\d{1,2}-\\d{1,2}-\\d{4})\\s+(?:(?:\\d[\\d.]*\\s*-\\s*\\d[\\d.]*|Netwerkkosten)\\s+)?([\\d.]+)\\s+([-−]?)€\\s*([\\d.]+,\\d{2,6})\\s+([-−]?)€\\s*([\\d.]+,\\d{2})$/i);
+   if(!active||!/^\d{1,2}-\d{1,2}-\d{4}\s+tot\b/.test(line))continue;
+   const m=line.match(/^(\d{1,2}-\d{1,2}-\d{4}\s+tot\s+\d{1,2}-\d{1,2}-\d{4})\s+(?:(?:\d[\d.]*\s*-\s*\d[\d.]*|Netwerkkosten)\s+)?([\d.]+)\s+([-−]?)€\s*([\d.]+,\d{2,6})\s+([-−]?)€\s*([\d.]+,\d{2})$/i);
    if(!m){invalid=true;break;}
    const period=normalizeInvoicePeriod(m[1]);
    const quantity=money(m[2]);
