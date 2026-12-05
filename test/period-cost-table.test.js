@@ -80,3 +80,10 @@ test('AI page results retain independently verified meter data when cost fast pa
  assert.equal(page.period_meter_verified,true);
  assert.equal(page.period_meter.import_kwh,500);
 });
+
+test('gas unit tariff remains available when separate regulatory surcharges are present',()=>{
+ const p=readPeriodCostTable(gas);
+ const merged=mergeSourceFields([{page_type:'summary',gas_total_eur:136.73},p]);
+ assert.equal(merged.gas_rate_eur_m3,0.484);
+ assert.equal(merged.gas_rate_eur_m3_status,'single');
+});
