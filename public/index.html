@@ -535,9 +535,9 @@ function renderAnalysis(data){
     const wrap=document.createElement('label');wrap.style.display='block';wrap.style.margin='8px 0';wrap.textContent=label+' ';
     const input=document.createElement('input');input.type='text';input.inputMode='decimal';input.style.maxWidth='100%';wrap.append(input);parent.append(wrap);return input;
   };
-  const electricityOnly=data.electricity_only_invoice===true;
+  const electricityOnly=false; // An invoice does not establish which utilities the household needs in a future contract.
   const usageFields={electricity:field(compare,'Verwacht jaarlijks afgerekend stroomverbruik (kWh)')};
-  if(!electricityOnly)usageFields.gas=field(compare,'Verwacht jaarlijks gasverbruik (m³)');
+  if(!electricityOnly)usageFields.gas=field(compare,'Verwacht jaarlijks gasverbruik (m³; vul 0 in als je geen gas nodig hebt)');
   const prefill=document.createElement('button');prefill.type='button';prefill.className='btn light';prefill.textContent='Neem jaarverbruik over uit je rekening';compare.append(prefill);
   const prefillNote=document.createElement('p');prefillNote.setAttribute('role','status');compare.append(prefillNote);
   prefill.addEventListener('click',async()=>{
