@@ -23,7 +23,7 @@ test('cost reconciliation accepts a valid calendar period',()=>{
 
 test('tariff summary rejects impossible calendar periods',()=>{
  const result=analyze('01-01-2025 tot 01-01-2026');
- const merged=mergeSourceFields([{page_type:'electricity_costs',cost_rows:[{...row,period:'01-01-2025 tot 01-01-2026'}],tariff_rows:[{commodity:'electricity',unit:'kWh',basis:'per_unit',label:'Leveringstarief',period:'31-02-2025 tot 01-03-2025',supply:0.2}]}]);
+ const merged=mergeSourceFields([{page_type:'electricity_costs',cost_rows:[{commodity:'electricity',kind:'supply',label:'Leveringstarief',amount:10,period:'01-01-2025 tot 01-01-2026'}],tariff_rows:[{commodity:'electricity',unit:'kWh',basis:'per_unit',label:'Leveringstarief',period:'31-02-2025 tot 01-03-2025',supply:0.2}]}]);
  assert.equal(merged.electricity_rate_eur_kwh,null);
  assert.equal(merged.electricity_rate_eur_kwh_status,'incomplete');
 });
