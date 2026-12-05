@@ -554,7 +554,7 @@ export function mergeSourceFields(pages) {
   if(result.total_energy_costs_eur===null && !result.observations.some(x=>x.includes("total_energy_costs_eur")) && Number.isFinite(result.electricity_total_eur) && Number.isFinite(result.gas_total_eur)) result.total_energy_costs_eur=Math.round((result.electricity_total_eur+result.gas_total_eur)*100)/100;
   for(const [commodity,field,unit] of [["electricity","electricity_rate_eur_kwh","kWh"],["gas","gas_rate_eur_m3","m³"]]){
     const supplyLabel=/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering|beursprijs|inkoopvergoeding/i;
-    const usable=r=>r?.commodity===commodity&&r.unit===unit&&r.basis==="per_unit"&&typeof r.period==="string"&&/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/.test(r.period.trim())&&supplyLabel.test(String(r.label||""))&&!/belasting|teruglever|distributie|netbeheer|transport|vaste/i.test(String(r.label||""))&&typeof r.supply==="number"&&r.supply>=(commodity==="electricity"?-5:0)&&r.supply<=5;
+    const usable=r=>r?.commodity===commodity&&r.unit===unit&&r.basis==="per_unit"&&typeof r.period==="string"&&normalizeInvoicePeriod(r.period.trim())!==null&&supplyLabel.test(String(r.label||""))&&!/belasting|teruglever|distributie|netbeheer|transport|vaste/i.test(String(r.label||""))&&typeof r.supply==="number"&&r.supply>=(commodity==="electricity"?-5:0)&&r.supply<=5;
     const costPages=pages.filter(p=>p?.page_type===(commodity==="gas"?"gas_costs":"electricity_costs"));
     const tariffs=mergeTariffEvidence(costPages.flatMap(p=>Array.isArray(p.tariff_rows)?p.tariff_rows:[])).filter(usable);
     const values=[...new Set(tariffs.map(r=>r.supply))];
