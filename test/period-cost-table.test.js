@@ -200,3 +200,34 @@ test('single-rate meter requires both explicit registers and matching arithmetic
  assert.equal(readPeriodMeterData(electricity(period,[...rows,'Dal 0 0 0 kWh'])),null);
  assert.equal(readPeriodMeterData(electricity(period,[rows[0],'Enkel (teruglevering) 0 0 0 kWh'])).period_meter.feed_kwh,0);
 });
+
+
+test('Vandebron gas page survives PDF evidence filtering and keeps inclusive VAT totals',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ const text=[
+  'Periode 1 7-8-2024 tot 1-1-2025',
+  'Omschrijving Aantal Prijs excl. BTW Prijs incl. BTW Bedrag excl. BTW Bedrag incl. BTW',
+  'Levering gas',
+  'Enkel 125 m³ € 0,3354 € 0,4059 € 41,93 € 50,74',
+  'Vaste leveringskosten 147 dagen € 0,1965 € 0,2377 € 28,88 € 34,94',
+  'CO, investeringsbijdrage 125 m³ € 0,0047 € 0,0057 € 0,59 € 0,71',
+  'Regiotoeslag 125 m³ € 0,0278 € 0,0337 € 3,48 € 4,21',
+  '+ Totaal levering € 74,88 € 90,60',
+  'Energiebelasting (0 - 1.000) 125 m³ € 0,5830 € 0,7054 € 72,88 € 88,18',
+  'Opslag Duurzame Energie en',
+  'Klimaattransitie (0 - 1.000) 125 m³ € 0,0000 € 0,0000 € 0,00 € 0,00',
+  '+ Totaal overheidsheffingen € 72,88 € 88,18',
+  '+ Netbeheerkosten 147 dagen € 0,3958 € 0,4789 € 58,18 € 70,40',
+  '= Totaal gas € 205,94 € 249,18',
+  'Waarvan BTW 21% € 205,94 € 43,24'
+ ].join('\\n');
+ const filtered=filter(text.split('\\n'));
+ assert.match(filtered,/Periode 1 7-8-2024 tot 1-1-2025/);
+ assert.match(filtered,/CO, investeringsbijdrage/);
+ const page=readPeriodCostTable(filtered);
+ assert.equal(page?.pdf_cost_rows_verified,true);
+ assert.equal(page?.pdf_cost_subtotal_eur,249.18);
+ assert.equal(page?.cost_rows.reduce((sum,row)=>sum+row.amount,0),249.18);
+ assert.equal(page?.cost_rows.some(row=>row.label.includes('Waarvan BTW')),false);
+});
