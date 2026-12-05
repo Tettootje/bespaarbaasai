@@ -32,5 +32,5 @@ test('PDF text filter retains dynamic settlement evidence labels',()=>{
  assert.ok(start>=0&&end>start);
  const filter=Function(html.slice(start,end)+';return filterPdfEvidence;')();
  const lines=['Jaarafrekening 2025/2026','Verbruikskosten elektriciteit - 100% groen € 500,00','Totaal betaalde termijnbedragen: € 800,00','Door je te ontvangen € 300,00','Subtotaal (incl. btw) € -300,00'];
- assert.deepEqual(filter(lines),lines);
+ assert.equal(filter(lines),lines.join('\\n'));
 });
