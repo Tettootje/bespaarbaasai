@@ -28,3 +28,8 @@ test('comparison exposes recurring and one-time components',()=>{
  const r=compareContracts({electricity:1000,gas:100},current,{...current,fixed:100,feedCosts:40,feedCredit:10,discount:30,exitFee:20});
  assert.equal(r.offer.fixed,100);assert.equal(r.offer.feedCosts,40);assert.equal(r.offer.feedCredit,10);assert.equal(r.offer.discount,30);assert.equal(r.offer.exitFee,20);
 });
+
+test('Vandebron solar invoice: do not infer billed electricity from gross import',()=>{
+ const invoice={billing_period:'07-08-2024 tot 07-08-2025',electricity_import_kwh:3855,electricity_feed_in_kwh:3107,gas_m3:394};
+ assert.deepEqual(suggestAnnualUsage(invoice),{electricity:null,gas:394});
+});
