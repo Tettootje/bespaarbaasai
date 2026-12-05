@@ -33,3 +33,15 @@ test('Vandebron solar invoice: do not infer billed electricity from gross import
  const invoice={billing_period:'07-08-2024 tot 07-08-2025',electricity_import_kwh:3855,electricity_feed_in_kwh:3107,gas_m3:394};
  assert.deepEqual(suggestAnnualUsage(invoice),{electricity:null,gas:394});
 });
+
+test('annual usage suggestion requires explicit zero feed-in and numeric readings',()=>{
+ const base={billing_period:'01-01-2025 tot 01-01-2026',electricity_import_kwh:2000,gas_m3:500};
+ assert.deepEqual(suggestAnnualUsage({...base}),{electricity:null,gas:500});
+ assert.deepEqual(suggestAnnualUsage({...base,electricity_feed_in_kwh:0}),{electricity:2000,gas:500});
+ assert.deepEqual(suggestAnnualUsage({...base,electricity_feed_in_kwh:0,electricity_import_kwh:'2000'}),{electricity:null,gas:500});
+ assert.deepEqual(suggestAnnualUsage({...base,electricity_feed_in_kwh:0,gas_m3:-1}),{electricity:2000,gas:null});
+});
+test('annual usage suggestion accepts leap-year full periods',()=>{
+ const invoice={billing_period:'01-01-2024 tot 01-01-2025',electricity_import_kwh:2100,electricity_feed_in_kwh:0,gas_m3:400};
+ assert.deepEqual(suggestAnnualUsage(invoice),{electricity:2100,gas:400});
+});
