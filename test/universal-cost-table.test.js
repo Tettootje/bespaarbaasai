@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readUniversalCostTable} from '../src/universal-cost-table.js';
-import worker,{mergeSourceFields,reconcileCostRows} from '../src/index.js';
+import worker,{mergeSourceFields,reconcileCostRows,readBudgetPage} from '../src/index.js';
 const bill=['Kostenoverzicht stroom','Periode: 1-1-2025 tot 1-1-2026','Omschrijving Bedrag incl. btw','Beursprijs € 180,00','Inkoopvergoeding € 40,00','Vastrecht € 60,00','Capaciteitstarief € 350,00','Energiebelasting € 100,00','Heffingskorting € -600,00','Totaal stroom € 130,00'].join('\n');
 test('universal table works without a supplier and survives browser filtering',()=>{
  const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
@@ -74,4 +74,55 @@ test('Budget Energy average-tariff table rejects a mismatched subtotal',()=>{
   'Totaal gas € 580,48'
  ].join('\n');
  assert.equal(readUniversalCostTable(text),null);
+});
+
+test('real Budget Energy electricity page extracts meter use and reconciles all cost rows',()=>{
+ const text=[
+  'Budget Energie','Startdatum 05-09-2023 Einddatum 07-08-2024','Verbruik Elektriciteit',
+  'Meterstanden normaal 29.608 (K) 33.119 (K) 3.511',
+  'Meterstanden teruglevering normaal 11.592 (K) 13.830 (K) -2.238',
+  'Totaal verbruik 1.273','Leveringskosten',
+  'Hoeveelheid (Gemiddeld) tarief incl. btw Bedrag',
+  'Elektriciteit enkel tarief 1.273 kWh € 0,05349 € 68,09',
+  'Energiebelasting 1.273 kWh € 0,13921 € 177,22',
+  'Vermindering energiebelasting 337 dagen € -1,69365 € -570,76',
+  'Netbeheer (transport) 337 dagen € 1,04415 € 351,88',
+  'Vaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00',
+  'Totaal elektriciteit € 95,43'
+ ].join('\n');
+ const p=readBudgetPage(text);
+ assert.equal(p?.electricity_total_eur,95.43);
+ assert.equal(p?.electricity_import_kwh,3511);
+ assert.equal(p?.electricity_feed_in_kwh,2238);
+ assert.equal(p?.electricity_net_kwh,1273);
+ assert.equal(p?.cost_rows.reduce((n,r)=>n+Math.round(r.amount*100),0),9543);
+});
+test('real Budget Energy gas page extracts corrected usage and reconciles gas cost rows',()=>{
+ const text=[
+  'Budget Energie','Startdatum 05-09-2023 Einddatum 07-08-2024','Verbruik Gas',
+  'Meterstanden 67.896 (K) 68.304 (K)','Totaal verbruik 407,47',
+  'Leveringskosten','Hoeveelheid (Gemiddeld) tarief incl. btw Bedrag',
+  'Gastarief 407,47 m³ € 0,20330 € 82,84',
+  'Energiebelasting 407,47 m³ € 0,66215 € 269,81',
+  'Netbeheer (transport) 337 dagen € 0,47427 € 159,83',
+  'Vaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00',
+  'Totaal gas € 581,48'
+ ].join('\n');
+ const p=readBudgetPage(text);
+ assert.equal(p?.gas_m3,407.47);
+ assert.equal(p?.gas_total_eur,581.48);
+ assert.equal(p?.cost_rows.reduce((n,r)=>n+Math.round(r.amount*100),0),58148);
+});
+test('real Budget Energy overview reconciles advances and refund independently',()=>{
+ const text=[
+  'Budget Energie','Overzicht','Leveringskosten elektriciteit € 95,43',
+  'Leveringskosten gas € 581,48','In mindering gebrachte termijnbedragen € -2.040,00',
+  'Totaal door u te ontvangen € 1.363,09'
+ ].join('\n');
+ const p=readBudgetPage(text);
+ assert.equal(p?.electricity_total_eur,95.43);
+ assert.equal(p?.gas_total_eur,581.48);
+ assert.equal(p?.advances_paid_eur,2040);
+ assert.equal(p?.refund_or_amount_due_eur,1363.09);
+ assert.equal(p?.settlement_direction,'refund');
 });
