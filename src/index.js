@@ -1,4 +1,4 @@
-import {readPeriodCostTable,sumCoveredElectricityMeters} from "./period-cost-table.js";
+import {readPeriodCostTable,readPeriodMeterData,sumCoveredElectricityMeters} from "./period-cost-table.js";
 import {readPeriodOverview,normalizeInvoicePeriod,verifiedOverview} from "./period-overview.js";
 const MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
 const MAX_BODY_BYTES = 20 * 1024 * 1024;
@@ -751,6 +751,8 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           const budgetPage=pageText?readBudgetPage(pageText):null;
           if(budgetPage)return json({pageResult:JSON.stringify(applyPdfEvidence(budgetPage)),revision:"production-12"});
           if(pageText){
+            const meterEvidence=readPeriodMeterData(pageText);
+            if(meterEvidence)Object.assign(parsed,meterEvidence);
             if(/Btw[- ]specificatie/i.test(pageText)){parsed.page_type="other";parsed.cost_rows=[];parsed.tariff_rows=[];}
             else {const costEvidence=extractCostPageEvidence(pageText);if(costEvidence){parsed.page_type=costEvidence.page_type;parsed.period=costEvidence.period;parsed.cost_period=costEvidence.period;if(Array.isArray(parsed.cost_rows))parsed.cost_rows=parsed.cost_rows.map(row=>({...row,period:costEvidence.period}));if(Array.isArray(parsed.tariff_rows))parsed.tariff_rows=parsed.tariff_rows.map(row=>({...row,period:costEvidence.period}));}}
           }
