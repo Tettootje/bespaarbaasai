@@ -1,3 +1,4 @@
+import {readDynamicSettlement} from './dynamic-settlement.js';
 import {readDynamicElectricityTable} from './dynamic-electricity-table.js';
 import {readPeriodCostTable,readPeriodMeterData,sumCoveredElectricityMeters} from "./period-cost-table.js";
 import {readPeriodOverview,normalizeInvoicePeriod,verifiedOverview} from "./period-overview.js";
@@ -744,6 +745,8 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         // A complete, subtotal-matched digital cost table needs no vision call.
         if (pageOnly && !retryCosts && Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string") {
           const pageEvidence=body.pageTexts[0];
+          const settlement=readDynamicSettlement(pageEvidence);
+          if(settlement)return json({pageResult:JSON.stringify(settlement),revision:"production-15"});
           const overview=readPeriodOverview(pageEvidence);
           if(overview)return json({pageResult:JSON.stringify(overview),revision:"production-13"});
           const periodTable=readPeriodCostTable(pageEvidence)||readDynamicElectricityTable(pageEvidence);
