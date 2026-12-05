@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import {combineRetryFields} from '../src/index.js';
 
 test('meter retry updates only verified meter fields and preserves unrelated source data',()=>{
- const original={page_type:'other',supplier:'Test leverancier',electricity_total_eur:120,cost_rows:[{amount:120}],electricity_import_kwh:null};
- const retry={page_type:'meter_readings',electricity_import_kwh:100,electricity_feed_in_kwh:20,electricity_net_kwh:80,meter_period_ranges:[{start:'01-01-2025',end:'01-01-2026'}]};
+ const original={page_type:'other',supplier:'Test leverancier',billing_period:'01-01-2025 tot 01-01-2026',electricity_total_eur:120,cost_rows:[{amount:120}],electricity_import_kwh:null};
+ const retry={page_type:'meter_readings',billing_period:'01-01-2025 tot 01-01-2026',electricity_import_kwh:100,electricity_feed_in_kwh:20,electricity_net_kwh:80,meter_period_ranges:[{start:'01-01-2025',end:'01-01-2026'}]};
  const merged=combineRetryFields(original,retry,'meter');
  assert.equal(merged.page_type,'meter_readings');
  assert.equal(merged.supplier,'Test leverancier');
  assert.equal(merged.electricity_total_eur,120);
  assert.equal(merged.cost_rows,original.cost_rows);
  assert.equal(merged.electricity_net_kwh,80);
+ assert.ok(merged.annual_total_fields.includes('electricity_net_kwh'));
 });
 test('meter retry does not replace existing values with null or invalid values',()=>{
  const original={page_type:'meter_readings',electricity_import_kwh:500,gas_m3:300};
@@ -38,10 +39,10 @@ test('settlement retry ignores an invented or unsupported direction',()=>{
 test('worker accepts a targeted meter retry and preserves the original page data',async()=>{
  const {default:worker}=await import('../src/index.js');
  const request=new Request('https://example.test/api/analyze-energy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'retry_meter',pages:['data:image/png;base64,AAAA'],pageTexts:[''],original:JSON.stringify({page_type:'other',supplier:'Test leverancier',electricity_total_eur:120})})});
- const env={RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>({response:JSON.stringify({page_type:'meter_readings',electricity_import_kwh:100,electricity_feed_in_kwh:20,electricity_net_kwh:80,meter_period_ranges:[{start:'01-01-2025',end:'01-01-2026'}]})})}};
+ const env={RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>({response:JSON.stringify({page_type:'meter_readings',billing_period:'01-01-2025 tot 01-01-2026',electricity_import_kwh:100,electricity_feed_in_kwh:20,electricity_net_kwh:80,meter_period_ranges:[{start:'01-01-2025',end:'01-01-2026'}]})})}};
  const response=await worker.fetch(request,env);assert.equal(response.status,200);
  const page=JSON.parse((await response.json()).pageResult);
- assert.equal(page.supplier,'Test leverancier');assert.equal(page.electricity_total_eur,120);assert.equal(page.electricity_net_kwh,80);
+ assert.equal(page.supplier,'Test leverancier');assert.equal(page.electricity_total_eur,120);assert.equal(page.electricity_net_kwh,80);assert.ok(page.annual_total_fields.includes('electricity_net_kwh'));
 });
 test('worker accepts a targeted settlement retry without inventing a discount',async()=>{
  const {default:worker}=await import('../src/index.js');
