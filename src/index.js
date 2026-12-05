@@ -1,4 +1,4 @@
-import {invoiceChecks} from "./invoice-checks.js";
+import {invoiceChecks} from "../public/invoice-checks.js";
 import {readUniversalCostTable} from "./universal-cost-table.js";
 import {classifyInvoiceCost} from "./invoice-vocabulary.js";
 import {readDynamicSettlement} from './dynamic-settlement.js';
