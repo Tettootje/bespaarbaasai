@@ -23,3 +23,14 @@ test('missing discount remains unknown when settlement arithmetic cannot be prov
  delete x.discount_eur;
  assert.equal(statuses(x)[2],'unknown');
 });
+
+test('negative import or feed-in readings are not treated as valid meter data',()=>{
+ assert.equal(statuses({...a,electricity_import_kwh:-1})[0],'conflict');
+ assert.equal(statuses({...a,electricity_feed_in_kwh:-1,electricity_net_kwh:1108})[0],'conflict');
+});
+test('negative advances, refund amounts and discounts invalidate settlement arithmetic',()=>{
+ const due={...a,discount_eur:0,settlement_direction:'due',refund_or_amount_due_eur:50};
+ assert.equal(statuses({...due,advances_paid_eur:-200})[2],'unknown');
+ assert.equal(statuses({...due,refund_or_amount_due_eur:-50})[2],'unknown');
+ assert.equal(statuses({...due,discount_eur:-10})[2],'unknown');
+});
