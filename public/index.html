@@ -224,6 +224,7 @@ async function cropForTableOcr(dataUrl){
 }
 function filterPdfEvidence(lines){
   return lines.filter(x=>
+    /^(?:(?:Je|Uw) )?nieuw(?:e)? (?:termijnbedrag|voorschotbedrag)(?: per maand)?\s*:?\s*€\s*(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}(?:\s+per maand)?$/i.test(x) ||
     /^(?:Normaal|Laag|Teruglevering normaal|Teruglevering laag)\s+[\d.]+\s+\(P4\)\s+\d{1,2}-\d{1,2}-\d{4}\s+[\d.]+\s+\(P4\)\s+\d{1,2}-\d{1,2}-\d{4}\s+\d+\s+[\d.]+$/i.test(x) ||
     /^Verbruikskosten gas\b[^€\r\n]{0,50}€\s*[-−]?[\d.]+,\d{2}$/i.test(x) ||
     /^Jaarafrekening \d{4}\/\d{4}$/i.test(x) ||
@@ -433,6 +434,7 @@ function renderAnalysis(data){
     ['Vaste leveringskosten stroom',euro(data.fixed_electricity_costs_eur)],
     ['Vaste leveringskosten gas',euro(data.fixed_gas_costs_eur)],
     ['Betaalde voorschotten',euro(data.advances_paid_eur)],
+    ['Nieuw termijnbedrag (per maand)',euro(data.new_monthly_advance_eur)],
     ['Korting',euro(data.discount_eur)],
     ['Terugbetaling / bijbetaling',euro(data.refund_or_amount_due_eur)]
   ];
