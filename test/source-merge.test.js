@@ -66,7 +66,7 @@ test("billing period stays unknown if only tariff validity periods exist",()=>{
 
 test("reconciles multi-period electricity and gas rows without mixing periods",()=>{
  const a={electricity_total_eur:200,gas_total_eur:160,observations:[]};
- const p1="01-03-2024 tot 31-12-2025",p2="01-01-2026 tot 01-03-2025";
+ const p1="01-03-2024 tot 31-12-2025",p2="01-01-2026 tot 01-03-2026";
  const pages=[
   {page_type:"electricity_costs",cost_rows:[
    row("electricity","supply",60),row("electricity","network",15),row("electricity","tax",20),row("electricity","reduction",-10),row("electricity","fixed",10),row("electricity","feed_in",5)
@@ -561,4 +561,24 @@ test("gas retry does not confuse distinct supply surcharges with the base tariff
  const page={page_type:"gas_costs",cost_rows:rows};
  assert.equal(combineRetryRows(page,{...page,cost_rows:[...rows].reverse()}).cost_conflict,false);
  assert.equal(combineRetryRows(page,{...page,cost_rows:[{...rows[0],label:"Gastarief",amount:101},...rows.slice(1)]}).cost_conflict,true);
+});
+
+test("verified line rounding survives final reconciliation without changing source amounts",()=>{
+ const page={page_type:"gas_costs",pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:80.01,cost_rows:[row("gas","supply",60),row("gas","network",20)]};
+ const a=reconcileCostRows({gas_total_eur:80.01},[page]);
+ assert.equal(a.gas_network_costs_eur,20);
+ assert.equal(a.gas_supply_costs_eur,60);
+ assert.equal(a.gas_total_eur,80.01);
+ assert.ok(a.observations.some(x=>x.includes("afrondingsverschil")));
+ assert.equal(reconcileCostRows({gas_total_eur:80.03},[page]).gas_network_costs_eur,null);
+ assert.equal(reconcileCostRows({gas_total_eur:80.01},[{...page,pdf_cost_rows_verified:false}]).gas_network_costs_eur,null);
+});
+
+test("inferred invoice period requires uninterrupted valid meter ranges",()=>{
+ const page=(start,end)=>({page_type:"meter_readings",meter_period_ranges:[{start,end}]});
+ const first=page("01-01-2025","01-06-2025"),last=page("01-07-2025","01-01-2026");
+ assert.equal(mergeSourceFields([first,last]).billing_period,null);
+ assert.equal(mergeSourceFields([first,page("01-06-2025","01-07-2025"),last]).billing_period,"01-01-2025 tot 01-01-2026");
+ assert.equal(mergeSourceFields([first,page("01-05-2025","01-08-2025"),last]).billing_period,"01-01-2025 tot 01-01-2026");
+ assert.equal(mergeSourceFields([first,page("01-06-2025","01-01-2026"),page("01-06-2025","01-06-2025")]).billing_period,null);
 });

@@ -1,6 +1,6 @@
 {
   "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
-  "name": "royal-grass-1d5f",
+  "name": "bespaarbaasai-test",
   "main": "src/index.js",
   "compatibility_date": "2026-12-03",
   "ai": {
@@ -16,7 +16,7 @@
   "ratelimits": [
     {
       "name": "RATE_LIMITER",
-      "namespace_id": "1001",
+      "namespace_id": "1002",
       "simple": {
         "limit": 14,
         "period": 60

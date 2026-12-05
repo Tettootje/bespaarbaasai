@@ -53,13 +53,13 @@ test("flags inconsistent settlement and preserves source amount", () => {
 test("rejects malformed or implausible tariff rows", () => {
   const result = validateAnalysis({
     tariff_rows: [
-      { commodity: "electricity", label: "Normaaltarief", supply: 0.2, tax: 0.1, vat_included: true },
+      { commodity: "electricity", label: "Normaaltarief", supply: 0.2, tax: null, vat_included: true },
       { commodity: "electricity", label: "Transport per dag", supply: 1.0, tax: null, vat_included: true },
       { commodity: "gas", label: "Gastarief", supply: 100.0, tax: null, vat_included: true }
     ],
     observations: []
   });
-  assert.equal(result.tariff_rows.length, 2);
+  assert.equal(result.tariff_rows.length, 1);
   assert.equal(result.tariff_rows[0].supply, 0.2);
 });
 
@@ -81,4 +81,12 @@ test("flags settlement differences greater than two cents", () => {
 test("handles a debit settlement separately from a refund", () => {
   const result=validateAnalysis({total_energy_costs_eur:1500,advances_paid_eur:1000,discount_eur:0,refund_or_amount_due_eur:500,settlement_direction:"due",observations:[]});
   assert.ok(!result.observations.some(x=>x.includes("eindafrekening wijkt af")));
+});
+
+test("does not treat daily or monthly fixed charges as kWh or m3 tariffs", () => {
+  const result = validateAnalysis({tariff_rows:[
+    {commodity:"electricity",label:"Transport per dag",supply:1,tax:null,vat_included:true,unit:"kWh",basis:"per_unit"},
+    {commodity:"gas",label:"Vaste kosten per maand",supply:2,tax:null,vat_included:true,unit:"m³",basis:"per_unit"}
+  ]});
+  assert.deepEqual(result.tariff_rows,[]);
 });

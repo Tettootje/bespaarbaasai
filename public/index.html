@@ -262,6 +262,14 @@ function filterPdfEvidence(lines){
     /^(?:Vattenfall|Eneco|Essent|Greenchoice|Oxxio|ENGIE|Pure Energie|UnitedConsumers|Mega|Innova Energie|NextEnergy|Vandebron|Budget Energie|Coolblue Energie|Frank Energie)\s*$/i.test(x) ||
     /^www\.(?:vattenfall|eneco|essent|greenchoice|oxxio|engie|pure-energie|vandebron|budgetthuis)\.[a-z.]+\b.*$/i.test(x) ||
     /^(?:Jaarafrekening|Eindafrekening|Jaarnota|Termijnbedrag|Voorschotbedrag|Levering elektriciteit|Levering gas|Teruglevering|Terugleverkosten|Netbeheerkosten|Vaste leveringskosten|Energiebelasting|Vermindering energiebelasting|Totaal elektriciteit|Totaal gas|Totaalbedrag|Te ontvangen|Te betalen|Openstaand bedrag)\b.*$/i.test(x) ||
+    /^Startdatum\s+\d{2}-\d{2}-\d{4}\s+Einddatum\s+\d{2}-\d{2}-\d{4}$/i.test(x) ||
+    /^Hoeveelheid\s+\(Gemiddeld\)\s+tarief\s+incl\.?\s+btw\s+Bedrag$/i.test(x) ||
+    /^(?:Gastarief|Elektriciteit\s+enkel\s+tarief|Energiebelasting|Vermindering energiebelasting|Netbeheer\s*\(transport\)|Vaste leveringskosten)\b.*€.*€.*$/i.test(x) ||
+        /^(?:Normaal|Laag|Teruglevering\s+(?:normaal|laag))\s+[\d.]+\s+\(P4\)\s+\d{1,2}-\d{1,2}-\d{4}\s+[\d.]+\s+\(P4\)\s+\d{1,2}-\d{1,2}-\d{4}\s+\d+\s+[\d.]+$/i.test(x) ||
+/^Meterstanden(?:\s+(?:normaal|teruglevering normaal))?\s+[\d.]+\s+\(K\)\s+[\d.]+\s+\(K\)(?:\s+[\d.,]+)?$/i.test(x) ||
+    /^Totaal verbruik\s*\*?\s*[-−]?[\d.,]+$/i.test(x) ||
+    /^Overzicht\s*$/i.test(x) ||
+    /^(?:Leveringskosten elektriciteit|Leveringskosten gas|In mindering gebrachte termijnbedragen)\s+€\s*[-−]?\s*[\d.]+,\d{2}$/i.test(x) ||
     /^Budget Energie\s*$/i.test(x) ||
     /^Budget Energie\b.*Reguliersdwarsstraat\b/i.test(x) ||
     /^www\.budgetthuis\.nl\/energie\b/i.test(x) ||
@@ -283,7 +291,7 @@ function filterPdfEvidence(lines){
     /^Startdatum\s+\d{2}-\d{2}-\d{4}[\s\S]{0,180}?Einddatum\s+\d{2}-\d{2}-\d{4}\b.*$/i.test(x) ||
     /^Kosten\s*\(\s*\d+\s*\/\s*\d+\s*\)(?:\s+\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4})?$/i.test(x) ||
     /^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/i.test(x) ||
-    /^(?:Elektriciteit\s+(?:normaal\/enkel|normaal|enkel|dal)\s+tarief|Gastarief|Terugleverkosten|Distributiesysteembeheer(?:\s*\(transport\))?|Vermindering energiebelasting|Energiebelasting|Vaste leveringskosten)\b.*€/i.test(x) ||
+    /^(?:Elektriciteit\s+(?:normaal\/enkel|normaal|enkel|dal)\s+tarief|Gastarief|Terugleverkosten|Distributiesysteembeheer(?:\s*\(transport\))?|Vermindering energiebelasting|Heffingskorting energiebelasting|Belastingvermindering energiebelasting|Teruggave energiebelasting|Terugleververgoeding|Vergoeding\s+(?:voor\s+)?teruglevering|Energiebelasting|Vaste leveringskosten)\b.*€/i.test(x) ||
     /^Subtotaal\s+(?:elektriciteit|gas)\s*\(\s*\d+\s*\/\s*\d+\s*\).*€/i.test(x) ||
     /^(?:\(Gemiddeld\)|tarief incl\.?|tarief excl\.?|btw|Type contract\s+Hoeveelheid\s+btw\s+Bedrag)$/i.test(x)
   ).map(x=>/^Budget Energie\s+Reguliersdwarsstraat\b/i.test(x)||/^www\.budgetthuis\.nl\/energie\b/i.test(x)?'Budget Energie':x).join('\n').slice(0,6000);
@@ -353,10 +361,10 @@ function combinedVariableTariffs(rows){
   const label=String(row.label||'');
   if(/teruglever|distributie|netbeheer|transport|vast|vermindering|per dag|per maand|\/dag|\/maand/i.test(label))continue;
   const tax=/energiebelasting/i.test(label);
-  const supply=/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering/i.test(label)&&!tax&&!/belasting/i.test(label);
+  const supply=/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|levering|beursprijs|inkoopvergoeding/i.test(label)&&!tax&&!/belasting/i.test(label);
   if(!tax&&!supply)continue;
   const value=tax?row.tax:row.supply;
-  if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>5)continue;
+  if(typeof value!=='number'||!Number.isFinite(value)||value<(row.commodity==='electricity'&&!tax?-5:0)||value>5)continue;
   const key=row.commodity+'|'+period;
   if(!groups.has(key))groups.set(key,{commodity:row.commodity,period,unit,supply:null,tax:null,vat:null,conflict:false});
   const g=groups.get(key);
@@ -488,14 +496,14 @@ function renderAnalysis(data){
   observations.append(list);
   const checkTitle=document.createElement('h4');checkTitle.textContent='Rekencontrole';observations.append(checkTitle);
   const check=document.createElement('ul');check.className='analysis-list';observations.append(check);
-  const checkLabels={meter:'Netto stroomverbruik',total:'Totale energiekosten',settlement:'Eindafrekening'};
+  const checkLabels={meter:'Netto stroomverbruik',total:'Totale energiekosten',breakdown:'Opbouw stroom- en gaskosten',settlement:'Eindafrekening'};
   const checkStatuses={consistent:'Rekenkundig sluitend',unknown:'Onvoldoende gegevens',conflict:'Afwijking gevonden'};
   for(const id of Object.keys(checkLabels)){
     const row=(Array.isArray(data.invoice_checks)?data.invoice_checks:[]).find(x=>x?.id===id);
     const li=document.createElement('li');li.textContent=checkLabels[id]+': '+(checkStatuses[row?.status]||checkStatuses.unknown);
     check.append(li);
   }
-  const checkNote=document.createElement('p');checkNote.className='analysis-note';checkNote.textContent='Een sluitende berekening is geen garantie dat de factuur volledig of foutloos is uitgelezen. Als korting onbekend is, kan een sluitende eindafrekening alleen zonder afzonderlijke korting worden bevestigd.';observations.append(checkNote);
+  const checkNote=document.createElement('p');checkNote.className='analysis-note';checkNote.textContent='Een sluitende berekening is geen garantie dat de factuur volledig of foutloos is uitgelezen. De kostenopbouw wordt alleen gecontroleerd wanneer alle benodigde posten duidelijk zijn uitgelezen. Als korting onbekend is, kan een sluitende eindafrekening alleen zonder afzonderlijke korting worden bevestigd.';observations.append(checkNote);
   const edit=document.createElement('details');edit.style.margin='16px 0';const summary=document.createElement('summary');summary.textContent='Bedragen zelf corrigeren';edit.append(summary);
   const hint=document.createElement('p');hint.textContent='Neem de juiste cijfers over van je factuur. Gebruik een komma of punt als decimaalteken, zonder duizendtallen. Leeg betekent onbekend. Correcties blijven alleen op deze pagina.';edit.append(hint);
   const inputs={};
@@ -512,7 +520,7 @@ function renderAnalysis(data){
   if(Array.isArray(data.tariff_rows)&&data.tariff_rows.length){
     const heading=document.createElement('h4');heading.textContent='Leveringstarieven en energiebelasting';observations.append(heading);
     const rows=document.createElement('ul');rows.className='analysis-list';
-    for(const row of data.tariff_rows){if(!row||!['electricity','gas'].includes(row.commodity))continue;const unit=row.commodity==='gas'?'m³':'kWh';if(row.basis!=='per_unit'||row.unit!==unit)continue;const li=document.createElement('li');const label=String(row.label||'');if(/teruglever|distributie|netbeheer|transport|vast|vermindering|per dag|per maand|\/dag|\/maand/i.test(label))continue;const isTax=/energiebelasting|belasting/i.test(label);if(!isTax&&!/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|variabel|levering|beursprijs|inkoopvergoeding/i.test(label))continue;const amount=isTax?num(row.tax)!==null?row.tax:row.supply:num(row.supply);if(num(amount)===null||amount<0||amount>5)continue;let value=(row.commodity==='gas'?'Gas':'Stroom')+' – '+(row.period||'periode onbekend')+' '+label+': '+(isTax?'energiebelasting ':'leveringstarief ')+tariff(amount,unit);if(typeof row.vat_included==='boolean')value+=row.vat_included?' (incl. btw)':' (excl. btw)';li.textContent=value;rows.append(li);}if(rows.childElementCount)observations.append(rows);else heading.remove();
+    for(const row of data.tariff_rows){if(!row||!['electricity','gas'].includes(row.commodity))continue;const unit=row.commodity==='gas'?'m³':'kWh';if(row.basis!=='per_unit'||row.unit!==unit)continue;const li=document.createElement('li');const label=String(row.label||'');if(/teruglever|distributie|netbeheer|transport|vast|vermindering|per dag|per maand|\/dag|\/maand/i.test(label))continue;const isTax=/energiebelasting|belasting/i.test(label);if(!isTax&&!/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|variabel|levering|beursprijs|inkoopvergoeding/i.test(label))continue;const amount=isTax?num(row.tax)!==null?row.tax:row.supply:num(row.supply);if(num(amount)===null||amount<(row.commodity==='electricity'&&!isTax?-5:0)||amount>5)continue;let value=(row.commodity==='gas'?'Gas':'Stroom')+' – '+(row.period||'periode onbekend')+' '+label+': '+(isTax?'energiebelasting ':'leveringstarief ')+tariff(amount,unit);if(typeof row.vat_included==='boolean')value+=row.vat_included?' (incl. btw)':' (excl. btw)';li.textContent=value;rows.append(li);}if(rows.childElementCount)observations.append(rows);else heading.remove();
   }
   const combined=combinedVariableTariffs(data.tariff_rows);
   if(combined.length){
@@ -599,8 +607,8 @@ analyzeButton.addEventListener('click',async()=>{
     }
     // Only use OCR for pages without existing digital evidence.
     // Tesseract runs locally in a browser worker. Filtered text and page images are sent to the analysis endpoint.
-    const {needsGasOcr}=await import('/ocr-pipeline.js');
-    if(pages.some((_,i)=>!pageTexts[i]?.trim()||needsGasOcr(pageTexts[i]))){
+    const {needsGasOcr,needsElectricityOcr}=await import('/ocr-pipeline.js');
+    if(pages.some((_,i)=>!pageTexts[i]?.trim()||needsGasOcr(pageTexts[i])||needsElectricityOcr(pageTexts[i]))){
       try{
         statusBox.textContent='Tekstherkenning wordt geladen…';
         const [{createWorker},{recognizeMissingPages}]=await Promise.all([

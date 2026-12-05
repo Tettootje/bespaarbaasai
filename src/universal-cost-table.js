@@ -1,10 +1,47 @@
 import {classifyInvoiceCost} from './invoice-vocabulary.js';
 import {normalizeInvoicePeriod} from './period-overview.js';
 
+
+function readBudgetAverageCostTable(text){
+ const layouts=[...new Set(text.split('\n---PDF-LAYOUT---\n'))].slice(0,5),found=[];
+ const money=s=>Number(s.replace(/\./g,'').replace(',','.').replace('−','-'));
+ for(const layout of layouts){
+  const lines=layout.split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
+  const start=lines.find(x=>/^Startdatum\s+\d{1,2}[-./]\d{1,2}[-./]\d{4}\s+Einddatum\s+\d{1,2}[-./]\d{1,2}[-./]\d{4}$/i.test(x));
+  const periodMatch=start?.match(/^Startdatum\s+(\S+)\s+Einddatum\s+(\S+)$/i);
+  const period=periodMatch?normalizeInvoicePeriod(periodMatch[1]+' tot '+periodMatch[2]):null;
+  const header=lines.findIndex(x=>/^Leveringskosten$/i.test(x));
+  if(!period||header<0||!lines.slice(header,header+5).some(x=>/Hoeveelheid/i.test(x)&&/tarief\s+incl\.?\s+btw/i.test(x)&&/Bedrag/i.test(x)))continue;
+  const totalLine=lines.slice(header+1).find(x=>/^Totaal\s+(gas|elektriciteit|stroom)\s+€\s*[\d.]+,\d{2}$/i.test(x));
+  if(!totalLine)continue;
+  const commodity=/gas/i.test(totalLine.split(/\s+/)[1])?'gas':'electricity';
+  const totalMatch=totalLine.match(/€\s*([\d.]+,\d{2})$/),total=money(totalMatch[1]);
+  const rows=[];let bad=false;
+  for(const line of lines.slice(header+1,lines.indexOf(totalLine))){
+   if(/^Totaal\b/i.test(line))continue;
+   const euros=[...line.matchAll(/€\s*([−-]?[\d.]+,\d{2,6})/g)];
+   if(!euros.length)continue;
+   if(euros.length!==2){bad=true;break;}
+   const first=euros[0].index;
+   let label=line.slice(0,first).trim();
+   label=label.replace(/\s+(?:[\d.]+,\d+\s*(?:kWh|m³|m3|dagen)|[a-z]{3}\s+\d{4}\s+t\/m\s+[a-z]{3}\s+\d{4})$/i,'').trim();
+   const amount=money(euros[1][1]),kind=classifyInvoiceCost({label,amount},commodity);
+   if(!kind||!Number.isFinite(amount)||(commodity==='gas'&&!['supply','network','tax','fixed'].includes(kind))){bad=true;break;}
+   rows.push({commodity,kind,label,period,amount});
+  }
+  if(bad||!rows.some(r=>r.kind==='supply')||!rows.some(r=>r.kind==='network')||rows.reduce((n,r)=>n+Math.round(r.amount*100),0)!==Math.round(total*100))continue;
+  found.push({page_type:commodity+'_costs',period,cost_rows:rows,tariff_rows:[],pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:total});
+ }
+ const unique=[...new Map(found.map(x=>[JSON.stringify(x),x])).values()];
+ return unique.length===1?unique[0]:null;
+}
+
 // Conservative fallback for simple, explicitly labelled single-commodity
 // tables. Unknown lines, ambiguous monetary columns or inconsistent totals
 // cause rejection rather than guessed data.
 export function readUniversalCostTable(text){
+ const budget=readBudgetAverageCostTable(text);
+ if(budget)return budget;
  if(typeof text!=='string'||text.length>30000)return null;
  const matches=[];
  for(const layout of [...new Set(text.split('\n---PDF-LAYOUT---\n'))].slice(0,5)){
