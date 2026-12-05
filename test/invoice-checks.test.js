@@ -34,3 +34,9 @@ test('negative advances, refund amounts and discounts invalidate settlement arit
  assert.equal(statuses({...due,refund_or_amount_due_eur:-50})[2],'unknown');
  assert.equal(statuses({...due,discount_eur:-10})[2],'unknown');
 });
+
+test('negative invoice cost totals cannot pass arithmetic reconciliation',()=>{
+ assert.equal(statuses({...a,electricity_total_eur:-178.22,total_energy_costs_eur:-178.22})[1],'unknown');
+ assert.equal(statuses({...a,electricity_total_eur:178.22,total_energy_costs_eur:-178.22})[1],'unknown');
+ assert.equal(statuses({...a,electricity_only_invoice:false,gas_total_eur:-10})[1],'unknown');
+});
