@@ -106,7 +106,7 @@ test('Vandebron-style electricity table preserves the all-in subtotal and separa
  '+ Totaal overheidsheffingen € -153,55 € -185,79',
  '+ Netbeheerkosten 147 dagen € 0,9053 € 1,0954 € 133,08 € 161,03',
  '= Totaal elektriciteit € 173,08 € 209,43'
- ].join('\\n');
+ ].join('\n');
  const p=readPeriodCostTable(text);
  assert.equal(p.pdf_cost_subtotal_eur,209.43);
  assert.deepEqual(p.period_meter,{period:'07-08-2024 tot 01-01-2025',import_kwh:1436,feed_kwh:921});
@@ -126,7 +126,7 @@ test('Vandebron-style gas table does not suppress the base unit tariff because o
  '+ Totaal overheidsheffingen € 72,88 € 88,18',
  '+ Netbeheerkosten 147 dagen € 0,3958 € 0,4789 € 58,18 € 70,40',
  '= Totaal gas € 205,94 € 249,18'
- ].join('\\n');
+ ].join('\n');
  const p=readPeriodCostTable(text);
  assert.equal(p.pdf_cost_subtotal_eur,249.18);
  const merged=mergeSourceFields([{page_type:'summary',gas_total_eur:249.18},p]);
