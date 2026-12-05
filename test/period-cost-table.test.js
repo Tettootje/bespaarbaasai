@@ -376,3 +376,10 @@ test('dual VAT tables recognize alternative tax and feed-in credit labels',()=>{
  assert.equal(p?.cost_rows.find(r=>r.kind==='reduction')?.amount,-60.50);
  assert.equal(p?.cost_rows.find(r=>r.kind==='feed_in_credit')?.amount,0);
 });
+
+test('inclusive subtotal accepts up to two cents of line-level rounding but rejects larger gaps',()=>{
+ const oneCent=electricity('1-1-2024 tot 1-7-2024').replace('€ 40,00 € 48,40','€ 40,00 € 48,41');
+ const threeCents=electricity('1-1-2024 tot 1-7-2024').replace('€ 40,00 € 48,40','€ 40,00 € 48,43');
+ assert.equal(readPeriodCostTable(oneCent)?.pdf_cost_subtotal_eur,108.90);
+ assert.equal(readPeriodCostTable(threeCents),null);
+});
