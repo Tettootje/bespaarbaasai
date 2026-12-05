@@ -28,57 +28,69 @@ export function readPeriodCostTable(text){
   const periods=[...new Set(lines.map(x=>x.match(/^Periode\s+\d+\s+(.+)$/i)).filter(Boolean).map(m=>normalizeInvoicePeriod(m[1])).filter(Boolean))];
   if(periods.length!==1)continue;
   const period=periods[0];
-  const header=lines.findIndex(x=>/^Omschrijving\s+Aantal\s+Prijs\s*excl\.?\s*btw\s+Prijs\s*incl\.?\s*btw\s+Bedrag\s*excl\.?\s*btw\s+Bedrag\s*incl\.?\s*btw$/i.test(x));
+  const header=lines.findIndex(x=>/^Omschrijving\b/i.test(x));
   if(header<0)continue;
-  const section=lines.slice(header+1);
-  const electricity=section.some(x=>/^Levering elektriciteit$/i.test(x)),gas=section.some(x=>/^Levering gas$/i.test(x));
-  if(electricity===gas)continue;
-  const commodity=gas?'gas':'electricity',unit=gas?'m³':'kWh';
-  const currency=x=>[...x.matchAll(/€\s*([−-]?\s*\d[\d.]*,\d{2,6})(?!\d)/g)].map(m=>({raw:m[1],value:Number(m[1].replace(/\s/g,'').replace(/\./g,'').replace(',','.').replace('−','-'))}));
-  const totalPattern=gas?/^=?\s*Totaal gas\s*€/i:/^=?\s*Totaal elektriciteit\s*€/i;
-  const totals=section.filter(x=>totalPattern.test(x));
-  if(totals.length!==1)continue;
-  const total=currency(totals[0]);
-  if(total.length!==2||!total.every(x=>Number.isFinite(x.value)&&/,\d{2}$/.test(x.raw)))continue;
-  const subtotal=total[1].value,rows=[],tariffs=[];
+  // OCR on photographed invoices often misreads "excl./incl. btw" or splits
+  // the header across lines. The two Bedrag columns are the important signal:
+  // the final amount on every cost row is the amount including VAT.
+  const headerBlock=lines.slice(header,Math.min(lines.length,header+8)).join(' ');
+  const headerHasAmounts=(headerBlock.match(/bedrag/gi)||[]).length>=2;
+  if(!/\bAantal\b/i.test(headerBlock)||!/Prijs/i.test(headerBlock)||!headerHasAmounts)continue;
+  const totalMatches=lines.map((line,index)=>({line,index,match:line.match(/^=?\s*Totaal\s+(gas|elektriciteit)\b/i)})).filter(x=>x.match);
+  if(totalMatches.length!==1)continue;
+  const totalLine=totalMatches[0].line,totalIndex=totalMatches[0].index;
+  const commodity=totalMatches[0].match[1].toLowerCase()==='gas'?'gas':'electricity';
+  const unit=commodity==='gas'?'m³':'kWh';
+  const currency=line=>[...line.matchAll(/€\s*([−-]?\s*(?:\d{1,3}(?:[.\s]\d{3})+|\d+)[,.]\d{2,6})(?!\d)/g)].map(m=>{
+   const raw=m[1].replace(/\s/g,'').replace(/−/g,'-');
+   const value=Number(raw.includes(',')?raw.replace(/\./g,'').replace(',','.'):raw);
+   return {raw,value};
+  });
+  const rows=[],tariffs=[];
   let returning=false,bad=false;
-  for(let i=0;i<section.length;i++){
-   let line=section[i];
-   if(totalPattern.test(line))break;
-   if(/^Levering (?:elektriciteit|gas)$/i.test(line)){returning=false;continue;}
-   if(/^Teruglevering elektriciteit$/i.test(line)){returning=true;continue;}
-   if(/^\+?\s*Totaal teruglevering\b/i.test(line)){returning=false;continue;}
-   if(/^\+?\s*Totaal (?:levering|overheidsheffingen)\b/i.test(line))continue;
-   if(/^Opslag Duurzame Energie en$/i.test(line)&&/^Klimaattransitie\b/i.test(section[i+1]||''))line+=' '+section[++i];
-   const amounts=currency(line);
-   if(!amounts.length)continue;
+  for(let i=header+1;i<totalIndex;i++){
+   let line=lines[i];
+   if(/^Levering\s+(?:elektriciteit|gas)\b/i.test(line)){returning=false;continue;}
+   if(/^Teruglevering\s+elektriciteit\b/i.test(line)){returning=true;continue;}
+   if(/^\+?\s*Totaal\s+(?:levering|teruglevering|overheidsheffingen)\b/i.test(line))continue;
+   if(/^Opslag Duurzame Energie en\b/i.test(line)&&/^Klimaattransitie\b/i.test(lines[i+1]||'')){
+    line+=' '+lines[++i];
+   }
    const patterns=[
     [/^Vaste terugleverings?kosten\b/i,'feed_in'],
     [/^Vermindering energiebelasting\b/i,'reduction'],
     [/^\+?\s*Netbeheerkosten\b/i,'network'],
     [/^Vaste leveringskosten\b/i,'fixed'],
     [/^Energiebelasting\b/i,'tax'],
-    [/^Opslag Duurzame Energie en Klimaattransitie\b/i,'tax'],
-    [/^CO[₂2]\s+investeringsbijdrage\b/i,'supply'],
+    [/^Opslag Duurzame Energie en\b/i,'tax'],
+    [/^CO[\s,.;:₂2-]*investeringsbijdrage\b/i,'supply'],
     [/^Regiotoeslag\b/i,'supply'],
     [/^Enkel\b/i,returning?'feed_in_credit':'supply']
    ];
-   const match=patterns.map(([p,k])=>({label:line.match(p)?.[0],kind:k})).find(x=>x.label);
-   if(!match||amounts.length!==4||!amounts.every(x=>Number.isFinite(x.value))||!amounts.slice(2).every(x=>/,\d{2}$/.test(x.raw))){bad=true;break;}
-   const amount=amounts[3].value;
+   const match=patterns.map(([pattern,kind])=>({label:line.match(pattern)?.[0],kind})).find(x=>x.label);
+   if(!match)continue;
+   const amounts=currency(line);
+   if(!amounts.length||!amounts.every(x=>Number.isFinite(x.value))){bad=true;break;}
+   // Prefer the last currency value: the invoice's final column is Bedrag incl. btw.
+   const amount=amounts.at(-1).value;
    if((match.kind==='reduction'||match.kind==='feed_in_credit')&&amount>0){bad=true;break;}
    const label=match.kind==='feed_in_credit'?'Terugleververgoeding':match.label.replace(/^\+\s*/,'');
    rows.push({commodity,kind:match.kind,label,period,amount});
-   const isBase=match.kind==='supply'&&/^Enkel$/i.test(match.label);
-   const isTax=match.kind==='tax'&&/^Energiebelasting$/i.test(match.label);
-   if((isBase||isTax)&&(gas?/\d\s*m(?:³|3|\^3)\s*€/i:/\d\s*kWh\s*€/i).test(line)&&amounts[1].value>=0&&amounts[1].value<=5){
+   const isBase=match.kind==='supply'&&/^Enkel\b/i.test(match.label);
+   const isTax=match.kind==='tax'&&/^Energiebelasting\b/i.test(match.label);
+   const unitPattern=commodity==='gas'?/\d[\d.,]*\s*m\s*(?:³|\^?\s*3|\?)\s*€/i:/\d[\d.,]*\s*kWh\s*€/i;
+   // Unit prices are only reliable when all four monetary columns were read.
+   if(amounts.length>=4&&(isBase||isTax)&&unitPattern.test(line)&&amounts[1].value>=0&&amounts[1].value<=5){
     tariffs.push({commodity,period,label:isBase?'Enkel leveringstarief':'Energiebelasting',unit,basis:'per_unit',supply:isBase?amounts[1].value:null,tax:isTax?amounts[1].value:null,vat_included:true});
    }
   }
-  if(bad||!rows.length||!rows.some(r=>r.kind==='supply')||!rows.some(r=>r.kind==='network')||rows.reduce((n,r)=>n+Math.round(r.amount*100),0)!==Math.round(subtotal*100))continue;
-  const page={page_type:commodity+'_costs',period,cost_rows:rows,tariff_rows:tariffs,pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:subtotal};
-  // Meter evidence is independently verified; cost reconciliation may still fail.
-  const meterEvidence=electricity?readPeriodMeterData(layout):null;
+  const totalAmounts=currency(totalLine);
+  if(bad||!rows.length||!rows.some(r=>r.kind==='supply')||!rows.some(r=>r.kind==='network')||!totalAmounts.length)continue;
+  const subtotal=totalAmounts.at(-1).value;
+  const sum=rows.reduce((n,r)=>n+Math.round(r.amount*100),0);
+  if(!Number.isFinite(subtotal)||sum!==Math.round(subtotal*100))continue;
+  const page={page_type:commodity+'_costs',period,cost_rows:rows,tariff_rows:mergeTariffsForPeriod(tariffs),pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:subtotal};
+  const meterEvidence=commodity==='electricity'?readPeriodMeterData(layout):null;
   if(meterEvidence)Object.assign(page,meterEvidence);
   found.push(page);
  }
@@ -86,6 +98,21 @@ export function readPeriodCostTable(text){
  return unique.length===1?unique[0]:null;
 }
 
+function mergeTariffsForPeriod(rows){
+ const groups=new Map();
+ for(const row of rows){
+  const key=JSON.stringify([row.commodity,row.period,row.label,row.unit,row.basis]);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(row);
+ }
+ const result=[];
+ for(const entries of groups.values()){
+  const values=new Set(entries.map(x=>x.supply??x.tax));
+  if(values.size!==1)continue;
+  result.push(entries[0]);
+ }
+ return result;
+}
 export function sumCoveredElectricityMeters(pages,billingPeriod){
  const period=normalizeInvoicePeriod(billingPeriod);if(!period)return null;
  const toTime=s=>{const [d,m,y]=s.split('-').map(Number);return Date.UTC(y,m-1,d);};
