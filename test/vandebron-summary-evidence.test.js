@@ -51,3 +51,9 @@ test('Pure Energie summary rows remain supported',()=>{
  const result=filter(lines);
  for(const line of lines)assert.ok(result.includes(line),'Pure Energie summary line must survive filtering');
 });
+
+test('two-column summary text retains advance amount and consumption when merged onto one PDF line',()=>{
+ const line='In rekening gebracht € -2.040,00 Werkelijk verbruik Enkel 748 kWh Enkel 394 m³';
+ const result=filter([line]);
+ assert.ok(result.includes(line));
+});
