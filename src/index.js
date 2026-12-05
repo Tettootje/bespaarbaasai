@@ -381,12 +381,27 @@ export function extractMeterPeriodRanges(text) {
 
 export function readNewMonthlyAdvance(text){
   if(typeof text!=="string"||text.length>30000)return [];
-  return [...new Set(text.split(/\r?\n/).flatMap(line=>{
-    const m=line.trim().match(/^(?:(?:Je|Uw) )?nieuw(?:e)? (?:termijnbedrag|voorschotbedrag)(?: per maand)?\s*:?\s*€\s*(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})(?:\s+per maand)?$/i);
-    if(!m)return [];
-    const amount=Number(m[1].replace(/\./g,"")+"."+m[2]);
-    return Number.isFinite(amount)&&amount<=100000?[amount]:[];
-  }))];
+  const lines=text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+  const amounts=[];
+  const parse=match=>{
+    if(!match)return;
+    const amount=Number(match[1].replace(/\./g,"")+"."+match[2]);
+    if(Number.isFinite(amount)&&amount>=0&&amount<=100000)amounts.push(amount);
+  };
+  for(let i=0;i<lines.length;i++){
+    const direct=lines[i].match(/^(?:(?:Je|Uw) )?nieuw(?:e)? (?:termijnbedrag|voorschotbedrag)(?: per maand)?\s*:?\s*€\s*(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})(?:\s+per maand)?$/i);
+    if(direct){parse(direct);continue;}
+    // Some suppliers put the heading on one line and explain the amount in
+    // the following sentence, e.g. Pure Energie page 1:
+    // "Je nieuwe termijnbedrag" / "... vastgesteld op € 18,00."
+    if(/^(?:(?:Je|Uw) )nieuw(?:e)? termijnbedrag\s*$/i.test(lines[i])){
+      for(const context of lines.slice(i+1,i+4)){
+        const m=context.match(/(?:termijnbedrag.{0,180})?vastgesteld op\s*€\s*(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})/i);
+        if(m){parse(m);break;}
+      }
+    }
+  }
+  return [...new Set(amounts)];
 }
 export function mergeSourceFields(pages) {
   const result = {observations: [], missing_data: []};
