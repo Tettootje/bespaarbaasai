@@ -270,8 +270,12 @@ test('Vandebron gas periods survive PDF filtering and reconcile to the invoice t
   '= Totaal gas € 384,78 € 465,59',
   'Waarvan BTW 21% € 384,78 € 80,81'
  ].join('\n');
- const p1=readPeriodCostTable(filter(first.split('\n')));
- const p2=readPeriodCostTable(filter(second.split('\n')));
+ const splitLayouts=value=>{
+  const lines=value.split('\n'),mid=Math.ceil(lines.length/2);
+  return filter(lines.slice(0,mid))+'\n---PDF-LAYOUT---\n'+filter(lines.slice(mid));
+ };
+ const p1=readPeriodCostTable(splitLayouts(first));
+ const p2=readPeriodCostTable(splitLayouts(second));
  assert.equal(p1?.pdf_cost_rows_verified,true);
  assert.equal(p1?.pdf_cost_subtotal_eur,249.18);
  assert.equal(p2?.pdf_cost_rows_verified,true);
