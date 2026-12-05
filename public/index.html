@@ -699,7 +699,7 @@ analyzeButton.addEventListener('click',async()=>{
     }
     const candidates=selectInvoiceRetries(results,pageTexts,3);
     for(const {i,mode} of candidates){
-      if(remainingRetries<=0){conversionNotes.push('Extra heranalyse beperkt om ruimte te houden voor het samenvoegen. Controleer ontbrekende kostenregels.');break;}
+      if(remainingRetries<=0){conversionNotes.push('Extra heranalyse beperkt om ruimte te houden voor het samenvoegen. Controleer ontbrekende factuurgegevens.');break;}
       remainingRetries--;
       statusBox.textContent=(mode==='retry_costs'?'Kostenregels':mode==='retry_meter'?'Meterstanden':'Eindafrekening')+' op pagina '+(i+1)+' worden gericht opnieuw bekeken…';
       try{
