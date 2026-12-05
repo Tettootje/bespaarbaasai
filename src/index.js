@@ -669,6 +669,7 @@ export function reconcileCostRows(analysis, pages) {
 export function validateAnalysis(a) {
   normalizeCredits(a);
   const numeric = v => typeof v === "number" && Number.isFinite(v);
+  const cents = v => Math.round(v*100);
   const notes = Array.isArray(a.observations) ? [...a.observations] : [];
   const note = message => { if (!notes.includes(message)) notes.push(message); };
 
@@ -684,8 +685,8 @@ export function validateAnalysis(a) {
   }
 
   if (numeric(a.electricity_total_eur) && numeric(a.gas_total_eur) && numeric(a.total_energy_costs_eur)) {
-    const sum = Number((a.electricity_total_eur + a.gas_total_eur).toFixed(2));
-    if (Math.abs(sum - a.total_energy_costs_eur) > 0.02) {
+    const sum = cents(a.electricity_total_eur) + cents(a.gas_total_eur);
+    if (Math.abs(sum - cents(a.total_energy_costs_eur)) > 2) {
       note("Elektriciteitskosten en gaskosten tellen niet op tot het vermelde totaal. Bronbedragen zijn behouden; controleer ontbrekende of dubbele posten.");
     }
   }
@@ -694,9 +695,9 @@ export function validateAnalysis(a) {
       numeric(a.discount_eur) && numeric(a.refund_or_amount_due_eur) &&
       ["refund", "due"].includes(a.settlement_direction)) {
     const calculated = a.settlement_direction === "refund"
-      ? a.advances_paid_eur + a.discount_eur - a.total_energy_costs_eur
-      : a.total_energy_costs_eur - a.advances_paid_eur - a.discount_eur;
-    if (Math.abs(calculated - Math.abs(a.refund_or_amount_due_eur)) > 0.02) {
+      ? cents(a.advances_paid_eur) + cents(a.discount_eur) - cents(a.total_energy_costs_eur)
+      : cents(a.total_energy_costs_eur) - cents(a.advances_paid_eur) - cents(a.discount_eur);
+    if (Math.abs(calculated - Math.abs(cents(a.refund_or_amount_due_eur))) > 2) {
       note("De eindafrekening wijkt af van de berekening met energiekosten, voorschotten en korting. Controleer overige posten op de factuur.");
     }
   }
@@ -942,8 +943,8 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
         if (typeof analysis.total_energy_costs_eur === "number" &&
             typeof analysis.electricity_total_eur === "number" &&
             typeof analysis.gas_total_eur === "number") {
-          const costDifference = Number((analysis.electricity_total_eur + analysis.gas_total_eur - analysis.total_energy_costs_eur).toFixed(2));
-          if (Math.abs(costDifference) > 0.02) {
+          const costDifference = Math.round(analysis.electricity_total_eur*100) + Math.round(analysis.gas_total_eur*100) - Math.round(analysis.total_energy_costs_eur*100);
+          if (Math.abs(costDifference) > 2) {
             addObservation("De elektriciteitskosten en gaskosten tellen niet op tot de vermelde totale energiekosten. Controleer of alle bedragen volledige jaartotalen zijn.");
           }
         }
@@ -953,10 +954,10 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
             typeof analysis.refund_or_amount_due_eur === "number" &&
             (analysis.settlement_direction === "refund" || analysis.settlement_direction === "due")) {
           const calculated = analysis.settlement_direction === "due"
-            ? Number((analysis.total_energy_costs_eur - analysis.advances_paid_eur - analysis.discount_eur).toFixed(2))
-            : Number((analysis.advances_paid_eur + analysis.discount_eur - analysis.total_energy_costs_eur).toFixed(2));
-          const difference = Number((calculated - analysis.refund_or_amount_due_eur).toFixed(2));
-          if (Math.abs(difference) > 0.02) {
+            ? Math.round(analysis.total_energy_costs_eur*100) - Math.round(analysis.advances_paid_eur*100) - Math.round(analysis.discount_eur*100)
+            : Math.round(analysis.advances_paid_eur*100) + Math.round(analysis.discount_eur*100) - Math.round(analysis.total_energy_costs_eur*100);
+          const difference = calculated - Math.round(analysis.refund_or_amount_due_eur*100);
+          if (Math.abs(difference) > 2) {
             addObservation("De eindafrekening sluit niet aan op de uitgelezen voorschotten, korting en energiekosten. De oorspronkelijke bedragen zijn behouden; controleer eventuele overige posten en de voorschotregels op de factuur.");
           }
         }
