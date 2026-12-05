@@ -704,7 +704,7 @@ export function validateAnalysis(a) {
   if (Array.isArray(a.tariff_rows)) {
     a.tariff_rows = a.tariff_rows.filter(row =>
       row && ["electricity", "gas"].includes(row.commodity) &&
-      typeof row.label === "string" && row.label.trim().length > 0 && !/\\b(?:per\\s+dag|per\\s+maand|per\\s+jaar|\\/\\s*(?:dag|maand|jaar))\\b/i.test(row.label) &&
+      typeof row.label === "string" && row.label.trim().length > 0 && !/\b(?:per\s+dag|per\s+maand|per\s+jaar|\/\s*(?:dag|maand|jaar))\b/i.test(row.label) &&
       (row.period == null || (typeof row.period === "string" && normalizeInvoicePeriod(row.period) !== null)) &&
       (row.unit == null || row.unit === (row.commodity === "gas" ? "m³" : "kWh")) &&
       (row.basis == null || row.basis === "per_unit") &&
