@@ -62,7 +62,7 @@ test('worker rejects a cost-page target for meter and settlement retries',async(
 });
 
 test('meter retry preserves a mixed verified summary page and its settlement totals',()=>{
- const original={page_type:'summary',pdf_settlement_verified:true,supplier:'Pure Energie',billing_period:'14-02-2024 tot 14-02-2025',electricity_total_eur:178.22,total_energy_costs_eur:178.22,advances_paid_eur:363,refund_or_amount_due_eur:184.78,settlement_direction:'refund',electricity_import_kwh:null};
+ const original={page_type:'summary',supplier:'Pure Energie',billing_period:'14-02-2024 tot 14-02-2025',electricity_total_eur:178.22,total_energy_costs_eur:178.22,advances_paid_eur:363,refund_or_amount_due_eur:184.78,settlement_direction:'refund',electricity_import_kwh:null};
  const retry={page_type:'meter_readings',billing_period:'14-02-2024 tot 14-02-2025',electricity_import_kwh:1107,electricity_feed_in_kwh:0,electricity_net_kwh:1107,meter_period_ranges:[{start:'14-02-2024',end:'14-02-2025'}]};
  const merged=combineRetryFields(original,retry,'meter');
  assert.equal(merged.page_type,'summary');
