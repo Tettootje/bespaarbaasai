@@ -263,7 +263,7 @@ function filterPdfEvidence(lines){
     /^Totaal\s+(?:elektriciteit|gas)\s*€\s*[−-]?[\d.,]+\s*$/i.test(x) ||
     /^Hoeveelheid\s+\(Gemiddeld\)\s+tarief incl\.?\s+btw\s+Bedrag\s*$/i.test(x) ||
     /^Btw-specificatie(?:\s+voor ondernemers)?\s*$/i.test(x) ||
-    /^(?:In mindering gebrachte termijnbedragen|Totaal betaalde voorschotten|Totaal betaalde termijnbedragen)\s*:?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:[.\u00a0 ]\d{3})+|\d+),(\d{2})\s*[-−]?\s*$/i.test(x) ||
+    /^(?:Af:\\s*)?(?:In rekening gebrachte termijnbedragen|In mindering gebrachte termijnbedragen|Totaal betaalde voorschotten|Totaal betaalde termijnbedragen)\s*:?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:[.\u00a0 ]\d{3})+|\d+),(\d{2})\s*[-−]?\s*$/i.test(x) ||
     /^Specificatie\s+(?:Elektriciteit|Gas)\s*$/i.test(x) ||
     /^Startdatum\s+\d{2}-\d{2}-\d{4}\b.*$/i.test(x) ||
     /^Einddatum\s+\d{2}-\d{2}-\d{4}\b.*$/i.test(x) ||
@@ -324,7 +324,7 @@ function quantity(value,unit){
   const n=Number(value);return Number.isFinite(n)?new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}).format(n)+' '+unit:String(value);
 }
 function metric(label,value){const div=document.createElement('div');div.className='analysis-metric';const small=document.createElement('small');small.textContent=label;const strong=document.createElement('strong');strong.textContent=value;div.append(small,strong);return div;}
-const fieldLabels={supplier:'Leverancier',billing_period:'Rekeningperiode',period:'Rekeningperiode',electricity_import_kwh:'Stroom afgenomen',electricity_feed_in_kwh:'Stroom teruggeleverd',electricity_net_kwh:'Netto stroomverbruik',gas_m3:'Gasverbruik',electricity_rate_eur_kwh:'Stroomtarief',gas_rate_eur_m3:'Gastarief',electricity_total_eur:'Elektriciteitskosten',gas_total_eur:'Gaskosten',electricity_supply_costs_eur:'Leveringskosten stroom',gas_supply_costs_eur:'Leveringskosten gas',total_energy_costs_eur:'Totale energiekosten',feed_in_costs_eur:'Terugleverkosten',feed_in_credit_eur:'Terugleververgoeding (credit)',network_costs_eur:'Netbeheerkosten stroom',gas_network_costs_eur:'Netbeheerkosten gas',electricity_tax_eur:'Energiebelasting stroom',gas_tax_eur:'Energiebelasting gas',tax_reduction_eur:'Vermindering energiebelasting',fixed_electricity_costs_eur:'Vaste leveringskosten stroom',fixed_gas_costs_eur:'Vaste leveringskosten gas',advances_paid_eur:'Betaalde voorschotten',discount_eur:'Korting',refund_or_amount_due_eur:'Terugbetaling / bijbetaling'};
+const fieldLabels={supplier:'Leverancier',billing_period:'Rekeningperiode',period:'Rekeningperiode',electricity_import_kwh:'Stroom afgenomen',electricity_feed_in_kwh:'Stroom teruggeleverd',electricity_net_kwh:'Netto stroomverbruik',gas_m3:'Gasverbruik',electricity_rate_eur_kwh:'Stroomtarief',gas_rate_eur_m3:'Gastarief',electricity_total_eur:'Elektriciteitskosten',gas_total_eur:'Gaskosten',electricity_supply_costs_eur:'Leveringskosten stroom',gas_supply_costs_eur:'Leveringskosten gas',total_energy_costs_eur:'Totale energiekosten',feed_in_costs_eur:'Terugleverkosten',feed_in_credit_eur:'Terugleververgoeding (credit)',network_costs_eur:'Netbeheerkosten stroom',gas_network_costs_eur:'Netbeheerkosten gas',electricity_tax_eur:'Energiebelasting stroom',gas_tax_eur:'Energiebelasting gas',tax_reduction_eur:'Vermindering energiebelasting',fixed_electricity_costs_eur:'Vaste leveringskosten stroom',fixed_gas_costs_eur:'Vaste leveringskosten gas',advances_paid_eur:'Betaalde voorschotten',new_monthly_advance_eur:'Nieuw termijnbedrag (per maand)',discount_eur:'Korting',refund_or_amount_due_eur:'Terugbetaling / bijbetaling'};
 // Effective historical costs per unit, including fixed charges and credits
 // already included in the invoice totals; not a current marginal tariff.
 function effectiveUnitRate(total,usage){
@@ -429,7 +429,7 @@ function renderAnalysis(data){
     ['Terugleververgoeding (credit)',euro(data.feed_in_credit_eur)],
     ['Netbeheerkosten stroom',euro(data.network_costs_eur)],
     ['Netbeheerkosten gas',euro(data.gas_network_costs_eur)],
-    ['Netbeheerkosten totaal',num(data.network_costs_eur)!==null && num(data.gas_network_costs_eur)!==null?euro(Number((num(data.network_costs_eur)+num(data.gas_network_costs_eur)).toFixed(2))):'Niet volledig gevonden'],
+    ['Netbeheerkosten totaal',num(data.network_costs_eur)!==null && (data.electricity_only_invoice===true || num(data.gas_network_costs_eur)!==null)?euro(Number((num(data.network_costs_eur)+(data.electricity_only_invoice===true?0:num(data.gas_network_costs_eur))).toFixed(2))):'Niet volledig gevonden'],
     ['Energiebelasting stroom',euro(data.electricity_tax_eur)],
     ['Energiebelasting gas',euro(data.gas_tax_eur)],
     ['Vermindering energiebelasting',euro(data.tax_reduction_eur)],
@@ -440,9 +440,10 @@ function renderAnalysis(data){
     ['Korting',euro(data.discount_eur)],
     ['Terugbetaling / bijbetaling',euro(data.refund_or_amount_due_eur)]
   ];
-  values.forEach(([label,value])=>metrics.append(metric(label,value)));
+  const gasMetricLabels=new Set(['Gasverbruik','Gastarief (levering)','Totaaltarief gas (per m³)','Gaskosten','Leveringskosten gas','Netbeheerkosten gas','Energiebelasting gas','Vaste leveringskosten gas']);
+  values.filter(([label])=>!(data.electricity_only_invoice===true&&gasMetricLabels.has(label))).forEach(([label,value])=>metrics.append(metric(label,value)));
   const observations=document.getElementById('observations');observations.replaceChildren();
-  const rateNote=document.createElement('p');rateNote.className='analysis-note';rateNote.textContent='De totaaltarieven zijn gemiddelde factuurkosten per netto kWh stroom en per m³ gas, inclusief alle kosten en credits die in de betreffende factuurtotalen zitten (zoals btw, belastingen, netbeheer en vaste kosten). Losse kortingen en voorschotten zijn niet meegerekend. Bij nul of negatief netto stroomverbruik is dit gemiddelde niet zinvol. Het is geen actueel contracttarief.';
+  const rateNote=document.createElement('p');rateNote.className='analysis-note';rateNote.textContent=data.electricity_only_invoice===true?'Het totaaltarief stroom is een historisch gemiddelde per netto kWh, inclusief alle kosten en credits die in het factuurtotaal zitten (zoals btw, belastingen, netbeheer en vaste kosten). Losse kortingen en voorschotten zijn niet meegerekend. Dit is geen actueel contracttarief.':'De totaaltarieven zijn gemiddelde factuurkosten per netto kWh stroom en per m³ gas, inclusief alle kosten en credits die in de betreffende factuurtotalen zitten (zoals btw, belastingen, netbeheer en vaste kosten). Losse kortingen en voorschotten zijn niet meegerekend. Bij nul of negatief netto stroomverbruik is dit gemiddelde niet zinvol. Het is geen actueel contracttarief.';
   observations.append(rateNote);
   const projection=costProjectionRows(data);
   if(projection&&projection.rows.length){
@@ -507,7 +508,7 @@ function renderAnalysis(data){
   if(Array.isArray(data.tariff_rows)&&data.tariff_rows.length){
     const heading=document.createElement('h4');heading.textContent='Leveringstarieven en energiebelasting';observations.append(heading);
     const rows=document.createElement('ul');rows.className='analysis-list';
-    for(const row of data.tariff_rows){if(!row||!['electricity','gas'].includes(row.commodity))continue;const unit=row.commodity==='gas'?'m³':'kWh';if(row.basis!=='per_unit'||row.unit!==unit)continue;const li=document.createElement('li');const label=String(row.label||'');if(/teruglever|distributie|netbeheer|transport|vast|vermindering|per dag|per maand|\/dag|\/maand/i.test(label))continue;const isTax=/energiebelasting|belasting/i.test(label);if(!isTax&&!/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|variabel|levering/i.test(label))continue;const amount=isTax?num(row.tax)!==null?row.tax:row.supply:num(row.supply);if(num(amount)===null||amount<0||amount>5)continue;let value=(row.commodity==='gas'?'Gas':'Stroom')+' – '+(row.period||'periode onbekend')+' '+label+': '+(isTax?'energiebelasting ':'leveringstarief ')+tariff(amount,unit);if(typeof row.vat_included==='boolean')value+=row.vat_included?' (incl. btw)':' (excl. btw)';li.textContent=value;rows.append(li);}if(rows.childElementCount)observations.append(rows);else heading.remove();
+    for(const row of data.tariff_rows){if(!row||!['electricity','gas'].includes(row.commodity))continue;const unit=row.commodity==='gas'?'m³':'kWh';if(row.basis!=='per_unit'||row.unit!==unit)continue;const li=document.createElement('li');const label=String(row.label||'');if(/teruglever|distributie|netbeheer|transport|vast|vermindering|per dag|per maand|\/dag|\/maand/i.test(label))continue;const isTax=/energiebelasting|belasting/i.test(label);if(!isTax&&!/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|variabel|levering|beursprijs|inkoopvergoeding/i.test(label))continue;const amount=isTax?num(row.tax)!==null?row.tax:row.supply:num(row.supply);if(num(amount)===null||amount<0||amount>5)continue;let value=(row.commodity==='gas'?'Gas':'Stroom')+' – '+(row.period||'periode onbekend')+' '+label+': '+(isTax?'energiebelasting ':'leveringstarief ')+tariff(amount,unit);if(typeof row.vat_included==='boolean')value+=row.vat_included?' (incl. btw)':' (excl. btw)';li.textContent=value;rows.append(li);}if(rows.childElementCount)observations.append(rows);else heading.remove();
   }
   const combined=combinedVariableTariffs(data.tariff_rows);
   if(combined.length){
@@ -530,18 +531,21 @@ function renderAnalysis(data){
     const wrap=document.createElement('label');wrap.style.display='block';wrap.style.margin='8px 0';wrap.textContent=label+' ';
     const input=document.createElement('input');input.type='text';input.inputMode='decimal';input.style.maxWidth='100%';wrap.append(input);parent.append(wrap);return input;
   };
-  const usageFields={electricity:field(compare,'Verwacht jaarlijks afgerekend stroomverbruik (kWh)'),gas:field(compare,'Verwacht jaarlijks gasverbruik (m³)')};
+  const electricityOnly=data.electricity_only_invoice===true;
+  const usageFields={electricity:field(compare,'Verwacht jaarlijks afgerekend stroomverbruik (kWh)')};
+  if(!electricityOnly)usageFields.gas=field(compare,'Verwacht jaarlijks gasverbruik (m³)');
   const prefill=document.createElement('button');prefill.type='button';prefill.className='btn light';prefill.textContent='Neem jaarverbruik over uit je rekening';compare.append(prefill);
   const prefillNote=document.createElement('p');prefillNote.setAttribute('role','status');compare.append(prefillNote);
   prefill.addEventListener('click',async()=>{
     try{
       const {suggestAnnualUsage}=await import('/contract-calculator.js');
       const suggestion=suggestAnnualUsage(data);
-      for(const [key,value] of Object.entries(suggestion))if(value!==null)usageFields[key].value=String(value).replace('.',',');
+      for(const [key,value] of Object.entries(suggestion))if(value!==null&&usageFields[key])usageFields[key].value=String(value).replace('.',',');
       prefillNote.textContent=suggestion.electricity===null&&Number(data.electricity_feed_in_kwh)>0?(suggestion.gas!==null?'Gasverbruik is overgenomen. ':'Gasverbruik niet automatisch ingevuld. ')+'Stroomverbruik niet automatisch ingevuld: bij teruglevering hangt het afgerekende volume af van saldering en contractvoorwaarden. Vul het afgerekende stroomverbruik zelf in.':suggestion.electricity===null||suggestion.gas===null?'Niet alle verbruiksgegevens konden veilig worden overgenomen. Controleer de volledige jaarperiode en vul ontbrekende velden zelf in.':'Jaarverbruik overgenomen. Controleer of dit nog representatief is voor het komende jaar.';
     }catch{prefillNote.textContent='Overnemen niet beschikbaar; vul het verbruik zelf in.';}
   });
-  const labels={electricityRate:'Stroomprijs (€/kWh)',gasRate:'Gasprijs (€/m³)',fixed:'Vaste leveringskosten per jaar (€)',feedCosts:'Terugleverkosten per jaar (€)',feedCredit:'Terugleververgoeding per jaar (€ positief)',discount:'Eenmalige korting (€)',exitFee:'Eenmalige kosten in dit scenario (€; bij overstap: opzegkosten oud contract bij nieuw)'};
+  const labels={electricityRate:'Stroomprijs (€/kWh)',fixed:'Vaste leveringskosten per jaar (€)',feedCosts:'Terugleverkosten per jaar (€)',feedCredit:'Terugleververgoeding per jaar (€ positief)',discount:'Eenmalige korting (€)',exitFee:'Eenmalige kosten in dit scenario (€; bij overstap: opzegkosten oud contract bij nieuw)'};
+  if(!electricityOnly)labels.gasRate='Gasprijs (€/m³)';
   const contracts=['Huidig contract','Nieuw contract'].map(title=>{
     const group=document.createElement('fieldset');const legend=document.createElement('legend');legend.textContent=title;group.append(legend);compare.append(group);
     const fields=Object.fromEntries(Object.entries(labels).map(([k,label])=>[k,field(group,label)]));
@@ -558,9 +562,10 @@ function renderAnalysis(data){
         return [k,Number(value.replace(',','.'))];
       }));
       const {compareContracts}=await import('/contract-calculator.js');
-      const readContract=fields=>{const values=read(Object.fromEntries(Object.entries(fields).filter(([k])=>k!=='vatBasis')));values.vatBasis=fields.vatBasis.value;return values;};
-      const result=compareContracts(read(usageFields),readContract(contracts[0]),readContract(contracts[1]));
-      const breakdown=c=> 'stroom '+euro(c.electricity)+', gas '+euro(c.gas)+', vast '+euro(c.fixed)+', terugleverkosten '+euro(c.feedCosts)+', terugleververgoeding −'+euro(c.feedCredit);
+      const readContract=fields=>{const values=read(Object.fromEntries(Object.entries(fields).filter(([k])=>k!=='vatBasis')));if(electricityOnly)values.gasRate=0;values.vatBasis=fields.vatBasis.value;return values;};
+      const usage=read(usageFields);if(electricityOnly)usage.gas=0;
+      const result=compareContracts(usage,readContract(contracts[0]),readContract(contracts[1]),{gasApplicable:!electricityOnly});
+      const breakdown=c=> 'stroom '+euro(c.electricity)+(electricityOnly?'':', gas '+euro(c.gas))+', vast '+euro(c.fixed)+', terugleverkosten '+euro(c.feedCosts)+', terugleververgoeding −'+euro(c.feedCredit);
       output.textContent='Prijsbasis: '+(result.current.vatBasis==='incl'?'inclusief btw en energiebelasting':'exclusief btw en energiebelasting')+'. Jaarlijkse uitsplitsing huidig: '+breakdown(result.current)+'. Nieuw: '+breakdown(result.offer)+'. Vergelijkbare jaarlijkse kosten: huidig '+euro(result.current.recurring)+'; nieuw '+euro(result.offer.recurring)+'. Verschil per jaar: '+euro(result.annualSavings)+'. Eenmalige korting en kosten: huidig '+euro(result.current.discount)+' korting en '+euro(result.current.exitFee)+' kosten; nieuw '+euro(result.offer.discount)+' korting en '+euro(result.offer.exitFee)+' kosten. Verschil eerste jaar: '+euro(result.firstYearSavings)+'. Positief betekent goedkoper, negatief betekent duurder. Geen volledig factuurtotaal of gegarandeerde besparing.';
     }catch(error){output.textContent=error.message||'Berekening niet beschikbaar.';}
   });
