@@ -710,7 +710,7 @@ export function validateAnalysis(a) {
       (row.basis == null || row.basis === "per_unit") &&
       (row.supply === null || (numeric(row.supply) && row.supply >= (row.commodity === "electricity" ? -5 : 0) && row.supply <= 5)) &&
       (row.tax === null || (numeric(row.tax) && row.tax >= 0 && row.tax <= 5)) &&
-      (numeric(row.supply) || numeric(row.tax)) &&
+      (numeric(row.supply) !== numeric(row.tax)) &&
       (row.vat_included === null || typeof row.vat_included === "boolean")
     );
   }
