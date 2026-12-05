@@ -820,7 +820,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           return analysis;
         };
         // A complete, subtotal-matched digital cost table needs no vision call.
-        if (pageOnly && !retryCosts && Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string") {
+        if (pageOnly && !retryMode && Array.isArray(body.pageTexts) && typeof body.pageTexts[0]==="string") {
           const pageEvidence=body.pageTexts[0];
           const settlement=readDynamicSettlement(pageEvidence);
           if(settlement)return json({pageResult:JSON.stringify(applyPdfEvidence(settlement)),revision:"production-15"});
@@ -885,7 +885,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           const verifiedCosts=pageText?(readPeriodCostTable(pageText)||readDynamicElectricityTable(pageText)||extractVerifiedCostRows(pageText)||readUniversalCostTable(pageText)):null;
           if(verifiedCosts)Object.assign(parsed,verifiedCosts);
           else if(pageText){const directTariffs=extractVerifiedCostRows(pageText,true)?.tariff_rows||[];if(directTariffs.length)parsed.tariff_rows=mergeTariffEvidence([...(Array.isArray(parsed.tariff_rows)?parsed.tariff_rows:[]),...directTariffs]);}
-          if(!retryCosts){const meterRanges=extractMeterPeriodRanges(pageText);if(meterRanges.length){parsed.meter_period_ranges=meterRanges;if(!/^\s*(?:Leveringskosten|Kosten)\b/im.test(pageText))parsed.page_type="meter_readings";}}
+          if(!retryCosts&&!retrySettlement){const meterRanges=extractMeterPeriodRanges(pageText);if(meterRanges.length){parsed.meter_period_ranges=meterRanges;if(!/^\s*(?:Leveringskosten|Kosten)\b/im.test(pageText))parsed.page_type="meter_readings";}}
           const finalPage=retryCosts?combineRetryRows(parseModelJson(body.original),parsed):retryMode?applyPdfEvidence(combineRetryFields(parseModelJson(body.original),parsed,retryMeter?"meter":"settlement")):applyPdfEvidence(parsed);
           return json({pageResult:JSON.stringify(finalPage),revision:"production-12"});
         }
