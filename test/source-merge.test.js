@@ -553,3 +553,12 @@ test("recovers annual totals only from complete verified periods",()=>{
  assert.equal(mergeSourceFields([s,a,b,{...b,pdf_cost_subtotal_eur:201},g]).electricity_total_eur,null);
  assert.equal(mergeSourceFields([{...s,electricity_total_eur:310},a,b,g]).electricity_total_eur,310);
 });
+
+
+test("gas retry does not confuse distinct supply surcharges with the base tariff",()=>{
+ const period="07-08-2024 tot 01-01-2025";
+ const rows=[row("gas","supply",100,"Enkel",period),row("gas","supply",3,"CO₂ investeringsbijdrage",period),row("gas","supply",5,"Regiotoeslag",period)];
+ const page={page_type:"gas_costs",cost_rows:rows};
+ assert.equal(combineRetryRows(page,{...page,cost_rows:[...rows].reverse()}).cost_conflict,false);
+ assert.equal(combineRetryRows(page,{...page,cost_rows:[{...rows[0],label:"Gastarief",amount:101},...rows.slice(1)]}).cost_conflict,true);
+});
