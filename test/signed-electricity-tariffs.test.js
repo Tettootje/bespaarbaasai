@@ -61,3 +61,10 @@ test('final validation permits an explicitly unknown tariff period but not malfo
  const result=validateAnalysis({tariff_rows:[{...row,period:null},{...row,period:'32-01-2025 tot 01-01-2026'}]});
  assert.deepEqual(result.tariff_rows,[{...row,period:null}]);
 });
+
+test('equivalent calendar periods deduplicate identical tariffs and reject conflicting prices',()=>{
+ const alternate={...row,period:'2025-01-01 tot 2026-01-01'};
+ assert.deepEqual(mergeTariffEvidence([row,alternate]),[row]);
+ assert.deepEqual(mergeTariffEvidence([row,{...alternate,supply:0.1}]),[]);
+ assert.deepEqual(mergeTariffEvidence([row,{...alternate,vat_included:false}]),[]);
+});
