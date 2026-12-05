@@ -2,8 +2,14 @@
 import {normalizeInvoicePeriod} from './period-overview.js';
 export function readDynamicSettlement(text){
  if(typeof text!=='string'||text.length>30000)return null;
+ const rawLayouts=[...new Set(text.split('\n---PDF-LAYOUT---\n'))];
+ // PDF.js can place summary, meter-register and total lines in different
+ // coordinate-tolerance layouts. Merge exact evidence lines first; conflicting
+ // duplicates remain visible to the strict checks below.
+ const merged=[...new Set(rawLayouts.flatMap(layout=>layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)))].join('\n');
+ const layouts=[merged,...rawLayouts];
  const found=[];
- for(const layout of [...new Set(text.split('\n---PDF-LAYOUT---\n'))]){
+ for(const layout of layouts){
   const lines=layout.split(/\r?\n/).map(x=>x.trim());
   if(!lines.some(x=>/^Jaarafrekening \d{4}\/\d{4}$/i.test(x)))continue;
   const read=re=>{
@@ -15,12 +21,10 @@ export function readDynamicSettlement(text){
   const refund=read(/^Door je te ontvangen\s+€\s*([\d.]+,\d{2})$/i);
   const due=read(/^Door je te betalen\s+€\s*([\d.]+,\d{2})$/i);
   if(costs===null||advances===null||(refund===null)===(due===null))continue;
-  // Do not infer the absence of gas or other charges from the electricity line.
   const subtotal=read(/^Subtotaal \(incl\. btw\)\s+€\s*(-?[\d.]+,\d{2})$/i);
   const signed=due===null?-refund:due;
   if(subtotal===null||Math.round(subtotal*100)!==Math.round(signed*100)||Math.round(costs*100)-Math.round(advances*100)!==Math.round(signed*100))continue;
   if(lines.some(x=>/^Verbruikskosten gas\b/i.test(x)))continue;
-  // A complete four-register meter table must reconcile to its printed total.
   const groups=new Map();
   let meterInvalid=false;
   for(const line of lines){
@@ -43,6 +47,13 @@ export function readDynamicSettlement(text){
   }
   found.push({...meter,page_type:'summary',electricity_total_eur:costs,total_energy_costs_eur:costs,advances_paid_eur:advances,refund_or_amount_due_eur:Math.abs(signed),settlement_direction:due===null?'refund':'due'});
  }
- const unique=[...new Map(found.map(x=>[JSON.stringify(x),x])).values()];
- return unique.length===1?unique[0]:null;
+ // All layouts must agree on the settlement. Meter values are added only when
+ // a complete, internally consistent meter table is available.
+ const core=p=>JSON.stringify([p.electricity_total_eur,p.total_energy_costs_eur,p.advances_paid_eur,p.refund_or_amount_due_eur,p.settlement_direction]);
+ const unique=[...new Map(found.map(x=>[core(x),x])).values()];
+ if(unique.length!==1)return null;
+ const result=unique[0],meterKeys=['billing_period','electricity_import_kwh','electricity_feed_in_kwh','electricity_net_kwh'];
+ const meters=[...new Map(found.filter(p=>meterKeys.every(k=>p[k]!==undefined)).map(p=>[JSON.stringify(meterKeys.map(k=>p[k])),p])).values()];
+ if(meters.length===1)for(const key of meterKeys)result[key]=meters[0][key];
+ return result;
 }

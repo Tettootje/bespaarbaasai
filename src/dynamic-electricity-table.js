@@ -6,7 +6,11 @@ import {normalizeInvoicePeriod} from './period-overview.js';
 export function readDynamicElectricityTable(text){
  if(typeof text!=='string'||text.length>30000)return null;
  const found=[];
- for(const layout of [...new Set(text.split('\n---PDF-LAYOUT---\n'))].slice(0,5)){
+ const rawLayouts=[...new Set(text.split('\n---PDF-LAYOUT---\n'))].slice(0,5);
+ // Merge exact text rows across PDF.js coordinate tolerances. Conflicting
+ // duplicate rows remain duplicated and are rejected by the strict parser.
+ const merged=[...new Set(rawLayouts.flatMap(layout=>layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)))].join('\n');
+ for(const layout of [merged,...rawLayouts]){
   const lines=layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   if(!lines.some(x=>/^Verbruiksoverzicht elektriciteit - 100% groen$/i.test(x)))continue;
   const headings=[

@@ -114,3 +114,42 @@ test('Pure Energie dynamic invoice retains each dated variable kWh price and rec
 test('repeated positive and negative invoice representations of the same advances deduplicate',()=>{
  assert.deepEqual(readAdvanceEvidence('Af: In rekening gebrachte termijnbedragen € -363,00\nTotaal betaalde termijnbedragen: € 363,00'),[363]);
 });
+
+test('Pure Energie dynamic cost table is reconstructed from split PDF.js layouts',()=>{
+ const lines=pureInvoice.split('\n');
+ const text=[lines.slice(0,12).join('\n'),lines.slice(12,25).join('\n'),lines.slice(25).join('\n')].join('\n---PDF-LAYOUT---\n');
+ const p=readDynamicElectricityTable(text);
+ assert.equal(p?.pdf_cost_rows_verified,true);
+ assert.equal(p?.pdf_cost_subtotal_eur,178.22);
+ assert.equal(p?.cost_rows.length,25);
+ const summary={page_type:'summary',supplier:'Pure Energie',billing_period:'14-02-2024 tot 14-02-2025',electricity_total_eur:178.22,total_energy_costs_eur:178.22,advances_paid_eur:363,refund_or_amount_due_eur:184.78,settlement_direction:'refund'};
+ const pages=[summary,p,{page_type:'meter_readings',electricity_import_kwh:1107,electricity_feed_in_kwh:0,electricity_net_kwh:1107,annual_total_fields:['electricity_import_kwh','electricity_feed_in_kwh','electricity_net_kwh']}];
+ const a=mergeSourceFields(pages);
+ reconcileCostRows(a,pages);
+ assert.equal(a.electricity_total_eur,178.22);
+ assert.equal(a.electricity_supply_costs_eur,162.87);
+ assert.equal(a.network_costs_eur,430.18);
+ assert.equal(a.electricity_tax_eur,144.60);
+ assert.equal(a.fixed_electricity_costs_eur,72.63);
+ assert.equal(a.tax_reduction_eur,-632.06);
+ assert.equal(a.advances_paid_eur,363);
+ assert.equal(a.refund_or_amount_due_eur,184.78);
+ assert.equal(a.electricity_import_kwh,1107);
+ assert.equal(a.electricity_only_invoice,true);
+});
+test('conflicting complete dynamic cost tables across PDF layouts are rejected',()=>{
+ const changed=pureInvoice.replace('€ 3,57','€ 3,58').replace('€ 178,22','€ 178,23');
+ assert.equal(readDynamicElectricityTable(pureInvoice+'\n---PDF-LAYOUT---\n'+changed),null);
+});
+
+test('browser evidence filter plus multi-layout reconstruction preserves the Pure Energie cost subtotal',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const start=html.indexOf('function filterPdfEvidence('),end=html.indexOf('async function pdfToDataUrls(',start);
+ const filter=Function(html.slice(start,end)+';return filterPdfEvidence;')();
+ const lines=pureInvoice.split('\n');
+ const filtered=[lines.slice(0,12),lines.slice(12,25),lines.slice(25)].map(part=>filter(part)).join('\n---PDF-LAYOUT---\n');
+ const p=readDynamicElectricityTable(filtered);
+ assert.equal(p?.pdf_cost_rows_verified,true);
+ assert.equal(p?.pdf_cost_subtotal_eur,178.22);
+ assert.equal(p?.cost_rows.length,25);
+});
