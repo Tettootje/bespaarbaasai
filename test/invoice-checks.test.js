@@ -15,8 +15,8 @@ test('amount due uses the opposite sign convention to a refund',()=>{
  assert.deepEqual(statuses(due),['consistent','consistent','consistent']);
 });
 test('settlement check allows at most two cents of rounding difference',()=>{
- assert.equal(statuses({...a,refund_or_amount_due_eur:184.80})[2],'consistent');
- assert.equal(statuses({...a,refund_or_amount_due_eur:184.81})[2],'conflict');
+ assert.equal(statuses({...a,discount_eur:0,refund_or_amount_due_eur:184.80})[2],'consistent');
+ assert.equal(statuses({...a,discount_eur:0,refund_or_amount_due_eur:184.81})[2],'conflict');
 });
 test('missing discount remains unknown when settlement arithmetic cannot be proven',()=>{
  const x={...a,refund_or_amount_due_eur:180};
