@@ -465,10 +465,12 @@ export function mergeSourceFields(pages) {
   if(newAdvances.length>1)result.observations.push("Tegenstrijdige nieuwe termijnbedragen; controleer de factuur.");
   const hasElectricityEvidence=pages.some(p=>p?.pdf_has_electricity_evidence===true||p?.page_type==="electricity_costs"||p?.cost_rows?.some?.(r=>r?.commodity==="electricity"));
   const hasGasEvidence=pages.some(p=>p?.pdf_has_gas_evidence===true||p?.page_type==="gas_costs"||Number.isFinite(p?.gas_m3)||Number.isFinite(p?.gas_total_eur)||p?.cost_rows?.some?.(r=>r?.commodity==="gas")||p?.tariff_rows?.some?.(r=>r?.commodity==="gas"));
-  result.electricity_only_invoice=hasElectricityEvidence&&!hasGasEvidence;
+  result.electricity_only_invoice=hasElectricityEvidence&&!hasGasEvidence&&
+    Number.isFinite(result.electricity_total_eur)&&Number.isFinite(result.total_energy_costs_eur)&&
+    Math.round(result.electricity_total_eur*100)===Math.round(result.total_energy_costs_eur*100)&&
+    !result.observations.some(n=>/Tegenstrijdige bronwaarden voor (?:gas|electricity_total|total_energy_costs)/i.test(n));
   if(result.electricity_only_invoice){
     result.missing_data=result.missing_data.filter(field=>!["gas_m3","gas_total_eur"].includes(field));
-    if(result.total_energy_costs_eur===null&&Number.isFinite(result.electricity_total_eur))result.total_energy_costs_eur=result.electricity_total_eur;
   }
   const pdfAdvances=pdfAdvanceValues;
   if(pdfAdvances.length===1){
@@ -583,7 +585,7 @@ export function reconcileCostRows(analysis, pages) {
        Number.isFinite(analysis.total_energy_costs_eur) &&
        Math.round(analysis.electricity_total_eur*100)===Math.round(analysis.total_energy_costs_eur*100) &&
        analysis.gas_total_eur==null && analysis.gas_m3==null &&
-       !pages.some(p=>p?.page_type==="gas_costs" || Number.isFinite(p?.gas_m3) ||
+       !pages.some(p=>p?.pdf_has_gas_evidence===true || p?.page_type==="gas_costs" || Number.isFinite(p?.gas_m3) ||
           Number.isFinite(p?.gas_total_eur) || p?.cost_conflict ||
           p?.cost_rows?.some?.(r=>r?.commodity==="gas") ||
           p?.tariff_rows?.some?.(r=>r?.commodity==="gas")) &&
@@ -900,7 +902,7 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           const verifiedCosts=pageText?(readPeriodCostTable(pageText)||readDynamicElectricityTable(pageText)||extractVerifiedCostRows(pageText)||readUniversalCostTable(pageText)):null;
           if(verifiedCosts)Object.assign(parsed,verifiedCosts);
           else if(pageText){const directTariffs=extractVerifiedCostRows(pageText,true)?.tariff_rows||[];if(directTariffs.length)parsed.tariff_rows=mergeTariffEvidence([...(Array.isArray(parsed.tariff_rows)?parsed.tariff_rows:[]),...directTariffs]);}
-          if(!retryCosts&&!retrySettlement){const meterRanges=extractMeterPeriodRanges(pageText);if(meterRanges.length){parsed.meter_period_ranges=meterRanges;if(!/^\s*(?:Leveringskosten|Kosten)\b/im.test(pageText))parsed.page_type="meter_readings";}}
+          if(!retryCosts&&!retrySettlement){const meterRanges=extractMeterPeriodRanges(pageText);if(meterRanges.length){parsed.meter_period_ranges=meterRanges;if(parsed.page_type!=="summary"&&!/^\s*(?:Leveringskosten|Kosten)\b/im.test(pageText))parsed.page_type="meter_readings";}}
           const finalPage=retryCosts?combineRetryRows(parseModelJson(body.original),parsed):retryMode?applyPdfEvidence(combineRetryFields(parseModelJson(body.original),parsed,retryMeter?"meter":"settlement")):applyPdfEvidence(parsed);
           return json({pageResult:JSON.stringify(finalPage),revision:"production-12"});
         }
