@@ -13,7 +13,7 @@ export function invoiceChecks(a){
  // Fixed charges, feed-in charges/credits and tax reduction are signed explicitly.
  const electricityParts=[a.electricity_total_eur,a.electricity_supply_costs_eur,a.fixed_electricity_costs_eur,a.feed_in_costs_eur,a.feed_in_credit_eur,a.network_costs_eur,a.electricity_tax_eur,a.tax_reduction_eur];
  const electricityBreakdown=electricityParts.every(n);
- const electricitySum=electricityBreakdown?cents(a.electricity_supply_costs_eur)+cents(a.fixed_electricity_costs_eur)+cents(a.feed_in_costs_eur)-cents(a.feed_in_credit_eur)+cents(a.network_costs_eur)+cents(a.electricity_tax_eur)+cents(a.tax_reduction_eur):null;
+ const electricitySum=electricityBreakdown?cents(a.electricity_supply_costs_eur)+cents(a.fixed_electricity_costs_eur)+cents(a.feed_in_costs_eur)-Math.abs(cents(a.feed_in_credit_eur))+cents(a.network_costs_eur)+cents(a.electricity_tax_eur)+cents(a.tax_reduction_eur):null;
  const gasParts=[a.gas_total_eur,a.gas_supply_costs_eur,a.fixed_gas_costs_eur,a.gas_network_costs_eur,a.gas_tax_eur];
  const gasBreakdown=!only&&gasParts.every(n);
  const gasSum=gasBreakdown?cents(a.gas_supply_costs_eur)+cents(a.fixed_gas_costs_eur)+cents(a.gas_network_costs_eur)+cents(a.gas_tax_eur):null;
