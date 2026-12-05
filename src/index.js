@@ -1,3 +1,4 @@
+import {classifyInvoiceCost} from "./invoice-vocabulary.js";
 import {readDynamicSettlement} from './dynamic-settlement.js';
 import {readDynamicElectricityTable} from './dynamic-electricity-table.js';
 import {readPeriodCostTable,readPeriodMeterData,sumCoveredElectricityMeters} from "./period-cost-table.js";
@@ -534,21 +535,7 @@ export function reconcileCostRows(analysis, pages) {
     gas: {supply:"gas_supply_costs_eur",network:"gas_network_costs_eur",tax:"gas_tax_eur",fixed:"fixed_gas_costs_eur"}
   };
   const notes = Array.isArray(analysis.observations) ? analysis.observations : [];
-  const inferKind = (row, commodity) => {
-    const label = String(row?.label || "").toLowerCase().replace(/\s+/g," ").trim();
-    if (/^(gasverbruik|stroomverbruik|meterstand(?:en)?|afname|teruglevering)(?:\s|$)/.test(label)&&!/^teruglevering\s+kosten\b/.test(label)) return null;
-    if (/vermindering|heffingskorting|belastingvermindering/.test(label)) return "reduction";
-    // Classify only invoice cost labels. A feed-in reimbursement is income,
-    // not a cost, and must never be added to feed_in_costs_eur.
-    if (/terugleververgoeding|vergoeding\s+(?:voor\s+)?teruglever/.test(label)) return commodity==="electricity" && typeof row.amount==="number" && row.amount<=0 ? "feed_in_credit" : null;
-    if (/terugleverkosten|terugleveringskosten|kosten\s+teruglevering|teruglevering\s+kosten/.test(label)) return commodity==="electricity" ? "feed_in" : null;
-    if (/netbeheer|netwerkkosten|distributiesysteembeheer|transportkosten|transporttarief|systeembeheerkosten/.test(label)) return "network";
-    if (/energiebelasting|overheidsheffing|belasting/.test(label)) return "tax";
-    if (/vaste leveringskosten|vastrecht|vaste kosten|vast bedrag levering/.test(label)) return "fixed";
-    if (/leveringstarief|leveringskosten|levering stroom|levering elektriciteit|levering gas|normaal.*tarief|enkel.*tarief|daltarief|gastarief|stroomtarief/.test(label)) return "supply";
-    const allowed = commodity==="gas" ? ["supply","network","tax","fixed"] : ["supply","feed_in","network","tax","reduction","fixed"];
-    return allowed.includes(row?.kind) ? row.kind : null;
-  };
+  const inferKind = classifyInvoiceCost;
   for (const commodity of ["electricity","gas"]) {
     const expectedPageType=commodity==="gas"?"gas_costs":"electricity_costs";
     // No gas evidence is not proof of a zero gas bill. Keep unknown values
