@@ -83,7 +83,7 @@ export function readPeriodCostTable(text){
    // Prefer the last currency value: the invoice's final column is Bedrag incl. btw.
    const amount=amounts.at(-1).value;
    // On a dual-VAT table a single surviving monetary column is ambiguous.
-   if(amounts.length!==2&&amounts.length!==4){bad=true;break;}
+   if(amounts.length<2||amounts.length>4||!amounts.slice(-2).every(x=>/[,.]\d{2}$/.test(x.raw))){bad=true;break;}
    if((match.kind==='reduction'||match.kind==='feed_in_credit')&&amount>0){bad=true;break;}
    const label=match.kind==='feed_in_credit'?'Terugleververgoeding':match.label.replace(/^\+\s*/,'');
    rows.push({commodity,kind:match.kind,label,period,amount});
