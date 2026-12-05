@@ -3,7 +3,7 @@ export function classifyInvoiceCost(row, commodity) {
     const label = String(row?.label || "").normalize("NFKC").toLowerCase().replace(/\s+/g," ").trim();
     if (/^(gasverbruik|stroomverbruik|meterstand(?:en)?|afname|teruglevering)(?:\s|$)/.test(label)&&!/^teruglevering\s+kosten\b/.test(label)) return null;
     if (/prijsplafond|welkomstbonus|welkomstkorting|termijnbedrag|voorschot|^subtotaal|^totaal\b|^btw\b/i.test(label)) return null;
-    if (/vermindering|heffingskorting|belastingvermindering|teruggave energiebelasting/.test(label)) return "reduction";
+    if (/vermindering|heffingskorting|belastingvermindering|teruggave energiebelasting/.test(label)) return commodity === "electricity" && typeof row.amount === "number" && row.amount <= 0 ? "reduction" : null;
     // Classify only invoice cost labels. A feed-in reimbursement is income,
     // not a cost, and must never be added to feed_in_costs_eur.
     if (/terugleververgoeding|vergoeding\s+(?:voor\s+)?teruglever/.test(label)) return commodity==="electricity" && typeof row.amount==="number" && row.amount<=0 ? "feed_in_credit" : null;
