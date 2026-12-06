@@ -57,3 +57,43 @@ export function readDynamicSettlement(text){
  if(meters.length===1)for(const key of meterKeys)result[key]=meters[0][key];
  return result;
 }
+
+
+// Supplier-neutral financial-summary reader for invoices that show one
+// explicit all-in total, paid advances and a matching refund or amount due.
+export function readGeneralSettlement(text){
+ if(typeof text!=='string'||text.length>30000)return null;
+ const rawLayouts=[...new Set(text.split('\n---PDF-LAYOUT---\n'))];
+ const merged=[...new Set(rawLayouts.flatMap(layout=>layout.split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean)))].join('\n');
+ const found=[];
+ for(const layout of [merged,...rawLayouts]){
+  const lines=layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const read=re=>{
+   const values=[...new Set(lines.map(x=>x.match(re)).filter(Boolean).map(m=>Number(m[1].replace(/\s/g,'').replace(/\./g,'').replace(',','.').replace(/−/g,'-'))))];
+   return values.length===1&&Number.isFinite(values[0])?values[0]:null;
+  };
+  const total=read(/^Totaal incl\.?\s*btw\s+€\s*([-−]?\s*[\d.]+,\d{2})$/i);
+  const advances=read(/^In rekening gebracht\s+€\s*([-−]?\s*[\d.]+,\d{2})$/i);
+  const refund=read(/^Je ontvangt:?\s+€\s*([\d.]+,\d{2})$/i);
+  const due=read(/^Je betaalt:?\s+€\s*([\d.]+,\d{2})$/i);
+  if(total===null||total<0||advances===null||(refund===null)===(due===null))continue;
+  const paid=Math.abs(advances),balanceCents=Math.round(paid*100)-Math.round(total*100);
+  if(refund!==null&&(balanceCents<0||balanceCents!==Math.round(refund*100)))continue;
+  if(due!==null&&(balanceCents>0||-balanceCents!==Math.round(due*100)))continue;
+  found.push({
+   page_type:'summary',
+   supplier:/\bVandebron\b/i.test(layout)?'Vandebron':null,
+   total_energy_costs_eur:total,
+   advances_paid_eur:paid,
+   refund_or_amount_due_eur:Math.abs(refund??due),
+   settlement_direction:refund!==null?'refund':'due',
+   pdf_settlement_verified:true
+  });
+ }
+ const key=p=>JSON.stringify([p.total_energy_costs_eur,p.advances_paid_eur,p.refund_or_amount_due_eur,p.settlement_direction]);
+ const unique=[...new Map(found.map(p=>[key(p),p])).values()];
+ if(unique.length!==1)return null;
+ const result=unique[0];
+ result.supplier=found.some(p=>p.supplier==='Vandebron')?'Vandebron':null;
+ return result;
+}

@@ -7,6 +7,15 @@ export function completeDualVatGas(value){
  const money=l=>[...l.matchAll(/€\s*[-−]?\s*\d[\d.]*,\d{2,6}/g)].length;
  return /bedrag\s+incl/i.test(value)&&lines.some(l=>/^\s*Enkel\b/i.test(l)&&money(l)===4)&&lines.some(l=>/^\s*[=]?\s*Totaal gas\b/i.test(l)&&money(l)===2)&&lines.filter(l=>/^\s*(?:Vaste leveringskosten|CO.{0,4}investeringsbijdrage|Regiotoeslag|Energiebelasting|[+]?\s*Netbeheerkosten)\b/i.test(l)).every(l=>money(l)===4);
 }
+export function needsElectricityOcr(value){
+ const text=String(value||"");
+ return /(?:^|\n)\s*=?\s*Totaal elektriciteit\b/im.test(text)&&/omschrijving|enkel|teruglevering/i.test(text)&&!completeDualVatElectricity(text);
+}
+export function completeDualVatElectricity(value){
+ const lines=String(value||"").split(/\r?\n/);
+ const money=l=>[...l.matchAll(/€\s*[-−]?\s*\d[\d.]*,\d{2,6}/g)].length;
+ return /bedrag\s+incl/i.test(value)&&lines.some(l=>/^\s*Enkel\b/i.test(l)&&money(l)===4)&&lines.some(l=>/^\s*[=]?\s*Totaal elektriciteit\b/i.test(l)&&money(l)===2)&&lines.filter(l=>/^\s*(?:Vaste (?:terugleverings)?kosten|Terugleververgoeding|Vergoeding voor teruglevering|Energiebelasting|Vermindering energiebelasting|Heffingskorting energiebelasting|Belastingvermindering energiebelasting|Teruggave energiebelasting|[+]?\s*Netbeheerkosten)\b/i.test(l)).every(l=>money(l)===4);
+}
 // Run local OCR with a small worker pool. Keep page order and skip pages with PDF text.
 export async function recognizeMissingPages(pages,pageTexts,{
   createWorker,
@@ -21,7 +30,7 @@ export async function recognizeMissingPages(pages,pageTexts,{
      typeof createWorker!=="function"||typeof filterText!=="function"){
     throw new TypeError("Ongeldige OCR-invoer.");
   }
-  const missing=pages.map((_,i)=>i).filter(i=>!String(pageTexts[i]||"").trim()||needsGasOcr(pageTexts[i]));
+  const missing=pages.map((_,i)=>i).filter(i=>!String(pageTexts[i]||"").trim()||needsGasOcr(pageTexts[i])||needsElectricityOcr(pageTexts[i]));
   if(!missing.length)return {success:0,failed:0,workerCount:0};
   const limit=Math.max(1,Math.min(2,Math.floor(Number(concurrency)||1),missing.length));
   const created=await Promise.allSettled(

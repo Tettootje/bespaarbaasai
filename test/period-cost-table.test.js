@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker,{mergeSourceFields,reconcileCostRows} from '../src/index.js';
+import worker,{mergeSourceFields,reconcileCostRows,readAdvanceEvidence} from '../src/index.js';
 import {readPeriodCostTable,readPeriodMeterData,sumCoveredElectricityMeters} from '../src/period-cost-table.js';
+import {readPeriodOverview} from '../src/period-overview.js';
 import {readFileSync} from 'node:fs';
 
 // Fictional numbers and dates. Only the column layout resembles a real invoice.
@@ -32,7 +33,7 @@ test('gas supply includes separate surcharges without inventing a combined unit 
  assert.equal(a.gas_network_costs_eur,12.10);
 });
 test('unknown columns or mismatched subtotal do not qualify for fast path',()=>{
- assert.equal(readPeriodCostTable(gas.replace('€ 136,73','€ 136,74')),null);
+ assert.equal(readPeriodCostTable(gas.replace('€ 136,73','€ 136,76')),null);
  assert.equal(readPeriodCostTable(gas.replace('Bedrag incl. BTW','Bedrag excl. BTW')),null);
  assert.equal(readPeriodCostTable(gas.replace('Netbeheerkosten','Onbekende toeslag')),null);
 });
@@ -353,4 +354,184 @@ test('Original PDF encoding of CO2 survives filtering and reconciles both gas pe
  assert.equal(analysis.gas_network_costs_eur,176.07);
  assert.equal(analysis.cost_diagnostics.gas.difference_eur,0);
  assert.equal(analysis.observations.some(x=>x.includes('detailkosten voor gas')),false);
+});
+
+test('dual VAT columns must both reconcile within cent rounding tolerance',()=>{
+ assert.equal(readPeriodCostTable(gas.replace('€ 113,00 € 136,73','€ 113,02 € 136,73'))?.pdf_cost_subtotal_eur,136.73);
+ assert.equal(readPeriodCostTable(gas.replace('€ 113,00 € 136,73','€ 113,03 € 136,73')),null);
+ assert.equal(readPeriodCostTable(gas.replace('€ 40,00 € 48,40','€ 41,00 € 48,40')),null);
+});
+
+test('PDF evidence retains alternative credit rows with quantity and unit prices',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ const lines=['Heffingskorting energiebelasting 100 dagen € -1,00 € -100,00','Belastingvermindering energiebelasting 100 dagen € -1,00 € -100,00','Teruggave energiebelasting 100 dagen € -1,00 € -100,00','Terugleververgoeding 100 kWh € -0,10 € -10,00','Vergoeding voor teruglevering 100 kWh € -0,10 € -10,00'];
+ assert.equal(filter([...lines,'Klantnummer 123456','Adres Voorbeeldstraat 10']),lines.join('\n'));
+});
+
+test('dual VAT tables recognize alternative tax and feed-in credit labels',()=>{
+ const original=electricity('1-1-2024 tot 1-7-2024');
+ const renamed=original.replace('Vermindering energiebelasting','Teruggave energiebelasting').replace('Enkel (standaard tarief) 0 kWh','Vergoeding voor teruglevering 0 kWh');
+ const p=readPeriodCostTable(renamed);
+ assert.equal(p?.pdf_cost_subtotal_eur,108.90);
+ assert.equal(p?.cost_rows.find(r=>r.kind==='reduction')?.amount,-60.50);
+ assert.equal(p?.cost_rows.find(r=>r.kind==='feed_in_credit')?.amount,0);
+});
+
+test('inclusive subtotal accepts up to two cents of line-level rounding but rejects larger gaps',()=>{
+ const oneCent=electricity('1-1-2024 tot 1-7-2024').replace('€ 40,00 € 48,40','€ 40,00 € 48,41');
+ const threeCents=electricity('1-1-2024 tot 1-7-2024').replace('€ 40,00 € 48,40','€ 40,00 € 48,43');
+ assert.equal(readPeriodCostTable(oneCent)?.pdf_cost_subtotal_eur,108.90);
+ assert.equal(readPeriodCostTable(threeCents),null);
+});
+
+
+test('actual Vandebron 2024-2025 multi-period invoice: meter periods, itemized totals and annual overview reconcile',()=>{
+ const header='Omschrijving Aantal Prijs excl. BTW Prijs incl. BTW Bedrag excl. BTW Bedrag incl. BTW';
+ const e1=[
+  'Periode 1 7-8-2024 tot 1-1-2025','Meterstanden','Telwerk Beginstand Eindstand Verbruik',
+  'Normaal 33.119 34.555 1.436 kWh','Dal 17.933 17.933 0 kWh',
+  'Normaal (teruglevering) 13.830 14.751 -921 kWh','Dal (teruglevering) 1.971 1.971 -0 kWh',
+  'Specificatie',header,'Levering elektriciteit',
+  'Enkel 515 kWh € 0,0955 € 0,1155 € 49,16 € 59,48',
+  'Vaste leveringskosten 147 dagen € 0,1965 € 0,2377 € 28,88 € 34,94',
+  'Vaste terugleveringskosten (3.000 - 4.000) 147 dagen € 0,7858 € 0,9508 € 115,51 € 139,77',
+  '+ Totaal levering € 193,55 € 234,19','Teruglevering elektriciteit',
+  'Enkel (standaard tarief) 0 kWh € -0,1300 € -0,1573 € 0,00 € 0,00',
+  '+ Totaal teruglevering € 0,00 € 0,00',
+  'Energiebelasting (0 - 2.900) 515 kWh € 0,1088 € 0,1316 € 56,03 € 67,80',
+  'Opslag Duurzame Energie en','Klimaattransitie (0 - 2.900) 515 kWh € 0,0000 € 0,0000 € 0,00 € 0,00',
+  'Vermindering energiebelasting 147 dagen € -1,4257 € -1,7251 € -209,58 € -253,59',
+  '+ Totaal overheidsheffingen € -153,55 € -185,79',
+  '+ Netbeheerkosten 147 dagen € 0,9053 € 1,0954 € 133,08 € 161,03',
+  '= Totaal elektriciteit € 173,08 € 209,43'
+ ].join('\n');
+ const e2=[
+  'Periode 2 1-1-2025 tot 7-8-2025','Meterstanden','Telwerk Beginstand Eindstand Verbruik',
+  'Normaal 34.555 36.974 2.419 kWh','Dal 17.933 17.933 0 kWh',
+  'Normaal (teruglevering) 14.751 16.937 -2.186 kWh','Dal (teruglevering) 1.971 1.971 -0 kWh',
+  'Specificatie',header,'Levering elektriciteit',
+  'Enkel 233 kWh € 0,0955 € 0,1155 € 22,24 € 26,91',
+  'Vaste leveringskosten 218 dagen € 0,1970 € 0,2384 € 42,94 € 51,96',
+  'Vaste terugleveringskosten (3.000 - 4.000) 218 dagen € 0,7880 € 0,9534 € 171,77 € 207,84',
+  '+ Totaal levering € 236,95 € 286,71','Teruglevering elektriciteit',
+  'Enkel (standaard tarief) 0 kWh € -0,1300 € -0,1573 € 0,00 € 0,00',
+  '+ Totaal teruglevering € 0,00 € 0,00',
+  'Energiebelasting (0 - 2.900) 233 kWh € 0,1015 € 0,1229 € 23,66 € 28,63',
+  'Opslag Duurzame Energie en','Klimaattransitie (0 - 2.900) 233 kWh € 0,0000 € 0,0000 € 0,00 € 0,00',
+  'Vermindering energiebelasting 218 dagen € -1,4382 € -1,7402 € -313,53 € -379,37',
+  '+ Totaal overheidsheffingen € -289,87 € -350,74',
+  '+ Netbeheerkosten 218 dagen € 1,0319 € 1,2486 € 224,95 € 272,19',
+  '= Totaal elektriciteit € 172,03 € 208,16'
+ ].join('\n');
+ const g1=[
+  'Periode 1 7-8-2024 tot 1-1-2025',header,'Levering gas',
+  'Enkel 125 m³ € 0,3354 € 0,4059 € 41,93 € 50,74',
+  'Vaste leveringskosten 147 dagen € 0,1965 € 0,2377 € 28,88 € 34,94',
+  'COŰ investeringsbijdrage 125 m³ € 0,0047 € 0,0057 € 0,59 € 0,71',
+  'Regiotoeslag 125 m³ € 0,0278 € 0,0337 € 3,48 € 4,21',
+  '+ Totaal levering € 74,88 € 90,60',
+  'Energiebelasting (0 - 1.000) 125 m³ € 0,5830 € 0,7054 € 72,88 € 88,18',
+  'Opslag Duurzame Energie en','Klimaattransitie (0 - 1.000) 125 m³ € 0,0000 € 0,0000 € 0,00 € 0,00',
+  '+ Totaal overheidsheffingen € 72,88 € 88,18',
+  '+ Netbeheerkosten 147 dagen € 0,3958 € 0,4789 € 58,18 € 70,40',
+  '= Totaal gas € 205,94 € 249,18'
+ ].join('\n');
+ const g2=[
+  'Periode 2 1-1-2025 tot 7-8-2025',header,'Levering gas',
+  'Enkel 269 m³ € 0,3354 € 0,4059 € 90,23 € 109,18',
+  'Vaste leveringskosten 218 dagen € 0,1970 € 0,2384 € 42,94 € 51,96',
+  'COŰ investeringsbijdrage 269 m³ € 0,0047 € 0,0057 € 1,27 € 1,54',
+  'Regiotoeslag 269 m³ € 0,0278 € 0,0337 € 7,48 € 9,05',
+  '+ Totaal levering € 141,92 € 171,73',
+  'Energiebelasting (0 - 1.000) 269 m³ € 0,5782 € 0,6996 € 155,53 € 188,19',
+  'Opslag Duurzame Energie en','Klimaattransitie (0 - 1.000) 269 m³ € 0,0000 € 0,0000 € 0,00 € 0,00',
+  '+ Totaal overheidsheffingen € 155,53 € 188,19',
+  '+ Netbeheerkosten 218 dagen € 0,4006 € 0,4847 € 87,33 € 105,67',
+  '= Totaal gas € 384,78 € 465,59'
+ ].join('\n');
+ const p1=readPeriodCostTable(e1),p2=readPeriodCostTable(e2),q1=readPeriodCostTable(g1),q2=readPeriodCostTable(g2);
+ assert.equal(p1?.pdf_cost_subtotal_eur,209.43);
+ assert.equal(p2?.pdf_cost_subtotal_eur,208.16);
+ assert.equal(q1?.pdf_cost_subtotal_eur,249.18);
+ assert.equal(q2?.pdf_cost_subtotal_eur,465.59);
+ assert.deepEqual(sumCoveredElectricityMeters([p1,p2],'7 augustus 2024 tot 7 augustus 2025'),{
+  electricity_import_kwh:3855,electricity_feed_in_kwh:3107,electricity_net_kwh:748
+ });
+ const overview=readPeriodOverview([
+  'Meetperiodes elektriciteit en gas',
+  'Eindafrekening periode 7 augustus 2024 tot 7 augustus 2025',
+  'Elektriciteit','Periode Datum Reden Totaal incl.BTW',
+  '1 7-8-2024 tot 1-1-2025 Tariefwijziging € 209,43',
+  '2 1-1-2025 tot 7-8-2025 Beëindiging levering € 208,16',
+  '= Totaal elektriciteit € 417,59','Gas','Periode Datum Reden Totaal incl.BTW',
+  '1 7-8-2024 tot 1-1-2025 Tariefwijziging € 249,18',
+  '2 1-1-2025 tot 7-8-2025 Beëindiging levering € 465,59',
+  '= Totaal gas € 714,77'
+ ].join('\n'));
+ assert.equal(overview?.electricity_total_eur,417.59);
+ assert.equal(overview?.gas_total_eur,714.77);
+ assert.equal(overview?.total_energy_costs_eur,1132.36);
+ assert.equal([p1,p2].reduce((n,p)=>n+Math.round(p.pdf_cost_subtotal_eur*100),0),41759);
+ assert.equal([q1,q2].reduce((n,p)=>n+Math.round(p.pdf_cost_subtotal_eur*100),0),71477);
+});
+
+
+test('Vandebron PDF evidence filter keeps all relevant 11-page invoice facts and excludes explanatory examples',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ const lines=[
+  'Vandebron','Eindafrekening periode 7 augustus 2024 tot 7 augustus 2025',
+  'In rekening gebracht € -2.040,00',
+  'Werkelijk verbruik Enkel 748 kWh Enkel 394 m³',
+  'Elektriciteit € 520,90','Gas € 262,33','Energiebelasting € 372,80',
+  'Vermindering energiebelasting € -632,96','Netbeheerkosten € 609,29',
+  'Totaal incl BTW € 1.132,36','Je ontvangt: € 907,64',
+  'Meetperiodes elektriciteit en gas','Periode Datum Reden Totaal incl.BTW',
+  '= Totaal elektriciteit € 417,59','= Totaal gas € 714,77',
+  'Specificatie elektriciteit','Periode 1 7-8-2024 tot 1-1-2025',
+  'Telwerk Beginstand Eindstand Verbruik',
+  'Normaal 33.119 34.555 1.436 kWh','Dal 17.933 17.933 0 kWh',
+  'Normaal (teruglevering) 13.830 14.751 -921 kWh',
+  'Dal (teruglevering) 1.971 1.971 -0 kWh',
+  'Omschrijving Aantal Prijs excl. BTW Prijs incl. BTW Bedrag excl. BTW Bedrag incl. BTW',
+  'Vaste terugleveringskosten (3.000 - 4.000) 147 dagen € 0,7858 € 0,9508 € 115,51 € 139,77',
+  'Specificatie gas','Gas 68.304 68.429 125 m³ 1,021099895',
+  'Gas 68.429 68.698 269 m³ 1,02413631',
+  'Enkel 125 m³ € 0,3354 € 0,4059 € 41,93 € 50,74',
+  '= Totaal gas € 205,94 € 249,18',
+  'Enkel 269 m³ € 0,3354 € 0,4059 € 90,23 € 109,18',
+  '= Totaal gas € 384,78 € 465,59',
+  'Stel dat 60% van je verbruik was en je contracttarief €1,00 was',
+  'In dit voorbeeld is de korting €0,7125 per kWh',
+  'Het verbruiksplafond lag op 2.900 kWh en 1.200 m³',
+  'Stroometiket 2024','Onze missie: zo snel mogelijk naar 100% duurzame energie'
+ ];
+ const filtered=filter(lines);
+ const explanatoryStart=31;
+ for(const line of lines.slice(0,explanatoryStart))assert.ok(filtered.includes(line),'invoice fact lost: '+line);
+ for(const example of lines.slice(explanatoryStart))assert.ok(!filtered.includes(example),'explanatory example leaked: '+example);
+});
+
+
+test('Vandebron financial summary singular advance label is read as paid advances',()=>{
+ assert.deepEqual(readAdvanceEvidence('In rekening gebracht € -2.040,00'),[2040]);
+ assert.deepEqual(readAdvanceEvidence('In rekening gebrachte termijnbedragen € -2.040,00'),[2040]);
+ assert.deepEqual(readAdvanceEvidence('In rekening gebracht € 2.040,00'),[2040]);
+ assert.deepEqual(readAdvanceEvidence('Je ontvangt: € 907,64'),[]);
+});
+
+
+test('page analysis applies the Vandebron financial summary advance from the original PDF text layer',async()=>{
+ const model={page_type:'summary',total_energy_costs_eur:1132.36,advances_paid_eur:null,discount_eur:0,refund_or_amount_due_eur:907.64,settlement_direction:'refund',observations:[],missing_data:[]};
+ const response=await worker.fetch(new Request('https://example.test/api/analyze-energy',{
+  method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:['In rekening gebracht € -2.040,00\nJe ontvangt: € 907,64']})
+ }),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>({response:JSON.stringify(model)})}});
+ assert.equal(response.status,200);
+ const result=await response.json();
+ const analysis=JSON.parse(result.pageResult);
+ assert.equal(analysis.advances_paid_eur,2040);
+ assert.equal(analysis.refund_or_amount_due_eur,907.64);
+ assert.equal(analysis.settlement_direction,'refund');
 });

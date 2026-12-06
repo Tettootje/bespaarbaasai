@@ -56,6 +56,7 @@ export function readPeriodCostTable(text){
    return {raw,value};
   });
   const rows=[],tariffs=[];
+  let exclusiveCents=0;
   let returning=false,bad=false;
   for(let i=header+1;i<totalIndex;i++){
    let line=lines[i];
@@ -67,7 +68,8 @@ export function readPeriodCostTable(text){
    }
    const patterns=[
     [/^Vaste terugleverings?kosten\b/i,'feed_in'],
-    [/^Vermindering energiebelasting\b/i,'reduction'],
+    [/^(?:Terugleververgoeding|Vergoeding\s+(?:voor\s+)?teruglevering)\b/i,'feed_in_credit'],
+    [/^(?:Vermindering energiebelasting|Heffingskorting energiebelasting|Belastingvermindering energiebelasting|Teruggave energiebelasting)\b/i,'reduction'],
     [/^\+?\s*Netbeheerkosten\b/i,'network'],
     [/^Vaste leveringskosten\b/i,'fixed'],
     [/^Energiebelasting\b/i,'tax'],
@@ -86,12 +88,13 @@ export function readPeriodCostTable(text){
    if(amounts.length<2||amounts.length>4||!amounts.slice(-2).every(x=>/[,.]\d{2}$/.test(x.raw))){bad=true;break;}
    if((match.kind==='reduction'||match.kind==='feed_in_credit')&&amount>0){bad=true;break;}
    const label=match.kind==='feed_in_credit'?'Terugleververgoeding':match.label.replace(/^\+\s*/,'').replace(/^CO.*investeringsbijdrage$/i,'CO₂ investeringsbijdrage');
+   exclusiveCents+=Math.round(amounts.at(-2).value*100);
    rows.push({commodity,kind:match.kind,label,period,amount});
    const isBase=match.kind==='supply'&&/^Enkel\b/i.test(match.label);
    const isTax=match.kind==='tax'&&/^Energiebelasting\b/i.test(match.label);
    const unitPattern=commodity==='gas'?/\d[\d.,]*\s*m\s*(?:³|\^?\s*3|\?)\s*€/i:/\d[\d.,]*\s*kWh\s*€/i;
    // Unit prices are only reliable when all four monetary columns were read.
-   if(amounts.length>=4&&(isBase||isTax)&&unitPattern.test(line)&&amounts[1].value>=0&&amounts[1].value<=5){
+   if(amounts.length>=4&&(isBase||isTax)&&unitPattern.test(line)&&amounts[1].value>=(commodity==='electricity'&&isBase?-5:0)&&amounts[1].value<=5){
     tariffs.push({commodity,period,label:isBase?'Enkel leveringstarief':'Energiebelasting',unit,basis:'per_unit',supply:isBase?amounts[1].value:null,tax:isTax?amounts[1].value:null,vat_included:true});
    }
   }
@@ -99,7 +102,9 @@ export function readPeriodCostTable(text){
   if(bad||!rows.length||!rows.some(r=>r.kind==='supply')||!rows.some(r=>r.kind==='network')||totalAmounts.length!==2)continue;
   const subtotal=totalAmounts.at(-1).value;
   const sum=rows.reduce((n,r)=>n+Math.round(r.amount*100),0);
-  if(!Number.isFinite(subtotal)||sum!==Math.round(subtotal*100))continue;
+  if(!Number.isFinite(subtotal)||Math.abs(sum-Math.round(subtotal*100))>2)continue;
+  // Both amount columns must reconcile, allowing small per-line VAT rounding differences.
+  if(Math.abs(exclusiveCents-Math.round(totalAmounts[0].value*100))>2)continue;
   const page={page_type:commodity+'_costs',period,cost_rows:rows,tariff_rows:mergeTariffsForPeriod(tariffs),pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:subtotal};
   const meterEvidence=commodity==='electricity'?readPeriodMeterData(layout):null;
   if(meterEvidence)Object.assign(page,meterEvidence);
@@ -130,14 +135,21 @@ export function sumCoveredElectricityMeters(pages,billingPeriod){
  const toTime=s=>{const [d,m,y]=s.split('-').map(Number);return Date.UTC(y,m-1,d);};
  const [start,end]=period.split(' tot ').map(toTime),byPeriod=new Map();
  for(const p of pages){
-  const m=p?.period_meter;
-  if(p?.period_meter_verified!==true||!m)continue;
-  const range=normalizeInvoicePeriod(m.period);
-  if(!range||range!==p.period||![m.import_kwh,m.feed_kwh].every(v=>Number.isFinite(v)&&v>=0))return null;
-  const [a,b]=range.split(' tot ').map(toTime);
-  const value={a,b,imp:m.import_kwh,feed:m.feed_kwh};
-  if(byPeriod.has(range)&&JSON.stringify(byPeriod.get(range))!==JSON.stringify(value))return null;
-  byPeriod.set(range,value);
+  let records=[];
+  if(p?.period_meters_verified===true&&Array.isArray(p.period_meters)){
+   records=p.period_meters;
+  }else if(p?.period_meter_verified===true&&p.period_meter){
+   records=[p.period_meter];
+  }else continue;
+  for(const m of records){
+   const range=normalizeInvoicePeriod(m?.period);
+   if(!range||![m.import_kwh,m.feed_kwh].every(v=>Number.isFinite(v)&&v>=0))return null;
+   const [a,b]=range.split(' tot ').map(toTime);
+   if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a)return null;
+   const value={a,b,imp:m.import_kwh,feed:m.feed_kwh};
+   if(byPeriod.has(range)&&JSON.stringify(byPeriod.get(range))!==JSON.stringify(value))return null;
+   byPeriod.set(range,value);
+  }
  }
  const values=[...byPeriod.values()].sort((a,b)=>a.a-b.a);
  if(!values.length||values[0].a!==start||values.at(-1).b!==end||values.some((v,i)=>i>0&&v.a!==values[i-1].b))return null;

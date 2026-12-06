@@ -43,7 +43,7 @@ export function readDynamicElectricityTable(text){
    // The supplier's first page states that all amounts in the invoice include
    // VAT. Keep dynamic exchange prices, purchase compensation and energy tax
    // as separate, dated per-kWh components; do not invent one flat rate.
-   if((active[1]==='supply'||active[2]==='Energiebelasting')&&rate>=0&&rate<=5){
+   if((active[1]==='supply'||active[2]==='Energiebelasting')&&rate>=(active[1]==='supply'?-5:0)&&rate<=5){
     tariffRows.push({commodity:'electricity',kind:active[1],period,label:active[2],supply:active[1]==='supply'?rate:null,tax:active[1]==='tax'?rate:null,vat_included:true,unit:'kWh',basis:'per_unit'});
    }
   }

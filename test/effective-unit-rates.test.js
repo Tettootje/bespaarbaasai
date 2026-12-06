@@ -46,3 +46,12 @@ test('combined tariff requires explicit VAT status on both rows and a valid peri
  assert.deepEqual(combined([supply,{...tax,label:'Vermindering energiebelasting'}]),[]);
  assert.deepEqual(combined([{...supply,label:'Vaste levering'},tax]),[]);
 });
+
+test('dynamic exchange prices and purchase fees cannot produce a partial combined rate',()=>{
+ const period='14-02-2024 tot 01-01-2025';
+ const base={commodity:'electricity',basis:'per_unit',unit:'kWh',vat_included:true};
+ const rows=[{...base,period:'14-02-2024 tot 01-03-2024',label:'Beursprijs (verbruik)',supply:.07659},{...base,period,label:'Inkoopvergoeding (verbruik)',supply:.04},{...base,period,label:'Energiebelasting',tax:.13165}];
+ assert.deepEqual(combined(rows),[]);
+ const gas={commodity:'gas',period,basis:'per_unit',unit:'m³',vat_included:true};
+ assert.equal(combined([...rows,{...gas,label:'Gastarief',supply:.4},{...gas,label:'Energiebelasting',tax:.7}])[0].total,1.1);
+});
