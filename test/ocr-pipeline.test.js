@@ -289,3 +289,27 @@ test('browser PDF evidence preserves explicit EUR electricity and gas cost colum
   assert.equal(needsInvoiceOcr(filter(rows)),false);
  }
 });
+
+
+test('complete electricity table with meter readings does not trigger redundant OCR',()=>{
+ const nl=String.fromCharCode(10);
+ const meters=['Normaal 10.000 10.100 100 kWh','Dal (teruglevering) 5.000 5.030 -30 kWh'];
+ assert.equal(needsInvoiceOcr([...meters,completeElectric].join(nl)),false);
+ assert.equal(needsInvoiceOcr([...meters,partialElectric].join(nl)),true);
+});
+
+test('focused electricity OCR preserves original meter readings and avoids duplicates',async()=>{
+ const nl=String.fromCharCode(10);
+ const meters=['Normaal 10.000 10.100 100 kWh','Dal (teruglevering) 5.000 5.030 -30 kWh'];
+ const original=[...meters,partialElectric].join(nl);
+ for(const crop of [completeElectric,[...meters,completeElectric].join(nl)]){
+  const pageTexts=[''];const calls=[];
+  await recognizeMissingPages(['full'],pageTexts,{
+   createWorker:async()=>({recognize:async page=>{calls.push(page);return {data:{text:page==='full'?original:crop}}},terminate:async()=>{}}),
+   filterText:lines=>lines.join(nl),cropForRetry:async()=> 'crop'
+  });
+  assert.deepEqual(calls,['full','crop']);
+  assert.equal(pageTexts[0],[...meters,completeElectric].join(nl));
+  assert.equal(needsInvoiceOcr(pageTexts[0]),false);
+ }
+});
