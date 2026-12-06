@@ -492,7 +492,9 @@ export function mergeSourceFields(pages) {
     const meterPages=pages.filter(p=>p && (p.page_type==="meter_readings" || (Array.isArray(p.meter_period_ranges)&&p.meter_period_ranges.length>0)));
     const commodityOf=(r,p)=>["electricity","gas"].includes(r?.commodity)?r.commodity:
       ["electricity","gas"].includes(p?.meter_commodity)?p.meter_commodity:
-      p?.page_type==="electricity_costs"?"electricity":p?.page_type==="gas_costs"?"gas":"unknown";
+      p?.page_type==="electricity_costs"?"electricity":p?.page_type==="gas_costs"?"gas":
+      p?.pdf_has_electricity_evidence===true&&p?.pdf_has_gas_evidence===false?"electricity":
+      p?.pdf_has_gas_evidence===true&&p?.pdf_has_electricity_evidence===false?"gas":"unknown";
     const ranges=meterPages.flatMap(p=>{
       if(Array.isArray(p.meter_period_ranges)&&p.meter_period_ranges.length)
         return p.meter_period_ranges.map(r=>({...r,commodity:commodityOf(r,p)}));
