@@ -112,3 +112,16 @@ test('gas OCR retries six rows when VAT columns are incomplete',async()=>{
  await recognizeMissingPages(['full'],pageTexts,{createWorker:async()=>({recognize:async p=>{calls++;return {data:{text:p==='full'?first:second}}},terminate:async()=>{}}),filterText:lines=>lines.join('\n'),cropForRetry:async()=> 'crop'});
  assert.equal(calls,2);assert.match(pageTexts[0],/72,60/);
 });
+
+
+test('empty OCR retry preserves existing PDF evidence without reporting success',async()=>{
+ const original=['Omschrijving','Levering gas','Totaal gas € 60,00'].join(String.fromCharCode(10));
+ const pageTexts=[original];
+ const result=await recognizeMissingPages(['page'],pageTexts,{
+  createWorker:async()=>({recognize:async()=>({data:{text:''}}),terminate:async()=>{}}),
+  filterText:lines=>lines.join(String.fromCharCode(10))
+ });
+ assert.equal(result.success,0);
+ assert.equal(result.failed,1);
+ assert.equal(pageTexts[0],original);
+});
