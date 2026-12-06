@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker,{mergeSourceFields} from '../src/index.js';
+import worker,{mergeSourceFields,validatePageTextEvidence} from '../src/index.js';
 import {readPeriodOverview,normalizeInvoicePeriod} from '../src/period-overview.js';
 
 // Synthetic amounts and dates, based on the table layout, not a customer's invoice.
@@ -129,4 +129,17 @@ test('mixed PDF meter sections retain the commodity of each date range',async()=
   {start:'01-02-2024',end:'31-12-2024',commodity:'gas'}
  ]);
  assert.equal(mergeSourceFields([page]).billing_period,'01-01-2024 tot 31-12-2024');
+});
+
+
+test('page text evidence requires matching page count and bounded plain text',()=>{
+ assert.equal(validatePageTextEvidence(undefined,2),true);
+ assert.equal(validatePageTextEvidence(['page one','page two'],2),true);
+ assert.equal(validatePageTextEvidence(['one'],2),false);
+ assert.equal(validatePageTextEvidence('not an array',1),false);
+ assert.equal(validatePageTextEvidence([null],1),false);
+ assert.equal(validatePageTextEvidence(['x'.repeat(100001)],1),false);
+ assert.equal(validatePageTextEvidence(['x'.repeat(250000),'y'.repeat(250001)],2),false);
+ assert.equal(validatePageTextEvidence(['safe\\u0000unsafe'],1),false);
+ assert.equal(validatePageTextEvidence(['line one\\nline two\\tcolumn'],1),true);
 });
