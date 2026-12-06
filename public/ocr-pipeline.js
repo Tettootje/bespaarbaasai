@@ -26,11 +26,15 @@ export function needsElectricityOcr(value){
  const candidates=layouts.filter(t=>/(?:^|\n)\s*=?\s*Totaal (?:elektriciteit|stroom)\b/im.test(t)&&/prijs\s*excl\.?\s*btw.*prijs\s*incl\.?\s*btw.*bedrag\s*excl\.?\s*btw.*bedrag\s*incl\.?\s*btw/i.test(t));
  return candidates.length>0&&!candidates.some(completeDualVatElectricity);
 }
+// Meter readings are evidence, not dual-VAT cost rows.
+function isElectricityMeterRow(line){
+ return /^\s*(?:Normaal|Dal|Laag|Enkel)(?:\s*\(teruglevering\))?\s+[\d.,]+\s+[\d.,]+\s+[-−]?[\d.,]+\s*kWh\s*$/i.test(line);
+}
 export function completeDualVatElectricity(t){
   if(!/prijs\s*excl\.?\s*btw.*prijs\s*incl\.?\s*btw.*bedrag\s*excl\.?\s*btw.*bedrag\s*incl\.?\s*btw/i.test(t))return false;
   const lines=t.split(/\r?\n/);
   const money=l=>readMoneyColumns(l).length;
-  const rows=lines.filter(l=>/^\s*(?:Enkel|Normaal|Dal|Laag|Vaste leveringskosten|Energiebelasting|Vermindering energiebelasting|Terugleverkosten|Vaste terugleverings?kosten|\+?\s*Netbeheerkosten)\b/i.test(l));
+  const rows=lines.filter(l=>!isElectricityMeterRow(l)&&/^\s*(?:Enkel|Normaal|Dal|Laag|Vaste leveringskosten|Energiebelasting|Vermindering energiebelasting|Terugleverkosten|Vaste terugleverings?kosten|\+?\s*Netbeheerkosten)\b/i.test(l));
   return rows.length>0&&rows.some(l=>/^\s*(?:Enkel|Normaal|Dal|Laag)\b/i.test(l))&&rows.every(l=>money(l)===4)&&lines.some(l=>/^\s*=?\s*Totaal (?:elektriciteit|stroom)\b/i.test(l)&&money(l)===2);
 }
 // Compare recognized row labels and their multiplicity before replacing a table.
@@ -38,6 +42,7 @@ function preservesCostRows(original,retry){
  const counts=value=>{
   const result=new Map();
   for(const line of String(value||"").split(/\r?\n/)){
+   if(isElectricityMeterRow(line))continue;
    const m=line.trim().match(/^(Enkel|Normaal|Dal|Laag|CO.{0,4}investeringsbijdrage|Regiotoeslag|Opslag Duurzame Energie|Vaste leveringskosten|Energiebelasting|Vermindering energiebelasting|Terugleverkosten|Vaste terugleverings?kosten|\+?\s*Netbeheerkosten)\b/i);
    if(m){const key=m[1].toLowerCase().replace(/^\+\s*/,"");result.set(key,(result.get(key)||0)+1);}
   }
@@ -114,7 +119,7 @@ export async function recognizeMissingPages(pages,pageTexts,{
         const {data}=await worker.recognize(pages[index]);
         const lines=String(data?.text||"").split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean);
         let filtered=filterText(lines);
-        const costRows=value=>String(value||"").split(/\r?\n/).filter(line=>/^(?:Enkel\b|Normaal\b|Dal\b|Laag\b|Vaste (?:leverings|terugleverings)?kosten\b|CO.{0,4}investeringsbijdrage\b|Regiotoeslag\b|Energiebelasting\b|Opslag Duurzame Energie\b|Vermindering energiebelasting\b|\+?\s*Netbeheerkosten\b)/i.test(line.trim())).length;
+        const costRows=value=>String(value||"").split(/\r?\n/).filter(line=>!isElectricityMeterRow(line)&&/^(?:Enkel\b|Normaal\b|Dal\b|Laag\b|Vaste (?:leverings|terugleverings)?kosten\b|CO.{0,4}investeringsbijdrage\b|Regiotoeslag\b|Energiebelasting\b|Opslag Duurzame Energie\b|Vermindering energiebelasting\b|\+?\s*Netbeheerkosten\b)/i.test(line.trim())).length;
         if(typeof cropForRetry==="function"&&/specificatie|omschrijving/i.test(filtered)&&/totaal\s+(?:gas|elektriciteit|stroom)/i.test(filtered)&&(costRows(filtered)<5||(/levering\s+gas/i.test(filtered)&&!completeDualVatGas(filtered))||needsElectricityOcr(filtered))){
           try{
             const cropped=await cropForRetry(pages[index]);
@@ -126,7 +131,10 @@ export async function recognizeMissingPages(pages,pageTexts,{
               const retryFiltered=filterText(retryLines);
               if(preservesCompleteCostAmounts(filtered,retryFiltered)&&preservesRecognizedTotals(filtered,retryFiltered)&&preservesCostRows(filtered,retryFiltered)&&((!needsElectricityOcr(filtered)&&costRows(retryFiltered)>costRows(filtered))||(!needsElectricityOcr(filtered)&&!completeDualVatGas(filtered)&&completeDualVatGas(retryFiltered))||(needsElectricityOcr(filtered)&&completeDualVatElectricity(retryFiltered)))){
                 const tableLine=/^(?:specificatie|omschrijving|aantal\b|prijs\b|bedrag\b|levering\b|teruglevering\b|enkel\b|normaal\b|dal\b|laag\b|terugleverkosten\b|vaste\b|CO.{0,4}investeringsbijdrage\b|regiotoeslag\b|energiebelasting\b|opslag\b|klimaattransitie\b|vermindering energiebelasting\b|\+?\s*netbeheerkosten\b|[+=]?\s*totaal\b|waarvan btw\b)/i;
-                filtered=filterText([...lines.filter(line=>!tableLine.test(String(line||"").trim())),...retryLines]);
+                const originalMeters=lines.filter(isElectricityMeterRow);
+                const preserved=lines.filter(line=>isElectricityMeterRow(line)||!tableLine.test(String(line||"").trim()));
+                // Keep the full-page meter evidence; a crop must not duplicate or replace it.
+                filtered=filterText([...preserved,...retryLines.filter(line=>!isElectricityMeterRow(line)||!originalMeters.length)]);
               }
             }
           }catch{
