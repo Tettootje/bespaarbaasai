@@ -2,12 +2,22 @@ import {classifyInvoiceCost} from './invoice-vocabulary.js';
 import {normalizeInvoicePeriod} from './period-overview.js';
 
 
+function mergePdfLayouts(rawLayouts){
+ const lines=[...new Set(rawLayouts.flatMap(layout=>layout.split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean)))];
+ // Put printed commodity totals after all rows from all coordinate layouts.
+ // This prevents a complete-looking first layout from hiding a conflicting
+ // row that appears later in another OCR/PDF.js layout.
+ const totals=lines.filter(x=>/^Totaal\s+(?:gas|elektriciteit|stroom)\s+€\s*/i.test(x));
+ const totalSet=new Set(totals);
+ return [...lines.filter(x=>!totalSet.has(x)),...totals].join('\n');
+}
+
+
 function readAverageCostTable(text){
  const rawLayouts=[...new Set(text.split('\n---PDF-LAYOUT---\n'))].slice(0,5);
- // Combine the distinct PDF.js text layouts so a split date or cost row can
- // still be read. Conflicting duplicate evidence is rejected below.
- const mergedLayout=[...new Set(rawLayouts.flatMap(layout=>layout.split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean)))].join('\n');
- const layouts=[mergedLayout,...rawLayouts],found=[];
+ // Combine all distinct PDF.js text layouts. The merged view is authoritative:
+ // no complete-looking variant may hide conflicting evidence in another.
+ const layouts=[mergePdfLayouts(rawLayouts)],found=[];
  const money=s=>Number(s.replace(/\s/g,'').replace(/\./g,'').replace(',','.').replace(/−/g,'-'));
  for(const layout of layouts){
   const lines=layout.split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
@@ -70,11 +80,11 @@ export function readUniversalCostTable(text){
  const average=readAverageCostTable(text);
  if(average)return average;
  const rawLayouts=[...new Set(text.split('\n---PDF-LAYOUT---\n'))].slice(0,5);
- // As with the supplier-specific readers, combine PDF.js layout variants
- // before parsing so split headings, periods and line items remain available.
- const mergedLayout=[...new Set(rawLayouts.flatMap(layout=>layout.split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean)))].join('\n');
+ // Parse one merged evidence view so conflicting OCR alternatives cannot be
+ // ignored just because another individual layout looks complete.
+ const mergedLayout=mergePdfLayouts(rawLayouts);
  const matches=[];
- for(const layout of [mergedLayout,...rawLayouts]){
+ for(const layout of [mergedLayout]){
   const lines=layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   const headings=lines.map((l,i)=>({i,m:l.match(/^(?:Kostenoverzicht|Kostenspecificatie|Specificatie|Kosten)\s+(elektriciteit|stroom|gas)$/i)})).filter(x=>x.m);
   if(headings.length!==1)continue;
