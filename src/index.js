@@ -436,6 +436,8 @@ export function readBudgetPage(text) {
 
 export function extractMeterPeriodRanges(text) {
   if (typeof text !== "string" || !text.trim()) return [];
+  // Older extracted page text can contain literal escaped line breaks.
+  text=text.replaceAll(String.fromCharCode(92)+"n",String.fromCharCode(10));
   const validDate = value => {
     const [day,month,year] = value.split("-").map(Number);
     const date = new Date(Date.UTC(year,month-1,day));
