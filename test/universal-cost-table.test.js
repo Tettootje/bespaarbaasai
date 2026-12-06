@@ -209,7 +209,7 @@ test('supplier-independent average tariff tables accept usage suffixes and expos
   'Netbeheer (transport) 337 dagen € 1,04415 € 351,88',
   'Vaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00',
   'Totaal elektriciteit € 95,43'
- ].join('\\n');
+ ].join('\n');
  const e=readUniversalCostTable(electricity);
  assert.equal(e?.period,'05-09-2023 tot 07-08-2024');
  assert.equal(e?.pdf_cost_subtotal_eur,95.43);
@@ -226,7 +226,7 @@ test('supplier-independent average tariff tables accept usage suffixes and expos
   'Netbeheer (transport) 337 dagen € 0,47427 € 159,83',
   'Vaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00',
   'Totaal gas € 581,48'
- ].join('\\n');
+ ].join('\n');
  const g=readUniversalCostTable(gas);
  assert.equal(g?.period,'05-09-2023 tot 07-08-2024');
  assert.equal(g?.pdf_cost_subtotal_eur,581.48);
