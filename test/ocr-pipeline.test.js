@@ -150,3 +150,19 @@ test('electricity OCR supplements incomplete PDF evidence and skips complete pag
  assert.ok(pageTexts[0].includes(completeElectric));
  assert.equal(pageTexts[1],completeElectric);
 });
+
+
+test('focused electricity OCR replaces incomplete table rows and retains invoice period',async()=>{
+ const period='Periode 2 1-1-2025 tot 7-8-2025';
+ const pageTexts=[''];const calls=[];
+ const result=await recognizeMissingPages(['full'],pageTexts,{
+  createWorker:async()=>({recognize:async page=>{calls.push(page);return {data:{text:page==='full'?[period,partialElectric].join(String.fromCharCode(10)):completeElectric}}},terminate:async()=>{}}),
+  filterText:lines=>lines.join(String.fromCharCode(10)),cropForRetry:async()=> 'crop'
+ });
+ assert.deepEqual(calls,['full','crop']);
+ assert.equal(result.success,1);
+ assert.ok(pageTexts[0].includes(period));
+ assert.ok(pageTexts[0].includes(completeElectric));
+ assert.equal(needsElectricityOcr(pageTexts[0]),false);
+ assert.equal(pageTexts[0].split('Totaal elektriciteit').length,2);
+});
