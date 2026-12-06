@@ -282,3 +282,26 @@ test('simple universal table without a network line stays verified and leaves ne
  assert.equal(a.tax_reduction_eur,-600);
  assert.equal(a.network_costs_eur,null);
 });
+
+
+test('simple universal parser combines split periods and cost rows from PDF layouts',()=>{
+ const text=[
+  [
+   'Onbekende leverancier','Kostenoverzicht stroom','Periode:',
+   '01-01-2025 tot 01-01-2026','Omschrijving Bedrag incl. btw',
+   'Beursprijs € 180,00','Vastrecht € 60,00'
+  ].join('\n'),
+  [
+   'Energiebelasting € 100,00','Heffingskorting € -600,00',
+   'Totaal stroom € -260,00'
+  ].join('\n')
+ ].join('\n---PDF-LAYOUT---\n');
+ const p=readUniversalCostTable(text);
+ assert.equal(p?.period,'01-01-2025 tot 01-01-2026');
+ assert.equal(p?.pdf_cost_subtotal_eur,-260);
+ assert.equal(p?.cost_rows.length,4);
+ const a=reconcileCostRows({electricity_total_eur:-260,observations:[]},[p]);
+ assert.equal(a.electricity_supply_costs_eur,180);
+ assert.equal(a.network_costs_eur,null);
+ assert.equal(a.tax_reduction_eur,-600);
+});
