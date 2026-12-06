@@ -505,16 +505,18 @@ export function mergeSourceFields(pages) {
     };
     const validRanges=ranges.filter(r=>r&&typeof r.start==="string"&&typeof r.end==="string"&&Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>=toDate(r.start));
     if(validRanges.length) {
-      const ordered=validRanges.slice().sort((a,b)=>toDate(a.start)-toDate(b.start));
+      const uniqueRanges=[...new Map(validRanges.map(r=>[r.start+"|"+r.end,r])).values()];
+      const ordered=uniqueRanges.slice().sort((a,b)=>toDate(a.start)-toDate(b.start)||toDate(a.end)-toDate(b.end));
       const first=ordered[0].start;
       let last=ordered[0].end;
-      let gap=false;
+      let gap=false,overlap=false;
       for(const range of ordered.slice(1)){
         if(toDate(range.start)>toDate(last)+86400000){gap=true;break;}
+        if(toDate(range.start)<=toDate(last)){overlap=true;break;}
         if(toDate(range.end)>toDate(last))last=range.end;
       }
-      if(gap||validRanges.length!==ranges.length){
-        result.observations.push("Meterperioden zijn onvolledig of ongeldig; rekeningperiode niet afgeleid.");
+      if(gap||overlap||validRanges.length!==ranges.length){
+        result.observations.push("Meterperioden zijn onvolledig, overlappend of ongeldig; rekeningperiode niet afgeleid.");
       }else{
         result.billing_period=first+" tot "+last;
       }
