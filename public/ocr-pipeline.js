@@ -1,11 +1,12 @@
 export function needsGasOcr(value){
- const text=String(value||"");
- return /(?:^|\n)\s*=?\s*Totaal gas\b/im.test(text)&&/omschrijving|enkel|regiotoeslag/i.test(text)&&!completeDualVatGas(text);
+ const layouts=String(value||"").split("\n---PDF-LAYOUT---\n");
+ const candidates=layouts.filter(t=>/(?:^|\n)\s*=?\s*Totaal gas\b/im.test(t)&&/omschrijving|enkel|regiotoeslag/i.test(t));
+ return candidates.length>0&&!candidates.some(completeDualVatGas);
 }
 export function completeDualVatGas(value){
  const lines=String(value||"").split(/\r?\n/);
  const money=l=>[...l.matchAll(/€\s*[-−]?\s*\d[\d.]*,\d{2,6}/g)].length;
- return /bedrag\s+incl/i.test(value)&&lines.some(l=>/^\s*Enkel\b/i.test(l)&&money(l)===4)&&lines.some(l=>/^\s*[=]?\s*Totaal gas\b/i.test(l)&&money(l)===2)&&lines.filter(l=>/^\s*(?:Vaste leveringskosten|CO.{0,4}investeringsbijdrage|Regiotoeslag|Energiebelasting|[+]?\s*Netbeheerkosten)\b/i.test(l)).every(l=>money(l)===4);
+ return /bedrag\s+incl/i.test(value)&&lines.some(l=>/^\s*Enkel\b/i.test(l))&&lines.filter(l=>/^\s*Enkel\b/i.test(l)).every(l=>money(l)===4)&&lines.some(l=>/^\s*[=]?\s*Totaal gas\b/i.test(l)&&money(l)===2)&&lines.filter(l=>/^\s*(?:Vaste leveringskosten|CO.{0,4}investeringsbijdrage|Regiotoeslag|Energiebelasting|[+]?\s*Netbeheerkosten)\b/i.test(l)).every(l=>money(l)===4);
 }
 // Only retry electricity tables that explicitly advertise both VAT columns.
 export function needsElectricityOcr(value){
