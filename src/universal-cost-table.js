@@ -80,13 +80,21 @@ export function readUniversalCostTable(text){
   if(headings.length!==1)continue;
   const {i,m}=headings[0],commodity=m[1].toLowerCase()==='gas'?'gas':'electricity';
   const periodIndices=lines.map((line,index)=>/^Periode\b/i.test(line)&&index>i&&index<i+5?index:-1).filter(index=>index>=0);
-  if(periodIndices.length!==1)continue;
-  const periodIndex=periodIndices[0];
-  let periodText=lines[periodIndex].replace(/^Periode\s*:?\s*/i,'').trim();
-  let headerIndex=periodIndex+1;
-  if(!periodText){periodText=lines[headerIndex]||'';headerIndex++;}
-  else if(!normalizeInvoicePeriod(periodText)&&lines[headerIndex]&&normalizeInvoicePeriod(periodText+' '+lines[headerIndex])){
-   periodText+=' '+lines[headerIndex];headerIndex++;
+  if(periodIndices.length>1)continue;
+  let periodText,headerIndex;
+  if(periodIndices.length===1){
+   const periodIndex=periodIndices[0];
+   periodText=lines[periodIndex].replace(/^Periode\s*:?\s*/i,'').trim();
+   headerIndex=periodIndex+1;
+   if(!periodText){periodText=lines[headerIndex]||'';headerIndex++;}
+   else if(!normalizeInvoicePeriod(periodText)&&lines[headerIndex]&&normalizeInvoicePeriod(periodText+' '+lines[headerIndex])){
+    periodText+=' '+lines[headerIndex];headerIndex++;
+   }
+  }else{
+   // Some supplier-neutral layouts print the date range directly under the
+   // commodity heading without a "Periode" label.
+   periodText=lines[i+1]||'';
+   headerIndex=i+2;
   }
   const period=normalizeInvoicePeriod(periodText);
   if(!period||!/^Omschrijving\s+Bedrag\s+(?:incl\.?\s*btw|inclusief\s+btw)$/i.test(lines[headerIndex]||''))continue;
