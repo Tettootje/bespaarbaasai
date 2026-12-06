@@ -1,7 +1,7 @@
 import {invoiceChecks} from "../public/invoice-checks.js";
 import {readUniversalCostTable} from "./universal-cost-table.js";
 import {classifyInvoiceCost} from "./invoice-vocabulary.js";
-import {readDynamicSettlement} from './dynamic-settlement.js';
+import {readDynamicSettlement,readGeneralSettlement} from './dynamic-settlement.js';
 import {readDynamicElectricityTable} from './dynamic-electricity-table.js';
 import {readPeriodCostTable,readPeriodMeterData,sumCoveredElectricityMeters} from "./period-cost-table.js";
 import {readPeriodOverview,normalizeInvoicePeriod,verifiedOverview} from "./period-overview.js";
@@ -978,6 +978,8 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           const pageEvidence=body.pageTexts[0];
           const settlement=readDynamicSettlement(pageEvidence);
           if(settlement)return json({pageResult:JSON.stringify(applyPdfEvidence({...settlement,pdf_settlement_verified:true})),revision:"production-16"});
+          const generalSettlement=readGeneralSettlement(pageEvidence);
+          if(generalSettlement)return json({pageResult:JSON.stringify(applyPdfEvidence(generalSettlement)),revision:"production-18"});
           const overview=readPeriodOverview(pageEvidence);
           if(overview)return json({pageResult:JSON.stringify(applyPdfEvidence(overview)),revision:"production-13"});
           const periodMeterEvidence=readPeriodMeterData(pageEvidence);
