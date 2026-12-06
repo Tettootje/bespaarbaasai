@@ -418,9 +418,8 @@ function itemValue(data,key){return typeof data[key]==='number'&&Number.isFinite
 function renderAnalysis(data){
   data={...data};
   const num=value=>typeof value==="number"&&Number.isFinite(value)?value:null;
-  if(num(data.total_energy_costs_eur)===null && num(data.electricity_total_eur)!==null && num(data.gas_total_eur)!==null){
-    data.total_energy_costs_eur=Number((num(data.electricity_total_eur)+num(data.gas_total_eur)).toFixed(2));
-  }
+  // The backend reconciles totals. Never reconstruct a missing total in the UI:
+  // a null value may represent conflicting invoice evidence.
   const metrics=document.getElementById('metrics');metrics.replaceChildren();
   const values=[
     ['Leverancier',data.supplier||'Niet gevonden'],
