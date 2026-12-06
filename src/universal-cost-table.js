@@ -69,19 +69,34 @@ export function readUniversalCostTable(text){
  if(typeof text!=='string'||text.length>30000)return null;
  const average=readAverageCostTable(text);
  if(average)return average;
+ const rawLayouts=[...new Set(text.split('\n---PDF-LAYOUT---\n'))].slice(0,5);
+ // As with the supplier-specific readers, combine PDF.js layout variants
+ // before parsing so split headings, periods and line items remain available.
+ const mergedLayout=[...new Set(rawLayouts.flatMap(layout=>layout.split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean)))].join('\n');
  const matches=[];
- for(const layout of [...new Set(text.split('\n---PDF-LAYOUT---\n'))].slice(0,5)){
+ for(const layout of [mergedLayout,...rawLayouts]){
   const lines=layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   const headings=lines.map((l,i)=>({i,m:l.match(/^(?:Kostenoverzicht|Kostenspecificatie|Specificatie|Kosten)\s+(elektriciteit|stroom|gas)$/i)})).filter(x=>x.m);
   if(headings.length!==1)continue;
   const {i,m}=headings[0],commodity=m[1].toLowerCase()==='gas'?'gas':'electricity';
-  const period=normalizeInvoicePeriod((lines[i+1]||'').replace(/^Periode\s*:?\s*/i,''));
-  if(!period||!/^Omschrijving\s+Bedrag\s+incl\.?\s+btw$/i.test(lines[i+2]||''))continue;
-  const rows=[],seen=new Set();let total=null,bad=false;
+  const periodIndices=lines.map((line,index)=>/^Periode\b/i.test(line)&&index>i&&index<i+5?index:-1).filter(index=>index>=0);
+  if(periodIndices.length!==1)continue;
+  const periodIndex=periodIndices[0];
+  let periodText=lines[periodIndex].replace(/^Periode\s*:?\s*/i,'').trim();
+  let headerIndex=periodIndex+1;
+  if(!periodText){periodText=lines[headerIndex]||'';headerIndex++;}
+  else if(!normalizeInvoicePeriod(periodText)&&lines[headerIndex]&&normalizeInvoicePeriod(periodText+' '+lines[headerIndex])){
+   periodText+=' '+lines[headerIndex];headerIndex++;
+  }
+  const period=normalizeInvoicePeriod(periodText);
+  if(!period||!/^Omschrijving\s+Bedrag\s+(?:incl\.?\s*btw|inclusief\s+btw)$/i.test(lines[headerIndex]||''))continue;
+  const totals=lines.map((line,index)=>({line,index,match:line.match(/^Totaal\s+(elektriciteit|stroom|gas)\s+€\s*([-−]?\d+(?:\.\d{3})*,\d{2})$/i)})).filter(x=>x.match&&x.index>headerIndex);
+  if(totals.length!==1)continue;
+  const {index:totalIndex,match:t}=totals[0];
+  if((t[1].toLowerCase()==='gas')!==(commodity==='gas'))continue;
   const parse=s=>Number(s.replace(/\./g,'').replace(',','.').replace('−','-'));
-  for(const line of lines.slice(i+3)){
-   const t=line.match(/^Totaal\s+(elektriciteit|stroom|gas)\s+€\s*([-−]?\d+(?:\.\d{3})*,\d{2})$/i);
-   if(t){if((t[1].toLowerCase()==='gas')!==(commodity==='gas'))bad=true;total=parse(t[2]);break;}
+  const total=parse(t[2]),rows=[],seen=new Set();let bad=false;
+  for(const line of lines.slice(headerIndex+1,totalIndex)){
    const r=line.match(/^([^€\d][^€]*?)\s+€\s*([-−]?\d+(?:\.\d{3})*,\d{2})$/);
    if(!r){bad=true;break;}
    const label=r[1].trim(),amount=parse(r[2]),kind=classifyInvoiceCost({label,amount},commodity);
@@ -89,6 +104,9 @@ export function readUniversalCostTable(text){
    if(!kind||!Number.isFinite(amount)||seen.has(key)||(commodity==='gas'&&!['supply','network','tax','fixed'].includes(kind))||(kind==='reduction'&&amount>0)){bad=true;break;}
    seen.add(key);rows.push({commodity,kind,label,period,amount});
   }
+  // Network charges are not always printed in the same table. A table is
+  // accepted only when its visible, classified rows reconcile to its subtotal;
+  // missing categories are left unknown by the reconciliation layer.
   if(bad||!Number.isFinite(total)||!rows.some(r=>r.kind==='supply')||rows.reduce((n,r)=>n+Math.round(r.amount*100),0)!==Math.round(total*100))continue;
   matches.push({page_type:commodity+'_costs',period,cost_rows:rows,tariff_rows:[],pdf_cost_rows_verified:true,pdf_cost_subtotal_eur:total});
  }
