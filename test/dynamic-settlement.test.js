@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readDynamicSettlement,readGeneralSettlement} from '../src/dynamic-settlement.js';
-import worker from '../src/index.js';
+import worker,{mergeSourceFields} from '../src/index.js';
+import {readPeriodOverview} from '../src/period-overview.js';
 import {readFileSync} from 'node:fs';
 test('dynamic settlement accepts only matching costs, advances and balance',()=>{
  const source=[
@@ -166,4 +167,31 @@ test('browser PDF filter preserves Vandebron settlement evidence and Worker uses
  assert.equal(page.refund_or_amount_due_eur,907.64);
  assert.equal(page.settlement_direction,'refund');
  assert.equal(page.pdf_settlement_verified,true);
+});
+
+
+test('Vandebron financial summary and annual period overview merge into one verified invoice result',()=>{
+ const overview=readPeriodOverview([
+  'Meetperiodes elektriciteit en gas',
+  'Eindafrekening periode 7 augustus 2024 tot 7 augustus 2025',
+  'Periode Datum Reden Totaal incl.BTW',
+  '1 7-8-2024 tot 1-1-2025 Tariefwijziging € 209,43',
+  '2 1-1-2025 tot 7-8-2025 Beëindiging levering € 208,16',
+  '= Totaal elektriciteit € 417,59',
+  'Periode Datum Reden Totaal incl.BTW',
+  '1 7-8-2024 tot 1-1-2025 Tariefwijziging € 249,18',
+  '2 1-1-2025 tot 7-8-2025 Beëindiging levering € 465,59',
+  '= Totaal gas € 714,77'
+ ].join('\n'));
+ const settlement=readGeneralSettlement(vandebronSummary);
+ assert.ok(overview&&settlement);
+ const result=mergeSourceFields([overview,settlement]);
+ assert.equal(result.supplier,'Vandebron');
+ assert.equal(result.billing_period,'07-08-2024 tot 07-08-2025');
+ assert.equal(result.electricity_total_eur,417.59);
+ assert.equal(result.gas_total_eur,714.77);
+ assert.equal(result.total_energy_costs_eur,1132.36);
+ assert.equal(result.advances_paid_eur,2040);
+ assert.equal(result.refund_or_amount_due_eur,907.64);
+ assert.equal(result.settlement_direction,'refund');
 });
