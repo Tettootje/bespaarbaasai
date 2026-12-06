@@ -335,9 +335,9 @@ export function readBudgetMeterData(text){
   const layouts=[...new Set(text.split("\n---PDF-LAYOUT---\n"))];
   const lines=[...new Set(layouts.flatMap(layout=>layout.split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean)))];
   const layout=lines.join("\n");
-  if(!/\bBudget\s+Energie\b|budgetthuis\.nl\/energie/i.test(layout)||/^(?:Prijsplafond)$/im.test(layout))return null;
-  const isElectricity=lines.some(x=>/^Verbruik\s+Elektriciteit$/i.test(x))||lines.some(x=>/^Meterstanden\s+teruglevering\s+(?:normaal|dal)\b/i.test(x));
-  const isGas=lines.some(x=>/^Verbruik\s+Gas$/i.test(x));
+  if(!/\bBudget\s+(?:Energie|Thuis)\b|budgetthuis\.nl(?:\/energie)?/i.test(layout)||/^(?:Prijsplafond)$/im.test(layout))return null;
+  const isElectricity=lines.some(x=>/^(?:Verbruik|Specificatie)\s+Elektriciteit$/i.test(x))||lines.some(x=>/^Meterstanden\s+teruglevering\s+(?:normaal|dal)\b/i.test(x));
+  const isGas=lines.some(x=>/^(?:Verbruik|Specificatie)\s+Gas$/i.test(x));
   if(isElectricity===isGas)return null;
   const parseNumber=value=>{
     const normalized=String(value).replace(/\s/g,"").replace(/−/g,"-").replace(/\./g,"").replace(",",".");
