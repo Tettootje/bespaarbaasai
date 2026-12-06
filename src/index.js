@@ -446,9 +446,10 @@ export function extractMeterPeriodRanges(text) {
   const headings=[...text.matchAll(/^[ \t]*(?:(?:Meterstanden(?: en verbruiken)?|Verbruiksoverzicht|Specificatie)[ \t]+)?(elektriciteit|stroom|gas)(?:[ \t]+en[ \t]+(?:elektriciteit|stroom|gas))?[ \t]*:?[ \t]*$/gim)];
   const types=new Set(headings.filter(h=>!/\ben\b/i.test(h[0].replace(/Meterstanden en verbruiken/i,""))).map(h=>/^gas$/i.test(h[1])?"gas":"electricity"));
   const mixed=types.size>1;
-  return [...text.matchAll(/Startdatum\s+(\d{2}-\d{2}-\d{4})(?:(?!Startdatum)[\s\S]){0,240}?Einddatum\s+(\d{2}-\d{2}-\d{4})/gi)]
+  return [...text.matchAll(/\bStartdatum\s*:?\s*(\d{1,2}[-./]\d{1,2}[-./]\d{4})(?!\d)(?:(?!\bStartdatum)[\s\S]){0,240}?\bEinddatum\s*:?\s*(\d{1,2}[-./]\d{1,2}[-./]\d{4})(?!\d)/gi)]
     .map(match=>{
-      const range={start:match[1],end:match[2]};
+      const canonical=value=>value.split(/[-./]/).map((part,i)=>i<2?part.padStart(2,"0"):part).join("-");
+      const range={start:canonical(match[1]),end:canonical(match[2])};
       if(mixed){
         const heading=headings.filter(h=>h.index<match.index).at(-1);
         const crossed=headings.some(h=>h.index>match.index&&h.index<match.index+match[0].length);
