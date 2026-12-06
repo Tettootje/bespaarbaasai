@@ -305,3 +305,12 @@ test('simple universal parser combines split periods and cost rows from PDF layo
  assert.equal(a.network_costs_eur,null);
  assert.equal(a.tax_reduction_eur,-600);
 });
+
+
+test('universal parser rejects a conflicting partial PDF layout even if another layout is complete',()=>{
+ const conflicting=[
+  'Kostenoverzicht stroom','Periode: 01-01-2025 tot 01-01-2026',
+  'Omschrijving Bedrag incl. btw','Beursprijs € 181,00'
+ ].join('\n');
+ assert.equal(readUniversalCostTable(bill+'\n---PDF-LAYOUT---\n'+conflicting),null);
+});
