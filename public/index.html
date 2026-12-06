@@ -232,9 +232,9 @@ function filterPdfEvidence(lines){
     /^(?:(?:Jan|Feb|Mrt|Apr|Mei|Jun|Jul|Aug|Sep|Okt|Nov|Dec)\s+\d{4}\s+€\s*[\d.]+,\d{2}\s*){1,3}$/i.test(x) ||
     /^Werkelijk verbruik\s+Enkel\s+[\d.]+\s+kWh\s+Enkel\s+[\d.]+\s+m³$/i.test(x) ||
     /^Gas\s+[\d.]+\s+[\d.]+\s+[\d.]+\s*m³(?:\s+[\d.,]+)?$/i.test(x) ||
-    /^(?:Kostenoverzicht|Kostenspecificatie|Specificatie|Kosten)\s+(?:elektriciteit|stroom|gas)$/i.test(x) ||
+    /^(?:Kostenoverzicht|Kostenspecificatie|Specificatie|Kosten|Kostenopbouw|Kostendetails)\s+(?:elektriciteit|stroom|gas)$/i.test(x) ||
     /^(?:Periode\s*:?\s*)?\d{1,2}-\d{1,2}-\d{4}\s+tot\s+\d{1,2}-\d{1,2}-\d{4}$/i.test(x) ||
-    /^Omschrijving\s+Bedrag\s+incl\.?\s+btw$/i.test(x) ||
+    /^(?:Omschrijving|Kostenpost)\s+(?:Bedrag|Kosten)\s+(?:incl\.?|inclusief)\s+btw$/i.test(x) ||
     /^(?:Netwerktarief|Capaciteitstarief|Vastrecht|Abonnementskosten levering|Beursprijs|Inkoopvergoeding|Teruggave energiebelasting|Heffingskorting|Terugleververgoeding|Leveringstarief|Leveringskosten|Energiebelasting|Vaste leveringskosten|Netbeheerkosten|Terugleverkosten|Vermindering energiebelasting|Totaal stroom|Totaal gas|Totaal elektriciteit)\s+(?:[-−]\s*)?(?:€|EUR)\s*(?:[-−]\s*)?(?:\d{1,3}(?:[.\u00a0\u202f ]\d{3})+|\d+),\d{2}(?:\s*[-−])?$/i.test(x) ||
     /^(?:(?:Je|Uw) )?nieuw(?:e)? (?:termijnbedrag|voorschotbedrag)(?: per maand)?\s*:?\s*€\s*(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}(?:\s+per maand)?$/i.test(x) ||
     /^(?:(?:Je|Uw) )nieuw(?:e)? termijnbedrag\s*$/i.test(x) ||
@@ -668,7 +668,7 @@ analyzeButton.addEventListener('click',async()=>{
         const text=typeof pageTexts[i]==='string'?pageTexts[i]:'';
         const rows=Array.isArray(data.cost_rows)?data.cost_rows:[];
         const classifiedCost=['electricity_costs','gas_costs'].includes(data.page_type);
-        const heading=/(?:^|\n)(?:Kostenoverzicht|Kostenspecificatie|Specificatie|Kosten|Verbruiksoverzicht)\s+(?:elektriciteit|stroom|gas)\b/i.test(text);
+        const heading=/(?:^|\n)(?:Kostenoverzicht|Kostenspecificatie|Specificatie|Kosten|Kostenopbouw|Kostendetails|Verbruiksoverzicht)\s+(?:elektriciteit|stroom|gas)\b/i.test(text);
         const total=/(?:^|\n)(?:Subtotaal|Totaal|Totale verbruikskosten)\s+(?:elektriciteit|stroom|gas)\b[^\n]*€/i.test(text);
         const column=/(?:^|\n)(?:Omschrijving[^\n]*Bedrag|Kosten\s*\(\s*\d+\s*\/\s*\d+\s*\)|kWh\s+Tarief\s+Bedrag)/i.test(text);
         if(data.pdf_cost_rows_verified!==true&&(classifiedCost||(!['summary','meter_readings','advances'].includes(data.page_type)&&heading&&total&&column))){
