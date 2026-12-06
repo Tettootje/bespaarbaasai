@@ -512,7 +512,7 @@ export function mergeSourceFields(pages) {
       let gap=false,overlap=false;
       for(const range of ordered.slice(1)){
         if(toDate(range.start)>toDate(last)+86400000){gap=true;break;}
-        if(toDate(range.start)<=toDate(last)){overlap=true;break;}
+        if(toDate(range.start)<toDate(last)){overlap=true;break;}
         if(toDate(range.end)>toDate(last))last=range.end;
       }
       if(gap||overlap||validRanges.length!==ranges.length){
