@@ -140,6 +140,6 @@ test('page text evidence requires matching page count and bounded plain text',()
  assert.equal(validatePageTextEvidence([null],1),false);
  assert.equal(validatePageTextEvidence(['x'.repeat(100001)],1),false);
  assert.equal(validatePageTextEvidence(['x'.repeat(250000),'y'.repeat(250001)],2),false);
- assert.equal(validatePageTextEvidence(['safe\\u0000unsafe'],1),false);
- assert.equal(validatePageTextEvidence(['line one\\nline two\\tcolumn'],1),true);
+ assert.equal(validatePageTextEvidence(['safe'+String.fromCharCode(0)+'unsafe'],1),false);
+ assert.equal(validatePageTextEvidence(['line one'+String.fromCharCode(10)+'line two'+String.fromCharCode(9)+'column'],1),true);
 });
