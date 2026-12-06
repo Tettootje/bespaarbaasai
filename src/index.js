@@ -462,22 +462,26 @@ export function readBudgetPage(text) {
   const lines=[...new Set(layouts.flatMap(layout=>layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)))];
   const mergedLayout=lines.join("\n");
   for(const layout of [mergedLayout]){
-    const hasBudgetBrand=/\bBudget\s+Energie\b|budgetthuis\.nl\/energie/i.test(layout);
+    const hasBudgetBrand=/\bBudget\s+(?:Energie|Thuis)\b|budgetthuis\.nl(?:\/energie)?/i.test(layout);
     const hasBudgetLayout=/^Netbeheer\s*\(transport\)/im.test(layout)&&/^Vaste leveringskosten\b/im.test(layout)&&/^Totaal\s+(?:elektriciteit|gas)\s*€/im.test(layout);
     const hasBudgetSummary=/^(?:EINDNOTA|Overzicht)$/im.test(layout)&&/^In mindering gebrachte termijnbedragen\b/im.test(layout);
     if(!hasBudgetBrand&&!hasBudgetLayout&&!hasBudgetSummary)return null;
-    const supplier=hasBudgetBrand?"Budget Energie":null;
+    const supplier=hasBudgetBrand?(/Budget\s+Thuis\b/i.test(layout)?"Budget Thuis":"Budget Energie"):null;
     const money=line=>[...String(line||"").matchAll(/€\s*([−-]?\s*[\d.]+,\d{2,6})(?!\d)/g)].map(m=>Number(m[1].replace(/\s/g,"").replace(/−/g,"-").replace(/\./g,"").replace(",",".")));
     const num=x=>Number(x.replace(/\./g,"").replace(",",".").replace(/−/g,"-"));
     const find=regex=>lines.find(x=>regex.test(x));
     const one=regex=>{const matches=lines.filter(x=>regex.test(x)).map(money);if(!matches.length||matches.some(a=>a.length!==1||!Number.isFinite(a[0])))return null;const values=[...new Set(matches.map(a=>a[0]))];return values.length===1?values[0]:null};
     if(lines.some(x=>/^(?:EINDNOTA|Overzicht)$/i.test(x))){
-      const electricity=one(/^Leveringskosten elektriciteit\b/i),gas=one(/^Leveringskosten gas\b/i);
+      const electricity=one(/^(?:Leveringskosten|Totale kosten) elektriciteit\b/i),gas=one(/^(?:Leveringskosten|Totale kosten) gas\b/i);
       const de=one(/^Korting prijsplafond elektriciteit\b/i),dg=one(/^Korting prijsplafond gas\b/i);
+      const budgetDiscount=one(/^Budget korting\b/i);
       const refund=one(/^Totaal door u te ontvangen\b/i),due=one(/^Totaal door u te betalen\b/i);
       const advances=one(/^In mindering gebrachte termijnbedragen\b/i);
       if(electricity===null||gas===null||advances===null||(refund===null)===(due===null))continue;
-      results.push({page_type:"summary",supplier,electricity_total_eur:electricity,gas_total_eur:gas,advances_paid_eur:Math.abs(advances),discount_eur:de!==null&&dg!==null?Math.abs(de)+Math.abs(dg):null,refund_or_amount_due_eur:Math.abs(refund??due),settlement_direction:refund!==null?"refund":"due"});continue;
+      const discount=budgetDiscount!==null?Math.abs(budgetDiscount):de!==null&&dg!==null?Math.abs(de)+Math.abs(dg):null;
+      const balance=Math.round((Math.abs(advances)+(discount??0)-electricity-gas)*100);
+      if(discount!==null&&((refund!==null&&balance!==Math.round(Math.abs(refund)*100))||(due!==null&&-balance!==Math.round(Math.abs(due)*100))))continue;
+      results.push({page_type:"summary",supplier,electricity_total_eur:electricity,gas_total_eur:gas,advances_paid_eur:Math.abs(advances),discount_eur:discount,refund_or_amount_due_eur:Math.abs(refund??due),settlement_direction:refund!==null?"refund":"due"});continue;
     }
     const commodity=lines.some(x=>/^Verbruik Elektriciteit$/i.test(x))||lines.some(x=>/^Elektriciteit enkel tarief\b/i.test(x))?"electricity":lines.some(x=>/^Verbruik Gas$/i.test(x))||lines.some(x=>/^Gastarief\b/i.test(x))?"gas":null;
     if(!commodity)continue;
