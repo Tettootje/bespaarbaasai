@@ -246,3 +246,42 @@ test('Budget Thuis browser PDF filtering retains current meter-replacement cost 
   assert.ok(parsed,'filtered actual Budget cost page must remain machine-readable');
  }
 });
+
+
+test('actual Budget Thuis EINDNOTA summary is parsed and its refund reconciles',()=>{
+ const summary=page([
+  'EINDNOTA',
+  'Totale kosten elektriciteit € 451,31',
+  'Totale kosten gas € 813,48',
+  'In mindering gebrachte termijnbedragen € -2.210,00',
+  'Budget korting € -200,00',
+  'Totaal door u te ontvangen € 1.145,21',
+  'Budget Thuis B.V.',
+  'www.budgetthuis.nl'
+ ].join('\n'));
+ assert.ok(summary);
+ assert.equal(summary.supplier,'Budget Thuis');
+ assert.equal(summary.electricity_total_eur,451.31);
+ assert.equal(summary.gas_total_eur,813.48);
+ assert.equal(summary.advances_paid_eur,2210);
+ assert.equal(summary.discount_eur,200);
+ assert.equal(summary.refund_or_amount_due_eur,1145.21);
+ assert.equal(summary.settlement_direction,'refund');
+ const merged=mergeSourceFields([summary]);
+ assert.equal(merged.total_energy_costs_eur,1264.79);
+ assert.equal(merged.refund_or_amount_due_eur,1145.21);
+});
+
+test('Budget Thuis summary rejects a refund that does not match the visible totals',()=>{
+ const summary=page([
+  'EINDNOTA',
+  'Totale kosten elektriciteit € 451,31',
+  'Totale kosten gas € 813,48',
+  'In mindering gebrachte termijnbedragen € -2.210,00',
+  'Budget korting € -200,00',
+  'Totaal door u te ontvangen € 1.145,22',
+  'Budget Thuis B.V.',
+  'www.budgetthuis.nl'
+ ].join('\n'));
+ assert.equal(summary,null);
+});
