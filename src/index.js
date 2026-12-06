@@ -207,16 +207,29 @@ export function combineRetryFields(original,retry,kind){
    ["billing_period","period"].includes(field)?typeof value==="string"&&value.trim()!=="":
    field==="settlement_direction"?["refund","due"].includes(value):
    typeof value==="number"&&Number.isFinite(value);
-  if(valid){result[field]=value;found=true;}
+  if(valid){
+   const previous=result[field];
+   const existing=field==="meter_period_ranges"?Array.isArray(previous)&&previous.length>0:
+    ["billing_period","period","settlement_direction"].includes(field)?typeof previous==="string"&&previous.trim()!=="":
+    typeof previous==="number"&&Number.isFinite(previous);
+   const normalizeRanges=v=>JSON.stringify([...new Set(v.map(r=>JSON.stringify([r?.start,r?.end,r?.commodity||null])))].sort());
+   const same=!existing|| (field==="meter_period_ranges"?normalizeRanges(previous)===normalizeRanges(value):
+    ["billing_period","period"].includes(field)?(normalizeInvoicePeriod(previous)||previous)===(normalizeInvoicePeriod(value)||value):previous===value);
+   if(!same){
+    result.retry_conflict_fields=[...new Set([...(Array.isArray(result.retry_conflict_fields)?result.retry_conflict_fields:[]),field])];
+    result[field]=null;
+   }else if(!result.retry_conflict_fields?.includes(field))result[field]=value;
+   found=true;
+  }
  }
  if(!found)return original;
- if(kind==="meter"&&(Array.isArray(retry.meter_period_ranges)&&retry.meter_period_ranges.length)){
+ if(kind==="meter"&&(Array.isArray(result.meter_period_ranges)&&result.meter_period_ranges.length)&&!result.retry_conflict_fields?.some(f=>["meter_period_ranges","billing_period","period"].includes(f))){
   if(original.page_type!=="summary")result.page_type="meter_readings";
-  const target=normalizeInvoicePeriod(retry.billing_period||original.billing_period||retry.period||original.period);
+  const target=normalizeInvoicePeriod(result.billing_period||result.period);
   const targetParts=target?.split(" tot ")||[];
   const toDate=value=>{const m=String(value||"").match(/^(\d{2})-(\d{2})-(\d{4})$/);if(!m)return NaN;const [,d,mo,y]=m.map(Number);const t=Date.UTC(y,mo-1,d),dt=new Date(t);return dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d?t:NaN;};
-  const ranges=retry.meter_period_ranges.map(r=>({start:r?.start,end:r?.end})).filter(r=>Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>=toDate(r.start)).sort((a,b)=>toDate(a.start)-toDate(b.start));
-  const covers=targetParts.length===2&&ranges.length>0&&toDate(ranges[0].start)===toDate(targetParts[0])&&toDate(ranges.at(-1).end)===toDate(targetParts[1])&&ranges.every((r,i)=>i===0||toDate(r.start)===toDate(ranges[i-1].end));
+  const ranges=result.meter_period_ranges.map(r=>({start:r?.start,end:r?.end})).filter(r=>Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>=toDate(r.start)).sort((a,b)=>toDate(a.start)-toDate(b.start));
+  const covers=targetParts.length===2&&ranges.length===result.meter_period_ranges.length&&ranges.length>0&&toDate(ranges[0].start)===toDate(targetParts[0])&&toDate(ranges.at(-1).end)===toDate(targetParts[1])&&ranges.every((r,i)=>i===0||toDate(r.start)===toDate(ranges[i-1].end));
   if(covers){
    const meterFields=["electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3"].filter(field=>typeof result[field]==="number"&&Number.isFinite(result[field]));
    result.annual_total_fields=[...new Set([...(Array.isArray(original.annual_total_fields)?original.annual_total_fields:[]),...meterFields])];
@@ -465,6 +478,12 @@ export function mergeSourceFields(pages) {
     // Explicit, deduplicated PDF evidence outranks conflicting page-level AI guesses.
     if(field==="advances_paid_eur"&&pdfAdvanceValues.length===1){result[field]=pdfAdvanceValues[0];continue;}
     if(overview&&["electricity_total_eur","gas_total_eur","total_energy_costs_eur"].includes(field)){result[field]=overview[field];continue;}
+    if(pages.some(p=>Array.isArray(p?.retry_conflict_fields)&&p.retry_conflict_fields.includes(field))){
+      result[field]=null;
+      result.observations.push("Tegenstrijdige bronwaarden voor "+field+".");
+      result.missing_data.push(field);
+      continue;
+    }
     const valid = v => ["supplier","settlement_direction"].includes(field) ? typeof v === "string" && v.trim() !== "" : typeof v === "number" && Number.isFinite(v);
     const explicit = pages.filter(p=>p && (p.page_type==="summary" || (Array.isArray(p.annual_total_fields) && p.annual_total_fields.includes(field))) && valid(p[field]));
     const candidates = explicit.length ? explicit : field==="supplier" ? pages.filter(p=>p && valid(p[field])) : [];
@@ -496,7 +515,9 @@ export function mergeSourceFields(pages) {
   if(result.advances_paid_eur===null&&!result.missing_data.includes("advances_paid_eur"))result.missing_data.push("advances_paid_eur");
   result.billing_period=null;
   const summaryPeriods=overview?[normalizeInvoicePeriod(overview.billing_period)]:[...new Set(pages.filter(p=>p?.page_type==="summary" && typeof p.billing_period==="string" && p.billing_period.trim()).map(p=>normalizeInvoicePeriod(p.billing_period)).filter(Boolean))];
-  if(summaryPeriods.length===1) {
+  if(pages.some(p=>p?.retry_conflict_fields?.some?.(f=>["billing_period","period","meter_period_ranges"].includes(f)))){
+    result.observations.push("Tegenstrijdige bronwaarden voor billing_period.");
+  } else if(summaryPeriods.length===1) {
     result.billing_period=summaryPeriods[0];
   } else if(summaryPeriods.length>1) {
     result.billing_period=null;
@@ -722,7 +743,7 @@ export function validateAnalysis(a) {
   // Recalculate only derived net usage. Never overwrite amounts read from the invoice.
   if (numeric(a.electricity_import_kwh) && numeric(a.electricity_feed_in_kwh)) {
     const expected = Math.round((a.electricity_import_kwh - a.electricity_feed_in_kwh) * 1000) / 1000;
-    if (!numeric(a.electricity_net_kwh)) {
+    if (!numeric(a.electricity_net_kwh) && !notes.some(n=>n==="Tegenstrijdige bronwaarden voor electricity_net_kwh.")) {
       a.electricity_net_kwh = expected;
       note("Netto stroomverbruik berekend uit afname min teruglevering.");
     } else if (Math.abs(expected - a.electricity_net_kwh) > 1) {
