@@ -42,3 +42,13 @@ test("negative PDF feed-in credit is deducted as a credit, not added as a cost",
  const rows=invoiceChecks(credit);
  for(const id of ["meter","total","breakdown","settlement"])assert.equal(status(rows,id),"consistent",id);
 });
+
+test("Pure Energie no-export invoice reconciles without filling absent feed-in fields",()=>{
+ const a={electricity_only_invoice:true,electricity_import_kwh:1107,electricity_feed_in_kwh:0,electricity_net_kwh:1107,electricity_total_eur:178.22,total_energy_costs_eur:178.22,electricity_supply_costs_eur:162.87,fixed_electricity_costs_eur:72.63,network_costs_eur:430.18,electricity_tax_eur:144.60,tax_reduction_eur:-632.06,feed_in_costs_eur:null,feed_in_credit_eur:null};
+ assert.equal(status(invoiceChecks(a),"breakdown"),"consistent");
+ assert.equal(a.feed_in_costs_eur,null);
+ assert.equal(a.feed_in_credit_eur,null);
+ assert.equal(status(invoiceChecks({...a,electricity_total_eur:179.22}),"breakdown"),"unknown");
+ assert.equal(status(invoiceChecks({...a,electricity_feed_in_kwh:10,electricity_net_kwh:1097}),"breakdown"),"unknown");
+ assert.equal(status(invoiceChecks({...a,network_costs_eur:null}),"breakdown"),"unknown");
+});
