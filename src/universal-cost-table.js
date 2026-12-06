@@ -9,11 +9,11 @@ export function readUniversalCostTable(text){
  const matches=[];
  for(const layout of [...new Set(text.split('\n---PDF-LAYOUT---\n'))].slice(0,5)){
   const lines=layout.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-  const headings=lines.map((l,i)=>({i,m:l.match(/^(?:Kostenoverzicht|Kostenspecificatie|Specificatie|Kosten)\s+(elektriciteit|stroom|gas)$/i)})).filter(x=>x.m);
+  const headings=lines.map((l,i)=>({i,m:l.match(/^(?:Kostenoverzicht|Kostenspecificatie|Specificatie|Kosten|Kostenopbouw|Kostendetails)\s+(elektriciteit|stroom|gas)$/i)})).filter(x=>x.m);
   if(headings.length!==1)continue;
   const {i,m}=headings[0],commodity=m[1].toLowerCase()==='gas'?'gas':'electricity';
   const period=normalizeInvoicePeriod((lines[i+1]||'').replace(/^Periode\s*:?\s*/i,''));
-  if(!period||!/^Omschrijving\s+Bedrag\s+incl\.?\s+btw$/i.test(lines[i+2]||''))continue;
+  if(!period||!/^(?:Omschrijving|Kostenpost)\s+(?:Bedrag|Kosten)\s+(?:incl\.?|inclusief)\s+btw$/i.test(lines[i+2]||''))continue;
   const rows=[],seen=new Set();let total=null,bad=false;
   // One explicit euro amount, with Dutch decimal notation and at most one sign.
   const readMoney=line=>{
