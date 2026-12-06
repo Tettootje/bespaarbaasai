@@ -271,6 +271,8 @@ function filterPdfEvidence(lines){
     /^Overzicht\s*$/i.test(x) ||
     /^(?:Leveringskosten elektriciteit|Leveringskosten gas|In mindering gebrachte termijnbedragen)\s+€\s*[-−]?\s*[\d.]+,\d{2}$/i.test(x) ||
     /^Budget Energie\s*$/i.test(x) ||
+    /^Budget Thuis B\.V\.(?:\s|$).*$/i.test(x) ||
+    /^www\.budgetthuis\.nl\s*$/i.test(x) ||
     /^Budget Energie\b.*Reguliersdwarsstraat\b/i.test(x) ||
     /^www\.budgetthuis\.nl\/energie\b/i.test(x) ||
     /^Verbruik\s+(?:Elektriciteit|Gas)\b.*$/i.test(x) ||
