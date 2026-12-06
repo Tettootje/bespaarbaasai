@@ -156,4 +156,9 @@ test('browser PDF filter preserves distributor D meter status and negative subpe
  assert.equal(parsed?.electricity_import_kwh,3656);
  assert.equal(parsed?.electricity_feed_in_kwh,2891);
  assert.equal(parsed?.electricity_net_kwh,765);
+ const gasFiltered=filter(currentBudgetGas.split('\n'));
+ assert.ok(gasFiltered.includes('Specificatie Gas'));
+ assert.ok(gasFiltered.includes('Budget Thuis B.V.'));
+ const gasParsed=readBudgetMeterData(gasFiltered);
+ assert.equal(gasParsed?.gas_m3,435.31);
 });
