@@ -37,3 +37,15 @@ test('universal table accepts explicit EUR amounts and alternative negative sign
  const large=bill.replace('€ 180,00','€ 1 180,00').replace('€ 130,00','€ 1 130,00');
  assert.equal(readUniversalCostTable(large)?.pdf_cost_subtotal_eur,1130);
 });
+
+
+test('alternate explicit euro formats survive browser filtering and verified table parsing',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ const variant=bill.replaceAll('€','EUR').replace('EUR -600,00','- EUR 600,00').replace('EUR 180,00','EUR 1 180,00').replace('EUR 130,00','EUR 1 130,00');
+ const page=readUniversalCostTable(filter(variant.split(String.fromCharCode(10))));
+ assert.equal(page?.pdf_cost_subtotal_eur,1130);
+ assert.equal(page.cost_rows.find(r=>r.kind==='reduction').amount,-600);
+ const invalid=variant.replace('- EUR 600,00','- EUR -600,00');
+ assert.equal(readUniversalCostTable(filter(invalid.split(String.fromCharCode(10)))),null);
+});
