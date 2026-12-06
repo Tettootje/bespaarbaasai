@@ -588,3 +588,15 @@ test("mixed combined meter headings and unlabelled sections stay unclassified",(
  assert.deepEqual(unlabelled,[{start:"01-01-2024",end:"31-12-2024"}]);
  assert.deepEqual(extractMeterPeriodRanges("Meterstanden gas\nStartdatum 31-12-2024 Einddatum 01-01-2024"),[]);
 });
+
+
+test("frontend never reconstructs an unknown invoice total from component totals",()=>{
+ const html=readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
+ const start=html.indexOf("function renderAnalysis(data)");
+ const end=html.indexOf("const metrics=",start);
+ assert.ok(start>=0&&end>start);
+ const prepare=Function("data",html.slice(start+"function renderAnalysis(data){".length,end)+";return data;");
+ const a=prepare({total_energy_costs_eur:null,electricity_total_eur:100,gas_total_eur:200,observations:["Tegenstrijdige bronwaarden voor total_energy_costs_eur."]});
+ assert.equal(a.total_energy_costs_eur,null);
+ assert.equal(prepare({total_energy_costs_eur:300}).total_energy_costs_eur,300);
+});
