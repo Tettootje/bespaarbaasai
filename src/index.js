@@ -328,6 +328,49 @@ export function extractVerifiedCostRows(text, tariffsOnly=false) {
 }
 
 
+// Read Budget Energie meter evidence independently of the cost table. This keeps
+// explicit meter values available even when a page's cost rows need AI fallback.
+export function readBudgetMeterData(text){
+  if(typeof text!=="string"||text.length>30000)return null;
+  const layouts=[...new Set(text.split("\n---PDF-LAYOUT---\n"))];
+  const lines=[...new Set(layouts.flatMap(layout=>layout.split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean)))];
+  const layout=lines.join("\n");
+  if(!/\bBudget\s+Energie\b|budgetthuis\.nl\/energie/i.test(layout)||/^(?:Prijsplafond)$/im.test(layout))return null;
+  const isElectricity=lines.some(x=>/^Verbruik\s+Elektriciteit$/i.test(x))||lines.some(x=>/^Meterstanden\s+teruglevering\s+(?:normaal|dal)\b/i.test(x));
+  const isGas=lines.some(x=>/^Verbruik\s+Gas$/i.test(x));
+  if(isElectricity===isGas)return null;
+  const ranges=extractMeterPeriodRanges(layout);
+  const periods=[...new Set(ranges.map(x=>x.start+" tot "+x.end))];
+  if(periods.length!==1)return null;
+  const parseNumber=value=>{
+    const normalized=String(value).replace(/\s/g,"").replace(/−/g,"-").replace(/\./g,"").replace(",",".");
+    const number=Number(normalized);
+    return Number.isFinite(number)?number:null;
+  };
+  const totalLines=lines.map(x=>x.match(/^Totaal verbruik\s*\*?\s*([-−]?[\d.,]+)$/i)).filter(Boolean);
+  const totalValues=[...new Set(totalLines.map(m=>parseNumber(m[1])).filter(Number.isFinite))];
+  if(totalValues.length!==1||totalValues[0]<0)return null;
+  const meterRows=lines.map(x=>({
+    line:x,
+    match:x.match(/^Meterstanden(?:\s+(?:(?:teruglevering\s+)?(?:normaal|dal)))?\s+([\d.]+)\s*\(([KMNSC])\)\s+([\d.]+)\s*\(([KMNSC])\)\s+([-−]?[\d.,]+)$/i)
+  })).filter(x=>x.match);
+  if(!meterRows.length)return null;
+  if(isGas){
+    return {page_type:"meter_readings",period:periods[0],meter_period_ranges:ranges,gas_m3:totalValues[0],annual_total_fields:["gas_m3"],pdf_has_gas_evidence:true,pdf_meter_data_verified:true};
+  }
+  const imports=meterRows.filter(x=>!/^Meterstanden\s+teruglevering\b/i.test(x.line));
+  const feeds=meterRows.filter(x=>/^Meterstanden\s+teruglevering\b/i.test(x.line));
+  if(!imports.length||!feeds.length)return null;
+  const importValues=imports.map(x=>parseNumber(x.match[5]));
+  const feedValues=feeds.map(x=>parseNumber(x.match[5]));
+  if(importValues.some(x=>x===null||x<0)||feedValues.some(x=>x===null))return null;
+  const imported=importValues.reduce((a,b)=>a+b,0);
+  const fed=feedValues.reduce((a,b)=>a+Math.abs(b),0);
+  const net=imported-fed;
+  if(net<0||Math.abs(net-totalValues[0])>0.01)return null;
+  return {page_type:"meter_readings",period:periods[0],meter_period_ranges:ranges,electricity_import_kwh:imported,electricity_feed_in_kwh:fed,electricity_net_kwh:net,annual_total_fields:["electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh"],pdf_has_electricity_evidence:true,pdf_meter_data_verified:true};
+}
+
 export function readBudgetPage(text) {
   if(typeof text!=="string"||text.length>30000)return null;
   const results=[];
@@ -464,7 +507,7 @@ export function mergeSourceFields(pages) {
   const newAdvances=[...new Set(pages.flatMap(p=>Array.isArray(p?.pdf_new_monthly_advances)?p.pdf_new_monthly_advances.filter(n=>Number.isFinite(n)&&n>=0&&n<=100000):[]))];
   result.new_monthly_advance_eur=newAdvances.length===1?newAdvances[0]:null;
   if(newAdvances.length>1)result.observations.push("Tegenstrijdige nieuwe termijnbedragen; controleer de factuur.");
-  const hasElectricityEvidence=pages.some(p=>p?.pdf_has_electricity_evidence===true||p?.page_type==="electricity_costs"||p?.cost_rows?.some?.(r=>r?.commodity==="electricity"));
+  const hasElectricityEvidence=pages.some(p=>p?.pdf_has_electricity_evidence===true||p?.page_type==="electricity_costs"||Number.isFinite(p?.electricity_import_kwh)||p?.cost_rows?.some?.(r=>r?.commodity==="electricity"));
   const hasGasEvidence=pages.some(p=>p?.pdf_has_gas_evidence===true||p?.page_type==="gas_costs"||Number.isFinite(p?.gas_m3)||Number.isFinite(p?.gas_total_eur)||p?.cost_rows?.some?.(r=>r?.commodity==="gas")||p?.tariff_rows?.some?.(r=>r?.commodity==="gas"));
   result.electricity_only_invoice=hasElectricityEvidence&&!hasGasEvidence&&
     Number.isFinite(result.electricity_total_eur)&&Number.isFinite(result.total_energy_costs_eur)&&
@@ -857,6 +900,8 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           if(periodTable)return json({pageResult:JSON.stringify(applyPdfEvidence(periodTable)),revision:"production-14"});
           const budget=readBudgetPage(pageEvidence);
           if(budget)return json({pageResult:JSON.stringify(applyPdfEvidence(budget)),revision:"production-12"});
+          const budgetMeters=readBudgetMeterData(pageEvidence);
+          if(budgetMeters)return json({pageResult:JSON.stringify(applyPdfEvidence(budgetMeters)),revision:"production-17"});
           const verified=extractVerifiedCostRows(pageEvidence)||readUniversalCostTable(pageEvidence);
           if(verified) return json({pageResult:JSON.stringify(applyPdfEvidence(verified)),revision:"production-12"});
           const meterRanges=extractMeterPeriodRanges(pageEvidence);
@@ -903,6 +948,8 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           // Deterministic parser must run for EVERY page, not only the first-page fast path.
           const budgetPage=pageText?readBudgetPage(pageText):null;
           if(budgetPage)return json({pageResult:JSON.stringify(applyPdfEvidence(budgetPage)),revision:"production-12"});
+          const budgetMeters=pageText?readBudgetMeterData(pageText):null;
+          if(budgetMeters){for(const field of budgetMeters.annual_total_fields||[])parsed[field]=budgetMeters[field];parsed.annual_total_fields=[...new Set([...(Array.isArray(parsed.annual_total_fields)?parsed.annual_total_fields:[]),...(budgetMeters.annual_total_fields||[])])];if(budgetMeters.pdf_has_electricity_evidence)parsed.pdf_has_electricity_evidence=true;if(budgetMeters.pdf_has_gas_evidence)parsed.pdf_has_gas_evidence=true;}
           if(pageText){
             const meterEvidence=readPeriodMeterData(pageText);
             if(meterEvidence)Object.assign(parsed,meterEvidence);
