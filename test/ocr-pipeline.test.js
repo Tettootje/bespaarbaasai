@@ -232,3 +232,18 @@ test('browser PDF evidence retains electricity tariff rows and dual-column total
  assert.equal(needsElectricityOcr(filter(rows)),false);
  assert.equal(needsElectricityOcr(filter(rows.map(x=>x.startsWith('Dal ')?'Dal 100 kWh € 10,00':x))),true);
 });
+
+
+test('focused OCR supports Laag tariff and Totaal stroom without losing rows',async()=>{
+ const original=partialElectric.replace('Normaal','Laag').replace('Totaal elektriciteit','Totaal stroom');
+ const crop=completeElectric.replace('Normaal','Laag').replace('Totaal elektriciteit','Totaal stroom');
+ const pageTexts=[''];const calls=[];
+ assert.equal(needsElectricityOcr(original),true);
+ assert.equal(needsElectricityOcr(crop),false);
+ await recognizeMissingPages(['full'],pageTexts,{
+  createWorker:async()=>({recognize:async page=>{calls.push(page);return {data:{text:page==='full'?original:crop}}},terminate:async()=>{}}),
+  filterText:lines=>lines.join(String.fromCharCode(10)),cropForRetry:async()=> 'crop'
+ });
+ assert.deepEqual(calls,['full','crop']);
+ assert.equal(pageTexts[0],crop);
+});
