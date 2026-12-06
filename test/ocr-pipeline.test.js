@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recognizeMissingPages} from '../public/ocr-pipeline.js';
+import {recognizeMissingPages,needsInvoiceOcr,needsElectricityOcr} from '../public/ocr-pipeline.js';
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
@@ -124,4 +124,29 @@ test('empty OCR retry preserves existing PDF evidence without reporting success'
  assert.equal(result.success,0);
  assert.equal(result.failed,1);
  assert.equal(pageTexts[0],original);
+});
+
+
+const electricHeader='Omschrijving Aantal Prijs excl. btw Prijs incl. btw Bedrag excl. btw Bedrag incl. btw';
+const partialElectric=[electricHeader,'Levering elektriciteit','Normaal 100 kWh € 20,00','Totaal elektriciteit € 20,00'].join(String.fromCharCode(10));
+const completeElectric=[electricHeader,'Levering elektriciteit','Normaal 100 kWh € 0,2000 € 0,2420 € 20,00 € 24,20','Totaal elektriciteit € 20,00 € 24,20'].join(String.fromCharCode(10));
+
+test('electricity OCR retries incomplete dual VAT tables but skips complete and simple tables',()=>{
+ assert.equal(needsElectricityOcr(partialElectric),true);
+ assert.equal(needsInvoiceOcr(completeElectric),false);
+ assert.equal(needsInvoiceOcr('Omschrijving Bedrag incl. btw'+String.fromCharCode(10)+'Totaal elektriciteit € 20,00'),false);
+ assert.equal(needsElectricityOcr([partialElectric,completeElectric].join(String.fromCharCode(10)+'---PDF-LAYOUT---'+String.fromCharCode(10))),false);
+});
+
+test('electricity OCR supplements incomplete PDF evidence and skips complete pages',async()=>{
+ const pageTexts=[partialElectric,completeElectric];const calls=[];
+ const result=await recognizeMissingPages(['incomplete','complete'],pageTexts,{
+  createWorker:async()=>({recognize:async page=>{calls.push(page);return {data:{text:completeElectric}}},terminate:async()=>{}}),
+  filterText:lines=>lines.join(String.fromCharCode(10))
+ });
+ assert.deepEqual(calls,['incomplete']);
+ assert.equal(result.success,1);
+ assert.equal(result.failed,0);
+ assert.ok(pageTexts[0].includes(completeElectric));
+ assert.equal(pageTexts[1],completeElectric);
 });
