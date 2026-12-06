@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import worker,{readBudgetPage,extractVerifiedCostRows,mergeSourceFields,reconcileCostRows} from '../src/index.js';
+import worker,{readBudgetPage,readBudgetMeterData,extractVerifiedCostRows,mergeSourceFields,reconcileCostRows} from '../src/index.js';
 const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
 const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
 const ocrFilter=Function(html.slice(html.indexOf('function filterOcrEvidence('),html.indexOf('function filterPdfEvidence('))+';return filterOcrEvidence;')();
@@ -316,4 +316,69 @@ test('Worker reads the actual Budget Thuis EINDNOTA summary without invoking AI'
  assert.equal(page.refund_or_amount_due_eur,1145.21);
  assert.equal(page.settlement_direction,'refund');
  assert.equal(page.pdf_settlement_verified,true);
+});
+
+
+test('full uploaded Budget Thuis invoice reconciles summary, meter replacements and all cost pages',()=>{
+ const summary=page([
+  'EINDNOTA',
+  'Totale kosten elektriciteit € 451,31',
+  'Totale kosten gas € 813,48',
+  'In mindering gebrachte termijnbedragen € -2.210,00',
+  'Budget korting € -200,00',
+  'Totaal door u te ontvangen € 1.145,21',
+  'Budget Thuis B.V.','www.budgetthuis.nl'
+ ].join('\n'));
+ const electricityMeters=readBudgetMeterData([
+  'Specificatie Elektriciteit','Budget Thuis B.V.','www.budgetthuis.nl',
+  'Startdatum 07-08-2025 Einddatum 10-04-2026 Verbruik in kWh',
+  'Meterstanden normaal 36.974 (K) 39.968 (D) 2.994',
+  'Meterstanden teruglevering normaal 16.937 (K) 18.349 (D) -1.412',
+  'Totaal verbruik 1.582',
+  'Startdatum 10-04-2026 Einddatum 08-08-2026 Verbruik in kWh',
+  'Meterstanden normaal 0 (D) 285 (M) 285',
+  'Meterstanden dal 0 (D) 377 (M) 377',
+  'Meterstanden teruglevering normaal 0 (D) 1.083 (M) -1.083',
+  'Meterstanden teruglevering dal 0 (D) 396 (M) -396',
+  'Totaal verbruik -817'
+ ].join('\n'));
+ const gasMeters=readBudgetMeterData([
+  'Specificatie Gas','Budget Thuis B.V.','www.budgetthuis.nl',
+  'Startdatum 07-08-2025 Einddatum 10-04-2026 Verbruik in m³',
+  'Meterstanden 68.698 (K) 69.069 (D) 371','Totaal verbruik * 370,55',
+  'Startdatum 10-04-2026 Einddatum 08-08-2026 Verbruik in m³',
+  'Meterstanden 0 (D) 63 (M) 63','Totaal verbruik * 64,76'
+ ].join('\n'));
+ const costPages=[currentElectricityCost1,currentElectricityCost2,currentGasCost1,currentGasCost2].map(extractVerifiedCostRows);
+ assert.ok(summary&&electricityMeters&&gasMeters&&costPages.every(Boolean));
+ const pages=[summary,electricityMeters,gasMeters,...costPages];
+ const result=reconcileCostRows(mergeSourceFields(pages),pages);
+ assert.equal(result.supplier,'Budget Thuis');
+ assert.equal(result.billing_period,'07-08-2025 tot 08-08-2026');
+ assert.equal(result.electricity_import_kwh,3656);
+ assert.equal(result.electricity_feed_in_kwh,2891);
+ assert.equal(result.electricity_net_kwh,765);
+ assert.equal(result.gas_m3,435.31);
+ assert.equal(result.electricity_total_eur,451.31);
+ assert.equal(result.gas_total_eur,813.48);
+ assert.equal(result.total_energy_costs_eur,1264.79);
+ assert.equal(result.advances_paid_eur,2210);
+ assert.equal(result.discount_eur,200);
+ assert.equal(result.refund_or_amount_due_eur,1145.21);
+ assert.equal(result.settlement_direction,'refund');
+ assert.equal(result.pdf_settlement_verified,true);
+ assert.equal(result.electricity_supply_costs_eur,60.62);
+ assert.equal(result.feed_in_costs_eur,348.74);
+ assert.equal(result.network_costs_eur,470.38);
+ assert.equal(result.electricity_tax_eur,88.89);
+ assert.equal(result.tax_reduction_eur,-633.19);
+ assert.equal(result.fixed_electricity_costs_eur,115.87);
+ assert.equal(result.gas_supply_costs_eur,200.15);
+ assert.equal(result.gas_network_costs_eur,185.52);
+ assert.equal(result.gas_tax_eur,311.94);
+ assert.equal(result.fixed_gas_costs_eur,115.87);
+ assert.equal(result.cost_diagnostics.electricity.used_pdf_verified_pages,true);
+ assert.equal(result.cost_diagnostics.gas.used_pdf_verified_pages,true);
+ assert.equal(result.cost_diagnostics.electricity.invalid,false);
+ assert.equal(result.cost_diagnostics.gas.invalid,false);
 });
