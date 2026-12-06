@@ -17,25 +17,25 @@ const monthNumbers=new Map([
 ]);
 export function normalizeInvoicePeriod(value){
  if(typeof value!=='string')return null;
- const monthNumber=s=>monthNumbers.get(s.toLowerCase().replace(/\\.$/,''));
+ const monthNumber=s=>monthNumbers.get(s.toLowerCase().replace(/\.$/,''));
  const date=s=>{
-  const iso=s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})$/);
-  const n=s.match(/^(\\d{1,2})[-./](\\d{1,2})[-./](\\d{4})$/);
-  const w=s.match(/^(\\d{1,2})\\s+([a-z.]+)\\s+(\\d{4})$/i);
+  const iso=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const n=s.match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{4})$/);
+  const w=s.match(/^(\d{1,2})\s+([a-z.]+)\s+(\d{4})$/i);
   if(!iso&&!n&&!w)return null;
   const d=Number(iso?iso[3]:(n||w)[1]),m=Number(iso?iso[2]:(n?n[2]:monthNumber(w[2]))),y=Number(iso?iso[1]:(n||w)[3]);
   const t=new Date(Date.UTC(y,m-1,d));
   if(!Number.isInteger(m)||m<1||m>12||t.getUTCFullYear()!==y||t.getUTCMonth()!==m-1||t.getUTCDate()!==d)return null;
   return {text:String(d).padStart(2,'0')+'-'+String(m).padStart(2,'0')+'-'+y,time:t.getTime()};
  };
- const parts=value.trim().split(/\\s+(?:t\\/m|tot|to)\\s+/i);
+ const parts=value.trim().split(/\s+(?:t\/m|tot|to)\s+/i);
  if(parts.length!==2)return null;
  let a=date(parts[0]),b=date(parts[1]);
  // Some suppliers label a charge period by whole months (e.g. "sep 2023 t/m aug 2024").
  // Normalize that explicit month span to its first and last calendar days so
  // these cost rows can be reconciled without pretending it is the invoice's meter period.
  if(!a||!b){
-  const monthYear=s=>{const m=s.trim().match(/^([a-z.]+)\\s+(\\d{4})$/i);if(!m)return null;const month=monthNumber(m[1]),year=Number(m[2]);return Number.isInteger(month)&&month>=1&&month<=12&&year>=1900&&year<=2200?{month,year}:null;};
+  const monthYear=s=>{const m=s.trim().match(/^([a-z.]+)\s+(\d{4})$/i);if(!m)return null;const month=monthNumber(m[1]),year=Number(m[2]);return Number.isInteger(month)&&month>=1&&month<=12&&year>=1900&&year<=2200?{month,year}:null;};
   const first=monthYear(parts[0]),last=monthYear(parts[1]);
   if(!first||!last)return null;
   const firstDate=new Date(Date.UTC(first.year,first.month-1,1));
