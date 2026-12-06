@@ -61,3 +61,24 @@ test('corroborated annual overview survives a conflicting AI subtotal',()=>{
  assert.equal(merged.electricity_total_eur,300);
  assert.equal(merged.gas_total_eur,700);
 });
+
+
+test('meter ranges infer a billing period only when coverage has no gaps or invalid ranges',()=>{
+ const make=r=>({page_type:'meter_readings',meter_period_ranges:r});
+ const contiguous=mergeSourceFields([make([
+  {start:'01-01-2024',end:'30-06-2024'},
+  {start:'01-07-2024',end:'31-12-2024'}
+ ])]);
+ assert.equal(contiguous.billing_period,'01-01-2024 tot 31-12-2024');
+ const gap=mergeSourceFields([make([
+  {start:'01-01-2024',end:'30-06-2024'},
+  {start:'02-07-2024',end:'31-12-2024'}
+ ])]);
+ assert.equal(gap.billing_period,null);
+ assert.ok(gap.observations.some(x=>x.includes('onvolledig of ongeldig')));
+ const invalid=mergeSourceFields([make([
+  {start:'01-01-2024',end:'30-06-2024'},
+  {start:'31-02-2024',end:'31-12-2024'}
+ ])]);
+ assert.equal(invalid.billing_period,null);
+});
