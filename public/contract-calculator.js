@@ -32,8 +32,13 @@ export function suggestAnnualUsage(data){
  const days=(parse(period[2])-parse(period[1]))/86400000;
  if(!(days>=364&&days<=366))return empty;
  const valid=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
+ const notes=Array.isArray(data.observations)?data.observations:[];
+ const conflict=field=>notes.includes("Tegenstrijdige bronwaarden voor "+field+".");
+ if(conflict("billing_period"))return empty;
+ const meterConflict=Array.isArray(data.invoice_checks)&&data.invoice_checks.some(c=>c?.id==="meter"&&c.status==="conflict");
+ const netMismatch=valid(data.electricity_import_kwh)&&typeof data.electricity_net_kwh==="number"&&Number.isFinite(data.electricity_net_kwh)&&Math.abs(data.electricity_import_kwh-data.electricity_net_kwh)>1;
  return {
-  electricity:valid(data.electricity_import_kwh)&&data.electricity_feed_in_kwh===0?data.electricity_import_kwh:null,
-  gas:valid(data.gas_m3)?data.gas_m3:null
+  electricity:!meterConflict&&!netMismatch&&!["electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh"].some(conflict)&&valid(data.electricity_import_kwh)&&data.electricity_feed_in_kwh===0?data.electricity_import_kwh:null,
+  gas:!conflict("gas_m3")&&valid(data.gas_m3)?data.gas_m3:null
  };
 }
