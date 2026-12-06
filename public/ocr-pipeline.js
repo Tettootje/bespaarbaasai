@@ -7,6 +7,21 @@ export function completeDualVatGas(value){
  const money=l=>[...l.matchAll(/€\s*[-−]?\s*\d[\d.]*,\d{2,6}/g)].length;
  return /bedrag\s+incl/i.test(value)&&lines.some(l=>/^\s*Enkel\b/i.test(l)&&money(l)===4)&&lines.some(l=>/^\s*[=]?\s*Totaal gas\b/i.test(l)&&money(l)===2)&&lines.filter(l=>/^\s*(?:Vaste leveringskosten|CO.{0,4}investeringsbijdrage|Regiotoeslag|Energiebelasting|[+]?\s*Netbeheerkosten)\b/i.test(l)).every(l=>money(l)===4);
 }
+// Only retry electricity tables that explicitly advertise both VAT columns.
+export function needsElectricityOcr(value){
+ const layouts=String(value||"").split("\n---PDF-LAYOUT---\n");
+ const candidates=layouts.filter(t=>/(?:^|\n)\s*=?\s*Totaal (?:elektriciteit|stroom)\b/im.test(t)&&/prijs\s*excl\.?\s*btw.*prijs\s*incl\.?\s*btw.*bedrag\s*excl\.?\s*btw.*bedrag\s*incl\.?\s*btw/i.test(t));
+ const complete=t=>{
+  const lines=t.split(/\r?\n/);
+  const money=l=>[...l.matchAll(/€\s*[-−]?\s*\d[\d.]*,\d{2,6}/g)].length;
+  const rows=lines.filter(l=>/^\s*(?:Enkel|Normaal|Dal|Vaste leveringskosten|Energiebelasting|Vermindering energiebelasting|Terugleverkosten|Vaste terugleverings?kosten|\+?\s*Netbeheerkosten)\b/i.test(l));
+  return rows.length>0&&rows.some(l=>/^\s*(?:Enkel|Normaal|Dal)\b/i.test(l))&&rows.every(l=>money(l)===4)&&lines.some(l=>/^\s*=?\s*Totaal (?:elektriciteit|stroom)\b/i.test(l)&&money(l)===2);
+ };
+ return candidates.length>0&&!candidates.some(complete);
+}
+export function needsInvoiceOcr(value){
+ return !String(value||"").trim()||needsGasOcr(value)||needsElectricityOcr(value);
+}
 // Run local OCR with a small worker pool. Keep page order and skip pages with PDF text.
 export async function recognizeMissingPages(pages,pageTexts,{
   createWorker,
@@ -21,7 +36,7 @@ export async function recognizeMissingPages(pages,pageTexts,{
      typeof createWorker!=="function"||typeof filterText!=="function"){
     throw new TypeError("Ongeldige OCR-invoer.");
   }
-  const missing=pages.map((_,i)=>i).filter(i=>!String(pageTexts[i]||"").trim()||needsGasOcr(pageTexts[i]));
+  const missing=pages.map((_,i)=>i).filter(i=>needsInvoiceOcr(pageTexts[i]));
   if(!missing.length)return {success:0,failed:0,workerCount:0};
   const limit=Math.max(1,Math.min(2,Math.floor(Number(concurrency)||1),missing.length));
   const created=await Promise.allSettled(
