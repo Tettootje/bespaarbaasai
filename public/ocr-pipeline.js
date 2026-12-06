@@ -5,7 +5,7 @@ export function needsGasOcr(value){
 }
 export function completeDualVatGas(value){
  const lines=String(value||"").split(/\r?\n/);
- const money=l=>[...l.matchAll(/€\s*[-−]?\s*\d[\d.]*,\d{2,6}/g)].length;
+ const money=l=>[...l.matchAll(/(?:€|EUR)\s*[-−]?\s*\d[\d.]*,\d{2,6}(?!\d)/gi)].length;
  return /bedrag\s+incl/i.test(value)&&lines.some(l=>/^\s*Enkel\b/i.test(l))&&lines.filter(l=>/^\s*Enkel\b/i.test(l)).every(l=>money(l)===4)&&lines.some(l=>/^\s*[=]?\s*Totaal gas\b/i.test(l)&&money(l)===2)&&lines.filter(l=>/^\s*(?:Vaste leveringskosten|CO.{0,4}investeringsbijdrage|Regiotoeslag|Energiebelasting|[+]?\s*Netbeheerkosten)\b/i.test(l)).every(l=>money(l)===4);
 }
 // Only retry electricity tables that explicitly advertise both VAT columns.
@@ -17,7 +17,7 @@ export function needsElectricityOcr(value){
 export function completeDualVatElectricity(t){
   if(!/prijs\s*excl\.?\s*btw.*prijs\s*incl\.?\s*btw.*bedrag\s*excl\.?\s*btw.*bedrag\s*incl\.?\s*btw/i.test(t))return false;
   const lines=t.split(/\r?\n/);
-  const money=l=>[...l.matchAll(/€\s*[-−]?\s*\d[\d.]*,\d{2,6}/g)].length;
+  const money=l=>[...l.matchAll(/(?:€|EUR)\s*[-−]?\s*\d[\d.]*,\d{2,6}(?!\d)/gi)].length;
   const rows=lines.filter(l=>/^\s*(?:Enkel|Normaal|Dal|Laag|Vaste leveringskosten|Energiebelasting|Vermindering energiebelasting|Terugleverkosten|Vaste terugleverings?kosten|\+?\s*Netbeheerkosten)\b/i.test(l));
   return rows.length>0&&rows.some(l=>/^\s*(?:Enkel|Normaal|Dal|Laag)\b/i.test(l))&&rows.every(l=>money(l)===4)&&lines.some(l=>/^\s*=?\s*Totaal (?:elektriciteit|stroom)\b/i.test(l)&&money(l)===2);
 }
@@ -42,7 +42,7 @@ function preservesRecognizedTotals(original,retry){
    const m=line.match(/^\s*=?\s*Totaal\s+(gas|elektriciteit|stroom)\b/i);
    if(!m)continue;
    const key=m[1].toLowerCase()==="gas"?"gas":"electricity";
-   const amounts=[...line.matchAll(/€\s*([-−]?\s*\d[\d.]*,\d{2})(?!\d)/g)].map(x=>Math.round(Number(x[1].replace(/[.\s]/g,"").replace("−","-").replace(",","."))*100));
+   const amounts=[...line.matchAll(/(?:€|EUR)\s*([-−]?\s*\d[\d.]*,\d{2})(?!\d)/gi)].map(x=>Math.round(Number(x[1].replace(/[.\s]/g,"").replace("−","-").replace(",","."))*100));
    if(amounts.length){if(!result.has(key))result.set(key,[]);result.get(key).push(amounts);}
   }
   return result;
@@ -57,7 +57,7 @@ function preservesCompleteCostAmounts(original,retry){
   for(const line of String(value||"").split(/\r?\n/)){
    const m=line.trim().match(/^(Enkel|Normaal|Dal|Laag|CO.{0,4}investeringsbijdrage|Regiotoeslag|Opslag Duurzame Energie|Vaste leveringskosten|Energiebelasting|Vermindering energiebelasting|Terugleverkosten|Vaste terugleverings?kosten|\+?\s*Netbeheerkosten)\b/i);
    if(!m)continue;
-   const amounts=[...line.matchAll(/€\s*([-−]?\s*\d[\d.]*,\d{2,6})(?!\d)/g)].map(x=>Number(x[1].replace(/[.\s]/g,"").replace("−","-").replace(",",".")));
+   const amounts=[...line.matchAll(/(?:€|EUR)\s*([-−]?\s*\d[\d.]*,\d{2,6})(?!\d)/gi)].map(x=>Number(x[1].replace(/[.\s]/g,"").replace("−","-").replace(",",".")));
    if(amounts.length!==4)continue;
    const key=m[1].toLowerCase().replace(/^\+\s*/,"");
    const signature=JSON.stringify([key,amounts]);
