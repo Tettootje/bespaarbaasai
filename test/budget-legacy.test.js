@@ -241,4 +241,8 @@ test('Budget Thuis browser PDF filtering retains current meter-replacement cost 
   'Gastarief Budget Energie Variabel 1,03 m³ € 0,69004 € 0,71',
   'Subtotaal gas (2/2) € 9,97'
  ])assert.ok(kept.includes(line),line);
+ for(const text of [currentElectricityCost1,currentElectricityCost2,currentGasCost1,currentGasCost2]){
+  const parsed=extractVerifiedCostRows(filter(text.split('\n')));
+  assert.ok(parsed,'filtered actual Budget cost page must remain machine-readable');
+ }
 });
