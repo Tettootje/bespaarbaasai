@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker,{mergeSourceFields,validatePageTextEvidence} from '../src/index.js';
+import {readFileSync} from 'node:fs';
+import worker,{mergeSourceFields,validatePageTextEvidence,extractMeterPeriodRanges} from '../src/index.js';
 import {readPeriodOverview,normalizeInvoicePeriod} from '../src/period-overview.js';
 
 // Synthetic amounts and dates, based on the table layout, not a customer's invoice.
@@ -142,4 +143,18 @@ test('page text evidence requires matching page count and bounded plain text',()
  assert.equal(validatePageTextEvidence(['x'.repeat(250000),'y'.repeat(250001)],2),false);
  assert.equal(validatePageTextEvidence(['safe'+String.fromCharCode(0)+'unsafe'],1),false);
  assert.equal(validatePageTextEvidence(['line one'+String.fromCharCode(10)+'line two'+String.fromCharCode(9)+'column'],1),true);
+});
+
+
+test('numeric meter date variants survive the PDF evidence filter and normalize to canonical dates',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ for(const separator of ['-','/','.']){
+  const start=['1','8','2025'].join(separator),end=['1','8','2026'].join(separator);
+  const filtered=filter(['Startdatum: '+start,'Einddatum: '+end]);
+  assert.deepEqual(extractMeterPeriodRanges(filtered),[{start:'01-08-2025',end:'01-08-2026'}]);
+ }
+ assert.deepEqual(extractMeterPeriodRanges('Startdatum 31/2/2025 Einddatum 1/3/2025'),[]);
+ assert.deepEqual(extractMeterPeriodRanges('Startdatum 2/8/2026 Einddatum 1/8/2025'),[]);
+ assert.deepEqual(extractMeterPeriodRanges('Startdatum 1/8/20255 Einddatum 1/8/2026'),[]);
 });
