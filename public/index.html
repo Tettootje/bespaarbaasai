@@ -352,9 +352,12 @@ function effectiveUnitRate(total,usage){
   return typeof total==='number'&&Number.isFinite(total)&&typeof usage==='number'&&Number.isFinite(usage)&&usage>0?total/usage:null;
 }
 function combinedVariableTariffs(rows){
+ // A dynamic exchange price and purchase surcharge are separate components.
+ // Do not present a partial sum as a complete variable rate.
+ const dynamic=new Set((Array.isArray(rows)?rows:[]).filter(r=>r&&/beursprijs|inkoopvergoeding/i.test(String(r.label||''))).map(r=>r.commodity));
  const groups=new Map();
  for(const row of Array.isArray(rows)?rows:[]){
-  if(!row||!['electricity','gas'].includes(row.commodity)||row.basis!=='per_unit')continue;
+  if(!row||dynamic.has(row.commodity)||!['electricity','gas'].includes(row.commodity)||row.basis!=='per_unit')continue;
   const unit=row.commodity==='gas'?'m³':'kWh';if(row.unit!==unit||typeof row.period!=='string')continue;
   const period=row.period.trim();
   if(!/^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/.test(period))continue;
@@ -523,6 +526,7 @@ function renderAnalysis(data){
     for(const row of data.tariff_rows){if(!row||!['electricity','gas'].includes(row.commodity))continue;const unit=row.commodity==='gas'?'m³':'kWh';if(row.basis!=='per_unit'||row.unit!==unit)continue;const li=document.createElement('li');const label=String(row.label||'');if(/teruglever|distributie|netbeheer|transport|vast|vermindering|per dag|per maand|\/dag|\/maand/i.test(label))continue;const isTax=/energiebelasting|belasting/i.test(label);if(!isTax&&!/leveringstarief|normaal|enkel|daltarief|gastarief|stroomtarief|variabel|levering|beursprijs|inkoopvergoeding/i.test(label))continue;const amount=isTax?num(row.tax)!==null?row.tax:row.supply:num(row.supply);if(num(amount)===null||amount<(row.commodity==='electricity'&&!isTax?-5:0)||amount>5)continue;let value=(row.commodity==='gas'?'Gas':'Stroom')+' – '+(row.period||'periode onbekend')+' '+label+': '+(isTax?'energiebelasting ':'leveringstarief ')+tariff(amount,unit);if(typeof row.vat_included==='boolean')value+=row.vat_included?' (incl. btw)':' (excl. btw)';li.textContent=value;rows.append(li);}if(rows.childElementCount)observations.append(rows);else heading.remove();
   }
   const combined=combinedVariableTariffs(data.tariff_rows);
+  if(Array.isArray(data.tariff_rows)&&data.tariff_rows.some(r=>r&&/beursprijs|inkoopvergoeding/i.test(String(r.label||'')))){const note=document.createElement('p');note.className='analysis-note';note.textContent='Bij dynamische tarieven worden beursprijs, inkoopvergoeding en energiebelasting afzonderlijk getoond. Een gecombineerd tarief wordt niet getoond zolang deze onderdelen niet betrouwbaar per periode kunnen worden samengevoegd.';observations.append(note);}
   if(combined.length){
     const combinedHeading=document.createElement('h4');combinedHeading.textContent='Leveringstarief plus energiebelasting (exclusief eventuele overige toeslagen)';observations.append(combinedHeading);
     const combinedList=document.createElement('ul');combinedList.className='analysis-list';
