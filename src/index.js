@@ -339,38 +339,118 @@ export function readBudgetMeterData(text){
   const isElectricity=lines.some(x=>/^Verbruik\s+Elektriciteit$/i.test(x))||lines.some(x=>/^Meterstanden\s+teruglevering\s+(?:normaal|dal)\b/i.test(x));
   const isGas=lines.some(x=>/^Verbruik\s+Gas$/i.test(x));
   if(isElectricity===isGas)return null;
-  const ranges=extractMeterPeriodRanges(layout);
-  const periods=[...new Set(ranges.map(x=>x.start+" tot "+x.end))];
-  if(periods.length!==1)return null;
   const parseNumber=value=>{
     const normalized=String(value).replace(/\s/g,"").replace(/−/g,"-").replace(/\./g,"").replace(",",".");
     const number=Number(normalized);
     return Number.isFinite(number)?number:null;
   };
-  const totalLines=lines.map(x=>x.match(/^Totaal verbruik\s*\*?\s*([-−]?[\d.,]+)$/i)).filter(Boolean);
-  const totalValues=[...new Set(totalLines.map(m=>parseNumber(m[1])).filter(Number.isFinite))];
-  if(totalValues.length!==1||totalValues[0]<0)return null;
-  const meterRows=lines.map(x=>({
-    line:x,
-    match:x.match(/^Meterstanden(?:\s+(?:(?:teruglevering\s+)?(?:normaal|dal)))?\s+([\d.]+)\s*\(([KMNSC])\)\s+([\d.]+)\s*\(([KMNSC])\)\s+([-−]?[\d.,]+)$/i)
-  })).filter(x=>x.match);
-  if(!meterRows.length)return null;
-  if(isGas){
-    return {page_type:"meter_readings",period:periods[0],meter_period_ranges:ranges,gas_m3:totalValues[0],annual_total_fields:["gas_m3"],pdf_has_gas_evidence:true,pdf_meter_data_verified:true};
+  // A Budget invoice may split one annual meter history across several
+  // periods when the meter is replaced. Keep every period separate until
+  // each period's import/export or corrected gas consumption is verified.
+  const sections=[];
+  let pendingStart=null,current=null,invalid=false;
+  for(const line of lines){
+    const start=line.match(/\bStartdatum\s+(\d{2}-\d{2}-\d{4})\b/i);
+    const end=line.match(/\bEinddatum\s+(\d{2}-\d{2}-\d{4})\b/i);
+    if(start){
+      pendingStart=start[1];
+      current=null;
+      if(end){
+        const period=normalizeInvoicePeriod(pendingStart+" tot "+end[1]);
+        if(!period){invalid=true;break;}
+        current={period,meterRows:[],totals:[]};
+        sections.push(current);
+        pendingStart=null;
+      }
+      continue;
+    }
+    if(end&&pendingStart){
+      const period=normalizeInvoicePeriod(pendingStart+" tot "+end[1]);
+      if(!period){invalid=true;break;}
+      current={period,meterRows:[],totals:[]};
+      sections.push(current);
+      pendingStart=null;
+      continue;
+    }
+    if(!current)continue;
+    const meterMatch=line.match(/^Meterstanden(?:\s+(?:(?:teruglevering\s+)?(?:normaal|dal)))?\s+([\d.]+)\s*\(([KMDNSC])\)\s+([\d.]+)\s*\(([KMDNSC])\)\s+([-−]?[\d.,]+)$/i);
+    if(meterMatch){
+      current.meterRows.push({
+        line,match:meterMatch,
+        feed:/^Meterstanden\s+teruglevering\b/i.test(line)
+      });
+      continue;
+    }
+    const totalMatch=line.match(/^Totaal verbruik\s*\*?\s*([-−]?[\d.,]+)$/i);
+    if(totalMatch)current.totals.push(parseNumber(totalMatch[1]));
   }
-  const imports=meterRows.filter(x=>!/^Meterstanden\s+teruglevering\b/i.test(x.line));
-  const feeds=meterRows.filter(x=>/^Meterstanden\s+teruglevering\b/i.test(x.line));
-  if(!imports.length||!feeds.length)return null;
-  const importValues=imports.map(x=>parseNumber(x.match[5]));
-  const feedValues=feeds.map(x=>parseNumber(x.match[5]));
-  if(importValues.some(x=>x===null||x<0)||feedValues.some(x=>x===null))return null;
-  const imported=importValues.reduce((a,b)=>a+b,0);
-  const fed=feedValues.reduce((a,b)=>a+Math.abs(b),0);
+  if(invalid||pendingStart||!sections.length)return null;
+  const uniquePeriods=[...new Set(sections.map(x=>x.period))];
+  if(uniquePeriods.length!==sections.length)return null;
+  const ordered=sections.slice().sort((a,b)=>{
+    const date=p=>Date.UTC(...p.split(" tot ")[0].split("-").reverse().map(Number));
+    return date(a.period)-date(b.period);
+  });
+  const time=value=>{
+    const [d,m,y]=value.split("-").map(Number);
+    const t=Date.UTC(y,m-1,d),check=new Date(t);
+    return check.getUTCFullYear()===y&&check.getUTCMonth()===m-1&&check.getUTCDate()===d?t:NaN;
+  };
+  const bounds=ordered.map(s=>s.period.split(" tot ").map(time));
+  if(bounds.some(([a,b])=>!Number.isFinite(a)||!Number.isFinite(b)||b<=a)||
+     bounds.some((r,i)=>i>0&&r[0]!==bounds[i-1][1]))return null;
+  const period=normalizeInvoicePeriod(ordered[0].period.split(" tot ")[0]+" tot "+ordered.at(-1).period.split(" tot ")[1]);
+  if(!period)return null;
+  if(isGas){
+    const values=[];
+    for(const section of ordered){
+      const totals=[...new Set(section.totals.filter(Number.isFinite))];
+      if(totals.length!==1||totals[0]<0||!section.meterRows.length)return null;
+      values.push(totals[0]);
+    }
+    const gas=Number(values.reduce((a,b)=>a+b,0).toFixed(3));
+    if(!Number.isFinite(gas)||gas<0)return null;
+    return {
+      page_type:"meter_readings",period,meter_period_ranges:ordered.map(s=>({start:s.period.split(" tot ")[0],end:s.period.split(" tot ")[1]})),
+      gas_m3:gas,annual_total_fields:["gas_m3"],pdf_has_gas_evidence:true,pdf_meter_data_verified:true,
+      gas_period_meters:ordered.map((s,i)=>({period:s.period,gas_m3:values[i]})),gas_period_meters_verified:true
+    };
+  }
+  const periodMeters=[];
+  for(const section of ordered){
+    const totals=[...new Set(section.totals.filter(Number.isFinite))];
+    if(totals.length!==1)return null;
+    const imports=section.meterRows.filter(x=>!x.feed);
+    const feeds=section.meterRows.filter(x=>x.feed);
+    if(!imports.length||!feeds.length)return null;
+    const importValues=imports.map(x=>parseNumber(x.match[5]));
+    const feedValues=feeds.map(x=>parseNumber(x.match[5]));
+    if(importValues.some(x=>x===null||x<0)||feedValues.some(x=>x===null||x>0))return null;
+    const imported=importValues.reduce((a,b)=>a+b,0);
+    const fed=feedValues.reduce((a,b)=>a+Math.abs(b),0);
+    const net=imported-fed;
+    // A subperiod can legitimately be net-exporting (negative). Compare the
+    // signed result with the printed period total; only the full invoice total
+    // is calculated after all contiguous periods have been combined.
+    if(Math.abs(net-totals[0])>0.01)return null;
+    periodMeters.push({period:section.period,import_kwh:imported,feed_kwh:fed});
+  }
+  const imported=periodMeters.reduce((n,x)=>n+x.import_kwh,0);
+  const fed=periodMeters.reduce((n,x)=>n+x.feed_kwh,0);
   const net=imported-fed;
-  if(net<0||Math.abs(net-totalValues[0])>0.01)return null;
-  return {page_type:"meter_readings",period:periods[0],meter_period_ranges:ranges,electricity_import_kwh:imported,electricity_feed_in_kwh:fed,electricity_net_kwh:net,annual_total_fields:["electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh"],pdf_has_electricity_evidence:true,pdf_meter_data_verified:true};
+  const result={
+    page_type:"meter_readings",period,meter_period_ranges:ordered.map(s=>({start:s.period.split(" tot ")[0],end:s.period.split(" tot ")[1]})),
+    period_meters:periodMeters,period_meters_verified:true,
+    electricity_import_kwh:imported,electricity_feed_in_kwh:fed,electricity_net_kwh:net,
+    annual_total_fields:["electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh"],
+    pdf_has_electricity_evidence:true,pdf_meter_data_verified:true
+  };
+  if(periodMeters.length===1){
+    result.period_meter=periodMeters[0];
+    result.period_meter_verified=true;
+  }
+  return result;
 }
-
 export function readBudgetPage(text) {
   if(typeof text!=="string"||text.length>30000)return null;
   const results=[];
