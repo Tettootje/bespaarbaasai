@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readBudgetMeterData,mergeSourceFields} from '../src/index.js';
+import {sumCoveredElectricityMeters} from '../src/period-cost-table.js';
+import {readFileSync} from 'node:fs';
 
 const electricity=[
   'Budget Energie',
@@ -56,4 +58,95 @@ test('independent Budget meter evidence survives merge with the financial summar
   assert.equal(result.electricity_net_kwh,1273);
   assert.equal(result.gas_m3,407.47);
   assert.equal(result.electricity_only_invoice,false);
+});
+
+
+// Sanitized meter-history text from the uploaded 2025-2026 Budget Thuis invoice.
+// The two periods are split by a meter replacement. Distributor readings use
+// status D, and the second electricity period is a net export.
+const currentBudgetElectricity=[
+ 'Budget Energie','Verbruik Elektriciteit','Verbruik vorige meter',
+ 'Startdatum 07-08-2025 Einddatum 10-04-2026 Verbruik in kWh',
+ 'Meterstanden normaal 36.974 (K) 39.968 (D) 2.994',
+ 'Meterstanden teruglevering normaal 16.937 (K) 18.349 (D) -1.412',
+ 'Aantal dagen 246','Totaal verbruik 1.582',
+ 'Verbruik nieuwe meter',
+ 'Startdatum 10-04-2026 Einddatum 08-08-2026 Verbruik in kWh',
+ 'Meterstanden normaal 0 (D) 285 (M) 285',
+ 'Meterstanden dal 0 (D) 377 (M) 377',
+ 'Meterstanden teruglevering normaal 0 (D) 1.083 (M) -1.083',
+ 'Meterstanden teruglevering dal 0 (D) 396 (M) -396',
+ 'Aantal dagen 120','Totaal verbruik -817'
+].join('\n');
+const currentBudgetGas=[
+ 'Budget Energie','Verbruik Gas','Verbruik vorige meter',
+ 'Startdatum 07-08-2025 Einddatum 10-04-2026 Verbruik in m³',
+ 'Meterstanden 68.698 (K) 69.069 (D) 371',
+ 'Aantal dagen 246','Totaal verbruik * 370,55',
+ 'Verbruik nieuwe meter',
+ 'Startdatum 10-04-2026 Einddatum 08-08-2026 Verbruik in m³',
+ 'Meterstanden 0 (D) 63 (M) 63',
+ 'Aantal dagen 120','Totaal verbruik * 64,76'
+].join('\n');
+
+test('current Budget invoice sums both electricity meter periods including a net-export period',()=>{
+ const result=readBudgetMeterData(currentBudgetElectricity);
+ assert.ok(result);
+ assert.equal(result.electricity_import_kwh,3656);
+ assert.equal(result.electricity_feed_in_kwh,2891);
+ assert.equal(result.electricity_net_kwh,765);
+ assert.equal(result.period,'07-08-2025 tot 08-08-2026');
+ assert.deepEqual(result.meter_period_ranges,[
+  {start:'07-08-2025',end:'10-04-2026'},
+  {start:'10-04-2026',end:'08-08-2026'}
+ ]);
+ assert.deepEqual(result.period_meters,[
+  {period:'07-08-2025 tot 10-04-2026',import_kwh:2994,feed_kwh:1412},
+  {period:'10-04-2026 tot 08-08-2026',import_kwh:662,feed_kwh:1479}
+ ]);
+ assert.equal(result.pdf_meter_data_verified,true);
+ assert.equal(result.period_meters_verified,true);
+});
+
+test('current Budget invoice sums corrected gas consumption across the meter replacement',()=>{
+ const result=readBudgetMeterData(currentBudgetGas);
+ assert.ok(result);
+ assert.equal(result.gas_m3,435.31);
+ assert.equal(result.period,'07-08-2025 tot 08-08-2026');
+ assert.deepEqual(result.gas_period_meters,[
+  {period:'07-08-2025 tot 10-04-2026',gas_m3:370.55},
+  {period:'10-04-2026 tot 08-08-2026',gas_m3:64.76}
+ ]);
+ assert.equal(result.pdf_meter_data_verified,true);
+});
+
+test('current Budget invoice meter periods reconcile with the full invoice summary',()=>{
+ const electricity=readBudgetMeterData(currentBudgetElectricity);
+ const gas=readBudgetMeterData(currentBudgetGas);
+ const summary={
+  page_type:'summary',supplier:'Budget Energie',
+  electricity_total_eur:451.31,gas_total_eur:813.48,total_energy_costs_eur:1264.79,
+  advances_paid_eur:2210,discount_eur:200,refund_or_amount_due_eur:1145.21,settlement_direction:'refund'
+ };
+ const merged=mergeSourceFields([electricity,gas,summary]);
+ assert.equal(merged.billing_period,'07-08-2025 tot 08-08-2026');
+ assert.equal(merged.electricity_import_kwh,3656);
+ assert.equal(merged.electricity_feed_in_kwh,2891);
+ assert.equal(merged.electricity_net_kwh,765);
+ assert.equal(merged.gas_m3,435.31);
+ assert.deepEqual(sumCoveredElectricityMeters([electricity],merged.billing_period),{
+  electricity_import_kwh:3656,electricity_feed_in_kwh:2891,electricity_net_kwh:765
+ });
+});
+
+test('browser PDF filter preserves distributor D meter status and negative subperiod totals',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const start=html.indexOf('function filterPdfEvidence('),end=html.indexOf('async function pdfToDataUrls(',start);
+ assert.ok(start>=0&&end>start);
+ const filter=Function(html.slice(start,end)+';return filterPdfEvidence;')();
+ const lines=currentBudgetElectricity.split('\n');
+ const filtered=filter(lines);
+ assert.ok(filtered.includes('Meterstanden normaal 36.974 (K) 39.968 (D) 2.994'));
+ assert.ok(filtered.includes('Meterstanden teruglevering normaal 0 (D) 1.083 (M) -1.083'));
+ assert.ok(filtered.includes('Totaal verbruik -817'));
 });
