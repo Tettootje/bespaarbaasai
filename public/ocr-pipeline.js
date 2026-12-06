@@ -49,6 +49,24 @@ function preservesRecognizedTotals(original,retry){
  const before=read(original),after=read(retry);
  return [...before].every(([key,rows])=>rows.every(amounts=>(after.get(key)||[]).some(candidate=>amounts.length===1?candidate.includes(amounts[0]):candidate.length===amounts.length&&amounts.every((v,i)=>candidate[i]===v))));
 }
+// A complete row has four monetary columns. Preserve its exact values on retry.
+function preservesCompleteCostAmounts(original,retry){
+ const read=value=>{
+  const result=new Map();
+  for(const line of String(value||"").split(/\r?\n/)){
+   const m=line.trim().match(/^(Enkel|Normaal|Dal|CO.{0,4}investeringsbijdrage|Regiotoeslag|Opslag Duurzame Energie|Vaste leveringskosten|Energiebelasting|Vermindering energiebelasting|Terugleverkosten|Vaste terugleverings?kosten|\+?\s*Netbeheerkosten)\b/i);
+   if(!m)continue;
+   const amounts=[...line.matchAll(/€\s*([-−]?\s*\d[\d.]*,\d{2,6})(?!\d)/g)].map(x=>Number(x[1].replace(/[.\s]/g,"").replace("−","-").replace(",",".")));
+   if(amounts.length!==4)continue;
+   const key=m[1].toLowerCase().replace(/^\+\s*/,"");
+   const signature=JSON.stringify([key,amounts]);
+   result.set(signature,(result.get(signature)||0)+1);
+  }
+  return result;
+ };
+ const before=read(original),after=read(retry);
+ return [...before].every(([key,count])=>(after.get(key)||0)>=count);
+}
 export function needsInvoiceOcr(value){
  return !String(value||"").trim()||needsGasOcr(value)||needsElectricityOcr(value);
 }
@@ -93,7 +111,7 @@ export async function recognizeMissingPages(pages,pageTexts,{
               try{await worker.setParameters?.({tessedit_pageseg_mode:3});}catch{}
               const retryLines=String(retry?.data?.text||"").split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean);
               const retryFiltered=filterText(retryLines);
-              if(preservesRecognizedTotals(filtered,retryFiltered)&&preservesCostRows(filtered,retryFiltered)&&((!needsElectricityOcr(filtered)&&costRows(retryFiltered)>costRows(filtered))||(!needsElectricityOcr(filtered)&&!completeDualVatGas(filtered)&&completeDualVatGas(retryFiltered))||(needsElectricityOcr(filtered)&&completeDualVatElectricity(retryFiltered)))){
+              if(preservesCompleteCostAmounts(filtered,retryFiltered)&&preservesRecognizedTotals(filtered,retryFiltered)&&preservesCostRows(filtered,retryFiltered)&&((!needsElectricityOcr(filtered)&&costRows(retryFiltered)>costRows(filtered))||(!needsElectricityOcr(filtered)&&!completeDualVatGas(filtered)&&completeDualVatGas(retryFiltered))||(needsElectricityOcr(filtered)&&completeDualVatElectricity(retryFiltered)))){
                 const tableLine=/^(?:specificatie|omschrijving|aantal\b|prijs\b|bedrag\b|levering\b|teruglevering\b|enkel\b|normaal\b|dal\b|terugleverkosten\b|vaste\b|CO.{0,4}investeringsbijdrage\b|regiotoeslag\b|energiebelasting\b|opslag\b|klimaattransitie\b|vermindering energiebelasting\b|\+?\s*netbeheerkosten\b|[+=]?\s*totaal\b|waarvan btw\b)/i;
                 filtered=filterText([...lines.filter(line=>!tableLine.test(String(line||"").trim())),...retryLines]);
               }
