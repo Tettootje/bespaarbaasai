@@ -11,13 +11,15 @@ export function invoiceChecks(a){
  const difference=settlement?cents(a.total_energy_costs_eur)-cents(a.advances_paid_eur)-(n(a.discount_eur)?cents(a.discount_eur):0)-cents(signed):null;
  // Validate the component breakdown only when every applicable component is present.
  // Fixed charges, feed-in charges/credits and tax reduction are signed explicitly.
- const electricityParts=[a.electricity_total_eur,a.electricity_supply_costs_eur,a.fixed_electricity_costs_eur,a.feed_in_costs_eur,a.feed_in_credit_eur,a.network_costs_eur,a.electricity_tax_eur,a.tax_reduction_eur];
- const electricityBreakdown=electricityParts.every(n);
- const electricitySum=electricityBreakdown?cents(a.electricity_supply_costs_eur)+cents(a.fixed_electricity_costs_eur)+cents(a.feed_in_costs_eur)-Math.abs(cents(a.feed_in_credit_eur))+cents(a.network_costs_eur)+cents(a.electricity_tax_eur)+cents(a.tax_reduction_eur):null;
+ const electricityParts=[a.electricity_total_eur,a.electricity_supply_costs_eur,a.fixed_electricity_costs_eur,a.network_costs_eur,a.electricity_tax_eur,a.tax_reduction_eur];
+ const noFeed=usage&&a.electricity_feed_in_kwh===0;
+ const feedKnown=n(a.feed_in_costs_eur)&&n(a.feed_in_credit_eur);
+ const electricityBreakdown=electricityParts.every(n)&&(feedKnown||noFeed);
+ const electricitySum=electricityBreakdown?cents(a.electricity_supply_costs_eur)+cents(a.fixed_electricity_costs_eur)+cents(a.feed_in_costs_eur??0)-Math.abs(cents(a.feed_in_credit_eur??0))+cents(a.network_costs_eur)+cents(a.electricity_tax_eur)+cents(a.tax_reduction_eur):null;
  const gasParts=[a.gas_total_eur,a.gas_supply_costs_eur,a.fixed_gas_costs_eur,a.gas_network_costs_eur,a.gas_tax_eur];
  const gasBreakdown=!only&&gasParts.every(n);
  const gasSum=gasBreakdown?cents(a.gas_supply_costs_eur)+cents(a.fixed_gas_costs_eur)+cents(a.gas_network_costs_eur)+cents(a.gas_tax_eur):null;
- const breakdownReady=electricityBreakdown&&(only||gasBreakdown);
+ const breakdownReady=electricityBreakdown&&(only||gasBreakdown)&& (feedKnown||Math.abs(electricitySum-cents(a.electricity_total_eur))<=2);
  const breakdownOk=electricityBreakdown&&Math.abs(electricitySum-cents(a.electricity_total_eur))<=2&&
    (only||(gasBreakdown&&Math.abs(gasSum-cents(a.gas_total_eur))<=2));
  const rows=[
