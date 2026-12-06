@@ -59,7 +59,7 @@ export async function recognizeMissingPages(pages,pageTexts,{
         }
         const previous=String(pageTexts[index]||"").trim();
         pageTexts[index]=[...new Set([previous,filtered].filter(Boolean))].join("\n---PDF-LAYOUT---\n");
-        if(String(pageTexts[index]||"").trim())success++;else failed++;
+        if(typeof filtered==="string"&&filtered.trim())success++;else failed++;
       }catch{failed++;}
     }
   };
