@@ -235,3 +235,50 @@ test('supplier-independent average tariff tables accept usage suffixes and expos
   ['Energiebelasting','m³',null,0.66215,true]
  ]);
 });
+
+
+test('universal average table combines split date evidence and accepts a reconciled table without a network row',()=>{
+ const text=[
+  [
+   'Andere leverancier','Startdatum','05-09-2023','Leveringskosten',
+   'Hoeveelheid (Gemiddeld) tarief incl. btw Bedrag',
+   'Elektriciteit enkel tarief 1.273 kWh € 0,40000 € 509,20',
+   'Energiebelasting 1.273 kWh € 0,13000 € 165,49'
+  ].join('\n'),
+  [
+   'Einddatum','07-08-2024',
+   'Vermindering energiebelasting 337 dagen € -1,69365 € -570,76',
+   'Vaste leveringskosten sep 2023 t/m aug 2024 € 5,75 € 69,00',
+   'Totaal elektriciteit € 172,93'
+  ].join('\n')
+ ].join('\n---PDF-LAYOUT---\n');
+ const p=readUniversalCostTable(text);
+ assert.equal(p?.period,'05-09-2023 tot 07-08-2024');
+ assert.equal(p?.pdf_cost_subtotal_eur,172.93);
+ assert.equal(p?.cost_rows.length,4);
+ const a=reconcileCostRows({electricity_total_eur:172.93,observations:[]},[p]);
+ assert.equal(a.electricity_supply_costs_eur,509.20);
+ assert.equal(a.electricity_tax_eur,165.49);
+ assert.equal(a.tax_reduction_eur,-570.76);
+ assert.equal(a.fixed_electricity_costs_eur,69);
+ assert.equal(a.network_costs_eur,null);
+});
+
+test('simple universal table without a network line stays verified and leaves network costs unknown',()=>{
+ const text=[
+  'Kostenoverzicht stroom','Periode: 01-01-2025 tot 01-01-2026',
+  'Omschrijving Bedrag incl. btw',
+  'Beursprijs € 180,00','Vastrecht € 60,00',
+  'Energiebelasting € 100,00','Heffingskorting € -600,00',
+  'Totaal stroom € -260,00'
+ ].join('\n');
+ const p=readUniversalCostTable(text);
+ assert.equal(p?.pdf_cost_subtotal_eur,-260);
+ assert.equal(p?.cost_rows.length,4);
+ const a=reconcileCostRows({electricity_total_eur:-260,observations:[]},[p]);
+ assert.equal(a.electricity_supply_costs_eur,180);
+ assert.equal(a.fixed_electricity_costs_eur,60);
+ assert.equal(a.electricity_tax_eur,100);
+ assert.equal(a.tax_reduction_eur,-600);
+ assert.equal(a.network_costs_eur,null);
+});
