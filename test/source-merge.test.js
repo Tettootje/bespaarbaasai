@@ -600,3 +600,18 @@ test("frontend never reconstructs an unknown invoice total from component totals
  assert.equal(a.total_energy_costs_eur,null);
  assert.equal(prepare({total_energy_costs_eur:300}).total_energy_costs_eur,300);
 });
+
+
+test("cost projection does not fall back to a partial page period when billing period is unknown",()=>{
+ const html=readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
+ const start=html.indexOf("function periodCostProjection(data)");
+ const end=html.indexOf("function costProjectionRows(data)",start);
+ assert.ok(start>=0&&end>start);
+ const project=Function(html.slice(start,end)+";return periodCostProjection;")();
+ const period="01-01-2024 tot 01-01-2025";
+ assert.equal(project({billing_period:null,period}),null);
+ assert.equal(project({billing_period:"",period}),null);
+ assert.equal(project({billing_period:"31-02-2024 tot 01-01-2025",period}),null);
+ assert.equal(project({billing_period:period}).days,366);
+ assert.equal(project({period}).days,366);
+});
