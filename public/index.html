@@ -278,6 +278,7 @@ function filterPdfEvidence(lines){
     /^Verbruik\s+(?:Elektriciteit|Gas)\b.*$/i.test(x) ||
     /^(?:Leveringskosten|Prijsplafond)\s*$/i.test(x) ||
     /^(?:Leveringskosten|Korting prijsplafond)\s+(?:elektriciteit|gas)\s*€\s*[−-]?\s*[\d.]+,\d{2}\s*$/i.test(x) ||
+    /^(?:Totale kosten (?:elektriciteit|gas)|Budget korting|Totaal door u te (?:ontvangen|betalen))\s+€\s*[−-]?\s*[\d.]+,\d{2}\s*$/i.test(x) ||
     /^Totaal door u te (?:ontvangen|betalen)\s*€\s*[−-]?\s*[\d.]+,\d{2}\s*$/i.test(x) ||
     /^Meterstanden(?:\s+(?:teruglevering\s+)?(?:normaal|dal))?\s+[\d.]+\s*\([KMDNSC]\)\s+[\d.]+\s*\([KMDNSC]\)\s+[-−]?[\d.,]+\s*$/i.test(x) ||
     /^Totaal verbruik\s*\*?\s*[-−]?[\d.,]+\s*$/i.test(x) ||
