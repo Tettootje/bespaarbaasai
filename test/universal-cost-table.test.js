@@ -314,3 +314,28 @@ test('universal parser rejects a conflicting partial PDF layout even if another 
  ].join('\n');
  assert.equal(readUniversalCostTable(bill+'\n---PDF-LAYOUT---\n'+conflicting),null);
 });
+
+
+test('universal cost-page shortcut preserves verified generic meter registers on the same page',async()=>{
+ const text=[
+  'Periode 1 01-01-2025 tot 01-07-2025',
+  'Telwerk Beginstand Eindstand Verbruik',
+  'Enkel 1000 1500 500 kWh',
+  'Enkel (teruglevering) 100 200 -100 kWh',
+  'Kostenoverzicht stroom','01-01-2025 tot 01-07-2025',
+  'Omschrijving Bedrag incl. btw',
+  'Beursprijs € 100,00','Vastrecht € 20,00',
+  'Totaal stroom € 120,00'
+ ].join('\n');
+ const env={RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>{throw Error('unexpected AI call')}}};
+ const response=await worker.fetch(new Request('https://example.test/api/analyze-energy',{
+  method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:[text]})
+ }),env);
+ assert.equal(response.status,200);
+ const page=JSON.parse((await response.json()).pageResult);
+ assert.equal(page.pdf_cost_rows_verified,true);
+ assert.equal(page.period_meter_verified,true);
+ assert.deepEqual(page.period_meter,{period:'01-01-2025 tot 01-07-2025',import_kwh:500,feed_kwh:100});
+ assert.deepEqual(page.meter_period_ranges,[{start:'01-01-2025',end:'01-07-2025'}]);
+});
