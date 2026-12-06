@@ -616,6 +616,13 @@ export function mergeSourceFields(pages) {
       result.observations.push("Meterstanden en vermeld netto verbruik sluiten niet aan; controleer de factuur.");
     }else{
       Object.assign(result,coveredMeters);
+      // Complete, independently verified meter tables may resolve AI conflicts,
+      // but retain a record of the resolution and do not imply unverified agreement.
+      const resolved=Object.keys(coveredMeters).filter(field=>result.observations.includes("Tegenstrijdige bronwaarden voor "+field+"."));
+      if(resolved.length){
+        result.observations=result.observations.filter(note=>!resolved.some(field=>note==="Tegenstrijdige bronwaarden voor "+field+"."));
+        result.observations.push("Tegenstrijdige AI-verbruiksgegevens opgelost met gecontroleerde meterstanden: "+resolved.join(", ")+".");
+      }
       result.observations.push("Bruto afname, teruglevering en netto verbruik berekend uit aansluitende meterperioden.");
     }
   }
