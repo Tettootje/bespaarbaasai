@@ -413,9 +413,22 @@ export function extractMeterPeriodRanges(text) {
     const date = new Date(Date.UTC(year,month-1,day));
     return date.getUTCFullYear()===year && date.getUTCMonth()===month-1 && date.getUTCDate()===day;
   };
-  return [...text.matchAll(/Startdatum\s+(\d{2}-\d{2}-\d{4})[\s\S]{0,240}?Einddatum\s+(\d{2}-\d{2}-\d{4})/gi)]
-    .map(match=>({start:match[1],end:match[2]}))
-    .filter(range=>validDate(range.start)&&validDate(range.end));
+  // Only explicit, standalone utility headings establish the commodity of a
+  // following meter section. A mixed heading resets the section to unknown.
+  const headings=[...text.matchAll(/^[ \t]*(?:(?:Meterstanden(?: en verbruiken)?|Verbruiksoverzicht|Specificatie)[ \t]+)?(elektriciteit|stroom|gas)(?:[ \t]+en[ \t]+(?:elektriciteit|stroom|gas))?[ \t]*:?[ \t]*$/gim)];
+  const types=new Set(headings.filter(h=>!/\ben\b/i.test(h[0].replace(/Meterstanden en verbruiken/i,""))).map(h=>/^gas$/i.test(h[1])?"gas":"electricity"));
+  const mixed=types.size>1;
+  return [...text.matchAll(/Startdatum\s+(\d{2}-\d{2}-\d{4})(?:(?!Startdatum)[\s\S]){0,240}?Einddatum\s+(\d{2}-\d{2}-\d{4})/gi)]
+    .map(match=>{
+      const range={start:match[1],end:match[2]};
+      if(mixed){
+        const heading=headings.filter(h=>h.index<match.index).at(-1);
+        const crossed=headings.some(h=>h.index>match.index&&h.index<match.index+match[0].length);
+        if(heading&&!crossed&&!/\ben\b/i.test(heading[0].replace(/Meterstanden en verbruiken/i,"")))range.commodity=/^gas$/i.test(heading[1])?"gas":"electricity";
+      }
+      return range;
+    })
+    .filter(range=>validDate(range.start)&&validDate(range.end)&&new Date(range.start.split("-").reverse().join("-"))<=new Date(range.end.split("-").reverse().join("-")));
 }
 
 export function readNewMonthlyAdvance(text){
