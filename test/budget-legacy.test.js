@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {readBudgetPage,mergeSourceFields,reconcileCostRows} from '../src/index.js';
+import {readBudgetPage,extractVerifiedCostRows,mergeSourceFields,reconcileCostRows} from '../src/index.js';
 const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
 const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
 const ocrFilter=Function(html.slice(html.indexOf('function filterOcrEvidence('),html.indexOf('function filterPdfEvidence('))+';return filterOcrEvidence;')();
@@ -149,4 +149,96 @@ assert.equal(result.gas_tax_eur,30);
 assert.equal(result.fixed_gas_costs_eur,10);
 assert.equal(result.cost_diagnostics.electricity.invalid,false);
 assert.equal(result.cost_diagnostics.gas.invalid,false);
+});
+
+
+const currentElectricityCost1=[
+ 'Specificatie Elektriciteit',
+ 'Kosten (1/2) 07-08-2025 tot 07-08-2026',
+ '(Gemiddeld)','tarief incl.','btw',
+ 'Type contract Hoeveelheid Bedrag',
+ 'Elektriciteit normaal/enkel tarief 765 kWh € 0,07924 € 60,62',
+ 'Terugleverkosten 365 dagen € 0,95 € 348,04',
+ 'Distributiesysteembeheer (transport) 365 dagen € 1,28512 € 469,07',
+ 'Energiebelasting 765 kWh € 0,11620 € 88,89',
+ 'Vermindering energiebelasting 365 dagen € -1,73005 € -631,47',
+ 'Vaste leveringskosten aug 2025 t/m jul 2026 € 8,99 € 107,88',
+ 'Subtotaal elektriciteit (1/2) € 443,03'
+].join('\n');
+const currentElectricityCost2=[
+ 'Specificatie Elektriciteit',
+ 'Kosten (2/2) 07-08-2026 tot 08-08-2026',
+ '(Gemiddeld)','tarief incl.','btw',
+ 'Type contract Hoeveelheid Bedrag',
+ 'Terugleverkosten Budget Energie Variabel 1 dagen € 0,70 € 0,70',
+ 'Distributiesysteembeheer (transport) Budget Energie Variabel 1 dagen € 1,31000 € 1,31',
+ 'Energiebelasting Budget Energie Variabel 0 kWh € 0,00000 € 0,00',
+ 'Vermindering energiebelasting Budget Energie Variabel 1 dagen € -1,72000 € -1,72',
+ 'Vaste leveringskosten Budget Energie Variabel aug 2026 € 7,99 € 7,99',
+ 'Subtotaal elektriciteit (2/2) € 8,28'
+].join('\n');
+const currentGasCost1=[
+ 'Specificatie Gas',
+ 'Kosten (1/2) 07-08-2025 tot 07-08-2026',
+ '(Gemiddeld)','tarief incl.','btw',
+ 'Type contract Hoeveelheid Bedrag',
+ 'Gastarief 434,28 m³ € 0,45924 € 199,44',
+ 'Distributiesysteembeheer (transport) 365 dagen € 0,50685 € 185,00',
+ 'Energiebelasting 434,28 m³ € 0,71656 € 311,19',
+ 'Vaste leveringskosten aug 2025 t/m jul 2026 € 8,99 € 107,88',
+ 'Subtotaal gas (1/2) € 803,51'
+].join('\n');
+const currentGasCost2=[
+ 'Specificatie Gas',
+ 'Kosten (2/2) 07-08-2026 tot 08-08-2026',
+ '(Gemiddeld)','tarief incl.','btw',
+ 'Type contract Hoeveelheid Bedrag',
+ 'Gastarief Budget Energie Variabel 1,03 m³ € 0,69004 € 0,71',
+ 'Distributiesysteembeheer (transport) Budget Energie Variabel 1 dagen € 0,52000 € 0,52',
+ 'Energiebelasting Budget Energie Variabel 1,03 m³ € 0,72892 € 0,75',
+ 'Vaste leveringskosten Budget Energie Variabel aug 2026 € 7,99 € 7,99',
+ 'Subtotaal gas (2/2) € 9,97'
+].join('\n');
+
+test('actual Budget Thuis electricity and gas cost pages reconcile across the final one-day meter period',()=>{
+ const e1=extractVerifiedCostRows(currentElectricityCost1);
+ const e2=extractVerifiedCostRows(currentElectricityCost2);
+ const g1=extractVerifiedCostRows(currentGasCost1);
+ const g2=extractVerifiedCostRows(currentGasCost2);
+ assert.ok(e1&&e2&&g1&&g2);
+ assert.equal(e1.pdf_cost_subtotal_eur,443.03);
+ assert.equal(e2.pdf_cost_subtotal_eur,8.28);
+ assert.equal(g1.pdf_cost_subtotal_eur,803.51);
+ assert.equal(g2.pdf_cost_subtotal_eur,9.97);
+ const summary={
+  page_type:'summary',supplier:'Budget Energie',
+  electricity_total_eur:451.31,gas_total_eur:813.48,total_energy_costs_eur:1264.79,
+  advances_paid_eur:2210,discount_eur:200,refund_or_amount_due_eur:1145.21,settlement_direction:'refund'
+ };
+ const pages=[summary,e1,e2,g1,g2];
+ const result=reconcileCostRows(mergeSourceFields(pages),pages);
+ assert.equal(result.electricity_supply_costs_eur,60.62);
+ assert.equal(result.feed_in_costs_eur,348.74);
+ assert.equal(result.network_costs_eur,470.38);
+ assert.equal(result.electricity_tax_eur,88.89);
+ assert.equal(result.tax_reduction_eur,-633.19);
+ assert.equal(result.fixed_electricity_costs_eur,115.87);
+ assert.equal(result.gas_supply_costs_eur,200.15);
+ assert.equal(result.gas_network_costs_eur,185.52);
+ assert.equal(result.gas_tax_eur,311.94);
+ assert.equal(result.fixed_gas_costs_eur,115.87);
+ assert.equal(result.cost_diagnostics.electricity.used_pdf_verified_pages,true);
+ assert.equal(result.cost_diagnostics.gas.used_pdf_verified_pages,true);
+});
+
+test('Budget Thuis browser PDF filtering retains current meter-replacement cost rows',()=>{
+ const lines=[...currentElectricityCost1.split('\n'),...currentElectricityCost2.split('\n'),...currentGasCost1.split('\n'),...currentGasCost2.split('\n')];
+ const kept=filter(lines);
+ for(const line of [
+  'Elektriciteit normaal/enkel tarief 765 kWh € 0,07924 € 60,62',
+  'Distributiesysteembeheer (transport) 365 dagen € 1,28512 € 469,07',
+  'Terugleverkosten Budget Energie Variabel 1 dagen € 0,70 € 0,70',
+  'Gastarief Budget Energie Variabel 1,03 m³ € 0,69004 € 0,71',
+  'Subtotaal gas (2/2) € 9,97'
+ ])assert.ok(kept.includes(line),line);
 });
