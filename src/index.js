@@ -896,14 +896,31 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           if(settlement)return json({pageResult:JSON.stringify(applyPdfEvidence({...settlement,pdf_settlement_verified:true})),revision:"production-16"});
           const overview=readPeriodOverview(pageEvidence);
           if(overview)return json({pageResult:JSON.stringify(applyPdfEvidence(overview)),revision:"production-13"});
+          const periodMeterEvidence=readPeriodMeterData(pageEvidence);
+          const attachPeriodMeterEvidence=target=>{
+            if(!periodMeterEvidence)return target;
+            const meterPeriod=periodMeterEvidence.period;
+            if(target.period&&normalizeInvoicePeriod(target.period)!==normalizeInvoicePeriod(meterPeriod))return target;
+            const {period:ignoredPeriod,...meterFields}=periodMeterEvidence;
+            Object.assign(target,meterFields);
+            if(!target.period)target.period=meterPeriod;
+            const [start,end]=String(meterPeriod||"").split(" tot ");
+            if(start&&end){
+              const ranges=Array.isArray(target.meter_period_ranges)?target.meter_period_ranges:[];
+              const key=r=>String(r?.start||"")+"|"+String(r?.end||"");
+              target.meter_period_ranges=[...new Map([...ranges,{start,end}].map(r=>[key(r),r])).values()];
+            }
+            return target;
+          };
           const periodTable=readPeriodCostTable(pageEvidence)||readDynamicElectricityTable(pageEvidence);
-          if(periodTable)return json({pageResult:JSON.stringify(applyPdfEvidence(periodTable)),revision:"production-14"});
+          if(periodTable)return json({pageResult:JSON.stringify(applyPdfEvidence(attachPeriodMeterEvidence(periodTable))),revision:"production-14"});
           const budget=readBudgetPage(pageEvidence);
-          if(budget)return json({pageResult:JSON.stringify(applyPdfEvidence(budget)),revision:"production-12"});
+          if(budget)return json({pageResult:JSON.stringify(applyPdfEvidence(attachPeriodMeterEvidence(budget))),revision:"production-12"});
           const budgetMeters=readBudgetMeterData(pageEvidence);
           if(budgetMeters&&!/^\s*(?:Leveringskosten|Kosten)\b/im.test(pageEvidence))return json({pageResult:JSON.stringify(applyPdfEvidence(budgetMeters)),revision:"production-17"});
           const verified=extractVerifiedCostRows(pageEvidence)||readUniversalCostTable(pageEvidence);
           if(verified){
+            attachPeriodMeterEvidence(verified);
             if(budgetMeters){for(const field of budgetMeters.annual_total_fields||[])verified[field]=budgetMeters[field];verified.annual_total_fields=[...new Set([...(Array.isArray(verified.annual_total_fields)?verified.annual_total_fields:[]),...(budgetMeters.annual_total_fields||[])])];if(budgetMeters.pdf_has_electricity_evidence)verified.pdf_has_electricity_evidence=true;if(budgetMeters.pdf_has_gas_evidence)verified.pdf_has_gas_evidence=true;verified.meter_period_ranges=budgetMeters.meter_period_ranges;verified.pdf_meter_data_verified=true;}
             return json({pageResult:JSON.stringify(applyPdfEvidence(verified)),revision:"production-17"});
           }
