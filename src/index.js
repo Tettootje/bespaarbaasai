@@ -481,7 +481,7 @@ export function readBudgetPage(text) {
       const discount=budgetDiscount!==null?Math.abs(budgetDiscount):de!==null&&dg!==null?Math.abs(de)+Math.abs(dg):null;
       const balance=Math.round((Math.abs(advances)+(discount??0)-electricity-gas)*100);
       if(discount!==null&&((refund!==null&&balance!==Math.round(Math.abs(refund)*100))||(due!==null&&-balance!==Math.round(Math.abs(due)*100))))continue;
-      results.push({page_type:"summary",supplier,electricity_total_eur:electricity,gas_total_eur:gas,advances_paid_eur:Math.abs(advances),discount_eur:discount,refund_or_amount_due_eur:Math.abs(refund??due),settlement_direction:refund!==null?"refund":"due"});continue;
+      results.push({page_type:"summary",supplier,electricity_total_eur:electricity,gas_total_eur:gas,advances_paid_eur:Math.abs(advances),discount_eur:discount,refund_or_amount_due_eur:Math.abs(refund??due),settlement_direction:refund!==null?"refund":"due",pdf_settlement_verified:discount!==null});continue;
     }
     const commodity=lines.some(x=>/^Verbruik Elektriciteit$/i.test(x))||lines.some(x=>/^Elektriciteit enkel tarief\b/i.test(x))?"electricity":lines.some(x=>/^Verbruik Gas$/i.test(x))||lines.some(x=>/^Gastarief\b/i.test(x))?"gas":null;
     if(!commodity)continue;
