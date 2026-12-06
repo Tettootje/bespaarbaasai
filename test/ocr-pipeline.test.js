@@ -206,3 +206,17 @@ test('focused electricity OCR rejects a crop with a conflicting previously recog
  assert.deepEqual(calls,['full','crop']);
  assert.equal(pageTexts[0],partialElectric);
 });
+
+
+test('focused OCR rejects changed amounts in an already complete cost row',async()=>{
+ const nl=String.fromCharCode(10);
+ const original=completeElectric.replace('Totaal elektriciteit','Energiebelasting € 5,00'+nl+'Totaal elektriciteit');
+ const crop=completeElectric.replace('€ 0,2000 € 0,2420 € 20,00 € 24,20','€ 0,3000 € 0,3630 € 30,00 € 36,30').replace('Totaal elektriciteit','Energiebelasting € 0,0500 € 0,0605 € 5,00 € 6,05'+nl+'Totaal elektriciteit');
+ const pageTexts=[''];const calls=[];
+ await recognizeMissingPages(['full'],pageTexts,{
+  createWorker:async()=>({recognize:async page=>{calls.push(page);return {data:{text:page==='full'?original:crop}}},terminate:async()=>{}}),
+  filterText:lines=>lines.join(nl),cropForRetry:async()=> 'crop'
+ });
+ assert.deepEqual(calls,['full','crop']);
+ assert.equal(pageTexts[0],original);
+});
