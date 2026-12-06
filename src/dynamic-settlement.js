@@ -90,7 +90,10 @@ export function readGeneralSettlement(text){
    pdf_settlement_verified:true
   });
  }
- const key=p=>JSON.stringify([p.total_energy_costs_eur,p.advances_paid_eur,p.refund_or_amount_due_eur,p.settlement_direction,p.supplier]);
+ const key=p=>JSON.stringify([p.total_energy_costs_eur,p.advances_paid_eur,p.refund_or_amount_due_eur,p.settlement_direction]);
  const unique=[...new Map(found.map(p=>[key(p),p])).values()];
- return unique.length===1?unique[0]:null;
+ if(unique.length!==1)return null;
+ const result=unique[0];
+ result.supplier=found.some(p=>p.supplier==='Vandebron')?'Vandebron':null;
+ return result;
 }
