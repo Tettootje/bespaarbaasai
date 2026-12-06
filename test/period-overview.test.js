@@ -93,3 +93,13 @@ test('meter ranges infer a billing period only when coverage has no gaps or inva
  ])]);
  assert.equal(overlap.billing_period,null);
 });
+
+
+test('electricity and gas meter periods may overlap without hiding gaps within either utility',()=>{
+ const make=(commodity,start,end)=>({page_type:'meter_readings',meter_commodity:commodity,meter_period_ranges:[{start,end}]});
+ const electricity=make('electricity','01-01-2024','31-12-2024');
+ const gas=make('gas','01-02-2024','31-12-2024');
+ assert.equal(mergeSourceFields([electricity,gas]).billing_period,'01-01-2024 tot 31-12-2024');
+ assert.equal(mergeSourceFields([electricity,make('gas','01-02-2024','30-06-2024'),make('gas','03-07-2024','31-12-2024')]).billing_period,null);
+ assert.equal(mergeSourceFields([electricity,{page_type:'gas_costs',meter_period_ranges:[],period:'01-01-2020 tot 01-01-2025'}]).billing_period,'01-01-2024 tot 31-12-2024');
+});
