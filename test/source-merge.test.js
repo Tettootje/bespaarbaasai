@@ -579,3 +579,12 @@ test("conflicting retry settlement is unknown unless explicit PDF advance eviden
  assert.equal(mergeSourceFields([p]).advances_paid_eur,null);
  assert.equal(mergeSourceFields([{...p,pdf_advance_amounts:[1000]}]).advances_paid_eur,1000);
 });
+
+
+test("mixed combined meter headings and unlabelled sections stay unclassified",()=>{
+ const combined=extractMeterPeriodRanges("Meterstanden elektriciteit en gas\nStartdatum 01-01-2024 Einddatum 31-12-2024");
+ assert.deepEqual(combined,[{start:"01-01-2024",end:"31-12-2024"}]);
+ const unlabelled=extractMeterPeriodRanges("Meterstanden\nStartdatum 01-01-2024 Einddatum 31-12-2024");
+ assert.deepEqual(unlabelled,[{start:"01-01-2024",end:"31-12-2024"}]);
+ assert.deepEqual(extractMeterPeriodRanges("Meterstanden gas\nStartdatum 31-12-2024 Einddatum 01-01-2024"),[]);
+});
