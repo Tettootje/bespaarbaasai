@@ -247,3 +247,15 @@ test('focused OCR supports Laag tariff and Totaal stroom without losing rows',as
  assert.deepEqual(calls,['full','crop']);
  assert.equal(pageTexts[0],crop);
 });
+
+
+test('gas OCR accepts a complete alternative layout but detects missing tariff columns within a layout',()=>{
+ const nl=String.fromCharCode(10);
+ const head='Omschrijving Aantal Prijs excl. btw Prijs incl. btw Bedrag excl. btw Bedrag incl. btw';
+ const complete=[head,'Levering gas','Enkel 10 m3 € 1,0000 € 1,2100 € 10,00 € 12,10','Regiotoeslag € 0,1000 € 0,1210 € 1,00 € 1,21','Totaal gas € 11,00 € 13,31'].join(nl);
+ const incomplete=complete.replace('Regiotoeslag € 0,1000 € 0,1210 € 1,00 € 1,21','Regiotoeslag € 1,00');
+ assert.equal(needsInvoiceOcr(incomplete),true);
+ assert.equal(needsInvoiceOcr(complete),false);
+ assert.equal(needsInvoiceOcr([incomplete,complete].join(nl+'---PDF-LAYOUT---'+nl)),false);
+ assert.equal(needsInvoiceOcr(complete.replace('Regiotoeslag','Enkel 10 m3').replace('€ 0,1000 € 0,1210 € 1,00 € 1,21','€ 1,00')),true);
+});
