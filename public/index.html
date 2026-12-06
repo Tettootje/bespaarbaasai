@@ -369,7 +369,9 @@ function combinedVariableTariffs(rows){
  return [...groups.values()].filter(g=>!g.conflict&&g.supply!==null&&g.tax!==null&&typeof g.vat==='boolean').map(g=>({...g,total:Number((g.supply+g.tax).toFixed(6))}));
 }
 function periodCostProjection(data){
- const match=String(data.billing_period||data.period||'').match(/^(\d{2})-(\d{2})-(\d{4})\s+tot\s+(\d{2})-(\d{2})-(\d{4})$/);
+ // An explicitly unknown billing period must not fall back to a partial page period.
+ const period=Object.prototype.hasOwnProperty.call(data,'billing_period')?data.billing_period:data.period;
+ const match=String(period||'').match(/^(\d{2})-(\d{2})-(\d{4})\s+tot\s+(\d{2})-(\d{2})-(\d{4})$/);
  if(!match)return null;
  const [,d1,m1,y1,d2,m2,y2]=match;
  const start=new Date(Date.UTC(+y1,+m1-1,+d1)),end=new Date(Date.UTC(+y2,+m2-1,+d2));
@@ -423,7 +425,7 @@ function renderAnalysis(data){
   const metrics=document.getElementById('metrics');metrics.replaceChildren();
   const values=[
     ['Leverancier',data.supplier||'Niet gevonden'],
-    ['Rekeningperiode',data.billing_period||data.period||'Niet gevonden'],
+    ['Rekeningperiode',periodCostProjection(data)?(data.billing_period||data.period):'Niet gevonden'],
     ['Stroom afgenomen',quantity(data.electricity_import_kwh,'kWh')],
     ['Stroom teruggeleverd',quantity(data.electricity_feed_in_kwh,'kWh')],
     ['Netto stroomverbruik',quantity(data.electricity_net_kwh,'kWh')],
@@ -472,7 +474,7 @@ function renderAnalysis(data){
     const caution=document.createElement('p');caution.className='analysis-note';caution.textContent='Let op: afzonderlijke factuurposten kunnen onderdeel zijn van de stroom-, gas- of totaalkosten. Tel deze regels daarom niet nogmaals bij de totaalkosten op. Voorschotten zijn betalingen en geen verbruikskosten.';observations.append(caution);
   }else if(projection){
     const note=document.createElement('p');note.className='analysis-note';note.textContent='Geen betrouwbare kostenbedragen beschikbaar voor het maand- en jaaroverzicht.';observations.append(note);
-  }else if(data.billing_period||data.period){
+  }else{
     const costTitle=document.createElement('h4');costTitle.textContent='Kosten per maand en per jaar';observations.append(costTitle);
     const costIntro=document.createElement('p');costIntro.className='analysis-note';costIntro.textContent='De kosten kunnen niet betrouwbaar naar maand- en jaarbedragen worden omgerekend omdat de factuurperiode ontbreekt of ongeldig is.';observations.append(costIntro);
   }
@@ -481,7 +483,7 @@ function renderAnalysis(data){
   const list=document.createElement('ul');list.className='analysis-list';
   const items=Array.isArray(data.observations)?[...data.observations]:[];
   if(data.electricity_only_invoice===true)items.unshift('Deze factuur bevat uitsluitend elektriciteit; gasvelden zijn daarom niet van toepassing.');
-  if(!data.billing_period&&!data.period)items.push('De rekeningperiode is niet betrouwbaar uitgelezen. Controleer de begin- en einddatum op de originele jaarafrekening.');
+  if(!periodCostProjection(data))items.push('De rekeningperiode is niet betrouwbaar uitgelezen. Controleer de begin- en einddatum op de originele jaarafrekening.');
   if(items.length===0){const li=document.createElement('li');li.textContent='Geen specifieke aandachtspunten uit de uitlezing beschikbaar.';list.append(li);}
   items.forEach(item=>{const li=document.createElement('li');li.textContent=String(item);list.append(li);});
   observations.append(list);
