@@ -275,3 +275,17 @@ test('OCR recognizes explicit EUR columns and protects previously recognized EUR
  assert.deepEqual(calls,['full','crop']);
  assert.equal(pageTexts[0],original);
 });
+
+
+test('browser PDF evidence preserves explicit EUR electricity and gas cost columns',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ const nl=String.fromCharCode(10);
+ const electric=[electricHeader,'Levering elektriciteit','Normaal 100 kWh EUR 0,2000 EUR 0,2420 EUR 20,00 EUR 24,20','Energiebelasting 100 kWh EUR 0,0500 EUR 0,0605 EUR 5,00 EUR 6,05','Totaal elektriciteit EUR 25,00 EUR 30,25'];
+ const gas=[electricHeader,'Levering gas','Enkel 10 m3 EUR 1,0000 EUR 1,2100 EUR 10,00 EUR 12,10','Regiotoeslag EUR 0,1000 EUR 0,1210 EUR 1,00 EUR 1,21','Totaal gas EUR 11,00 EUR 13,31'];
+ for(const rows of [electric,gas]){
+  assert.equal(filter([...rows,'Klantnummer 123456','Normaal gesproken betaal je EUR 25,00']),rows.join(nl));
+  assert.equal(needsInvoiceOcr(filter(rows)),false);
+ }
+});
