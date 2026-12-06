@@ -75,7 +75,7 @@ test('meter ranges infer a billing period only when coverage has no gaps or inva
   {start:'02-07-2024',end:'31-12-2024'}
  ])]);
  assert.equal(gap.billing_period,null);
- assert.ok(gap.observations.some(x=>x.includes('onvolledig of ongeldig')));
+ assert.ok(gap.observations.some(x=>x.includes('onvolledig, overlappend of ongeldig')));
  const invalid=mergeSourceFields([make([
   {start:'01-01-2024',end:'30-06-2024'},
   {start:'31-02-2024',end:'31-12-2024'}
@@ -89,7 +89,7 @@ test('meter ranges infer a billing period only when coverage has no gaps or inva
  assert.equal(duplicate.billing_period,'01-01-2024 tot 31-12-2024');
  const overlap=mergeSourceFields([make([
   {start:'01-01-2024',end:'30-06-2024'},
-  {start:'30-06-2024',end:'31-12-2024'}
+  {start:'29-06-2024',end:'31-12-2024'}
  ])]);
  assert.equal(overlap.billing_period,null);
 });
