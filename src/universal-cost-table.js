@@ -24,7 +24,7 @@ function readAverageCostTable(text){
    if(euros.length!==2){bad=true;break;}
    const first=euros[0].index;
    let label=line.slice(0,first).trim();
-   label=label.replace(/\s+(?:[\d.]+,\d+\s*(?:kWh|m³|m3|dagen)|[a-z]{3}\s+\d{4}\s+t\/m\s+[a-z]{3}\s+\d{4})$/i,'').trim();
+   label=label.replace(/\s+(?:(?:\d{1,3}(?:[.\s]\d{3})+|\d+(?:[,.]\d+)?)\s*(?:kWh|m³|m3|dagen)|[a-z]{3}\s+\d{4}\s+t\/m\s+[a-z]{3}\s+\d{4})$/i,'').trim();
    const amount=money(euros[1][1]),kind=classifyInvoiceCost({label,amount},commodity);
    if(!kind||!Number.isFinite(amount)||(commodity==='gas'&&!['supply','network','tax','fixed'].includes(kind))){bad=true;break;}
    rows.push({commodity,kind,label,period,amount});
