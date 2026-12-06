@@ -40,7 +40,7 @@ test('electricity-only invoice through same pipeline preserves unknown gas and d
  assert.equal(a.gas_m3,null);
  assert.equal(a.discount_eur,null);
  assert.equal(a.tax_reduction_eur,-600);
- assert.deepEqual(a.invoice_checks.map(x=>x.status),['consistent','consistent','unknown','consistent']);
+ assert.deepEqual(a.invoice_checks.map(x=>x.status),['consistent','consistent','consistent','consistent']);
 });
 
 
