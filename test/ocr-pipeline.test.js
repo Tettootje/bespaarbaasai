@@ -259,3 +259,19 @@ test('gas OCR accepts a complete alternative layout but detects missing tariff c
  assert.equal(needsInvoiceOcr([incomplete,complete].join(nl+'---PDF-LAYOUT---'+nl)),false);
  assert.equal(needsInvoiceOcr(complete.replace('Regiotoeslag','Enkel 10 m3').replace('€ 0,1000 € 0,1210 € 1,00 € 1,21','€ 1,00')),true);
 });
+
+
+test('OCR recognizes explicit EUR columns and protects previously recognized EUR totals',async()=>{
+ const original=partialElectric.replaceAll('€','EUR');
+ const complete=completeElectric.replaceAll('€','EUR');
+ assert.equal(needsElectricityOcr(original),true);
+ assert.equal(needsElectricityOcr(complete),false);
+ const crop=complete.replace('Totaal elektriciteit EUR 20,00 EUR 24,20','Totaal elektriciteit EUR 30,00 EUR 36,30');
+ const pageTexts=[''];const calls=[];
+ await recognizeMissingPages(['full'],pageTexts,{
+  createWorker:async()=>({recognize:async page=>{calls.push(page);return {data:{text:page==='full'?original:crop}}},terminate:async()=>{}}),
+  filterText:lines=>lines.join(String.fromCharCode(10)),cropForRetry:async()=> 'crop'
+ });
+ assert.deepEqual(calls,['full','crop']);
+ assert.equal(pageTexts[0],original);
+});
