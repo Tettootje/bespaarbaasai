@@ -388,7 +388,7 @@ export function readBudgetMeterData(text){
   const uniquePeriods=[...new Set(sections.map(x=>x.period))];
   if(uniquePeriods.length!==sections.length)return null;
   const ordered=sections.slice().sort((a,b)=>{
-    const date=p=>Date.UTC(...p.split(" tot ")[0].split("-").reverse().map(Number));
+    const date=p=>{const [d,m,y]=p.split(" tot ")[0].split("-").map(Number);return Date.UTC(y,m-1,d);};
     return date(a.period)-date(b.period);
   });
   const time=value=>{
