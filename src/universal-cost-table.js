@@ -12,7 +12,7 @@ function readAverageCostTable(text){
  for(const layout of layouts){
   const lines=layout.split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
   const joined=lines.join('\n');
-  const date='(\d{1,2}[-./]\d{1,2}[-./]\d{4})';
+  const date='(\\d{1,2}[-./]\\d{1,2}[-./]\\d{4})';
   const starts=[...new Set([...joined.matchAll(new RegExp('\\bStartdatum\\s*:?\\s*'+date,'gi'))].map(m=>m[1]))];
   const ends=[...new Set([...joined.matchAll(new RegExp('\\bEinddatum\\s*:?\\s*'+date,'gi'))].map(m=>m[1]))];
   const startPeriod=starts.length===1&&ends.length===1?normalizeInvoicePeriod(starts[0]+' tot '+ends[0]):null;
