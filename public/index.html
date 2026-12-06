@@ -257,7 +257,7 @@ function filterPdfEvidence(lines){
     /^Periode\s+\d+\s+\d{1,2}-\d{1,2}-\d{4}\s+tot\s+\d{1,2}-\d{1,2}-\d{4}$/i.test(x) ||
     /^Omschrijving\s+Aantal\s+Prijs\s*excl\.?\s*btw\s+Prijs\s*incl\.?\s*btw\s+Bedrag\s*excl\.?\s*btw\s+Bedrag\s*incl\.?\s*btw$/i.test(x) ||
     /^(?:Levering (?:elektriciteit|gas)|Teruglevering elektriciteit|Telwerk\s+Beginstand\s+Eindstand\s+Verbruik|Opslag Duurzame Energie en)$/i.test(x) ||
-    /^(?:Normaal|Dal)(?:\s*\(teruglevering\))?\s+[\d.]+\s+[\d.]+\s+[−-]?[\d.]+\s*kWh$/i.test(x) ||
+    /^(?:Normaal|Dal|Laag|Enkel)(?:\s*\(teruglevering\))?\s+[\d.]+\s+[\d.]+\s+[−-]?[\d.]+\s*kWh$/i.test(x) ||
     /^(?:Enkel|Vaste terugleverings?kosten|CO[\s,.;:₂2Ű\u0000-\u001f-]*investeringsbijdrage|Regiotoeslag|Opslag Duurzame Energie en Klimaattransitie|Klimaattransitie|\+?\s*(?:Netbeheerkosten|Totaal (?:levering|teruglevering|overheidsheffingen))|=?\s*Totaal (?:elektriciteit|gas))\b.*€/i.test(x) ||
     /^Eindafrekening periode\s+\d{1,2}(?:[-./]\d{1,2}[-./]|\s+[a-z]+\s+)\d{4}\s+tot\s+\d{1,2}(?:[-./]\d{1,2}[-./]|\s+[a-z]+\s+)\d{4}\s*$/i.test(x) ||
     /^Periode Datum Reden Totaal\s*incl\.?\s*btw\s*$/i.test(x) ||
