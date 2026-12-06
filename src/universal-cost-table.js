@@ -15,13 +15,21 @@ export function readUniversalCostTable(text){
   const period=normalizeInvoicePeriod((lines[i+1]||'').replace(/^Periode\s*:?\s*/i,''));
   if(!period||!/^Omschrijving\s+Bedrag\s+incl\.?\s+btw$/i.test(lines[i+2]||''))continue;
   const rows=[],seen=new Set();let total=null,bad=false;
-  const parse=s=>Number(s.replace(/\./g,'').replace(',','.').replace('−','-'));
+  // One explicit euro amount, with Dutch decimal notation and at most one sign.
+  const readMoney=line=>{
+   const m=line.match(/^(.+?)\s+((?:[-−]\s*)?(?:€|EUR)\s*(?:[-−]\s*)?(?:\d{1,3}(?:[.\u00a0\u202f ]\d{3})+|\d+),\d{2}(?:\s*[-−])?)$/i);
+   if(!m||/€|\bEUR\b/i.test(m[1]))return null;
+   const signs=(m[2].match(/[-−]/g)||[]).length;
+   if(signs>1)return null;
+   const amount=Number(m[2].replace(/€|EUR|[-−.\s]/gi,'').replace(',','.'))*(signs?-1:1);
+   return Number.isFinite(amount)&&Math.abs(amount)<=1e7?{label:m[1].trim(),amount}:null;
+  };
   for(const line of lines.slice(i+3)){
-   const t=line.match(/^Totaal\s+(elektriciteit|stroom|gas)\s+€\s*([-−]?\d+(?:\.\d{3})*,\d{2})$/i);
-   if(t){if((t[1].toLowerCase()==='gas')!==(commodity==='gas'))bad=true;total=parse(t[2]);break;}
-   const r=line.match(/^([^€\d][^€]*?)\s+€\s*([-−]?\d+(?:\.\d{3})*,\d{2})$/);
+   const r=readMoney(line);
    if(!r){bad=true;break;}
-   const label=r[1].trim(),amount=parse(r[2]),kind=classifyInvoiceCost({label,amount},commodity);
+   const t=r.label.match(/^Totaal\s+(elektriciteit|stroom|gas)$/i);
+   if(t){if((t[1].toLowerCase()==='gas')!==(commodity==='gas'))bad=true;total=r.amount;break;}
+   const {label,amount}=r,kind=classifyInvoiceCost({label,amount},commodity);
    const key=label.toLowerCase().replace(/\s+/g,' ');
    if(!kind||!Number.isFinite(amount)||seen.has(key)||(commodity==='gas'&&!['supply','network','tax','fixed'].includes(kind))||(kind==='reduction'&&amount>0)){bad=true;break;}
    seen.add(key);rows.push({commodity,kind,label,period,amount});
