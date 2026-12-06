@@ -370,3 +370,18 @@ test('only complete verified meter evidence resolves conflicting AI consumption 
  assert.ok(!complete.observations.includes('Tegenstrijdige bronwaarden voor electricity_import_kwh.'));
  assert.ok(complete.observations.some(x=>x.startsWith('Tegenstrijdige AI-verbruiksgegevens opgelost met gecontroleerde meterstanden:')));
 });
+
+
+test('single-rate and low-rate meter registers survive browser filtering and server verification',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ const period='1-1-2024 tot 1-7-2024';
+ const single=['Enkel 1.000 1.500 500 kWh','Enkel (teruglevering) 100 200 -100 kWh'];
+ const dual=['Normaal 1.000 1.400 400 kWh','Laag 100 200 100 kWh','Normaal (teruglevering) 100 180 -80 kWh','Laag (teruglevering) 10 30 -20 kWh'];
+ for(const meters of [single,dual]){
+  const filtered=filter(electricity(period,meters).split(String.fromCharCode(10)));
+  assert.deepEqual(readPeriodMeterData(filtered)?.period_meter,{period:'01-01-2024 tot 01-07-2024',import_kwh:500,feed_kwh:100});
+ }
+ const duplicate=filter(electricity(period,[...dual,'Dal 100 200 100 kWh']).split(String.fromCharCode(10)));
+ assert.equal(readPeriodMeterData(duplicate),null);
+});
