@@ -224,8 +224,9 @@ async function cropForTableOcr(dataUrl){
 }
 function filterPdfEvidence(lines){
   return lines.filter(x=>
-    /^(?:Normaal|Dal|Laag)(?:\s*\(teruglevering\))?\s+[\d.,]+\s*kWh\s+(?:€\s*[-−]?\s*[\d.]+,\d{2,6}\s*){1,4}$/i.test(x) ||
-    /^=?\s*Totaal stroom\s+(?:€\s*[-−]?\s*[\d.]+,\d{2}\s*){1,2}$/i.test(x) ||
+    /^(?:Normaal|Dal|Laag|Enkel)(?:\s*\(teruglevering\))?\s+[\d.,]+\s*(?:kWh|m³|m3)\s+(?:(?:€|EUR)\s*[-−]?\s*[\d.]+,\d{2,6}\s*){1,4}$/i.test(x) ||
+    /^=?\s*Totaal (?:stroom|elektriciteit|gas)\s+(?:(?:€|EUR)\s*[-−]?\s*[\d.]+,\d{2}\s*){1,2}$/i.test(x) ||
+    /^(?:Vaste leveringskosten|Energiebelasting|Vermindering energiebelasting|Regiotoeslag|Terugleverkosten|Vaste terugleverings?kosten|\+?\s*Netbeheerkosten)\s+(?:[\d.,]+\s*(?:kWh|m³|m3|dagen)\s+)?(?:(?:€|EUR)\s*[-−]?\s*[\d.]+,\d{2,6}\s*){1,4}$/i.test(x) ||
     /^(?:In rekening gebracht|In rekening gebrachte termijnbedragen|Af:\s*In rekening gebrachte termijnbedragen)\s+€\s*[-−]?\s*[\d.]+,\d{2}$/i.test(x) ||
     /\bIn rekening gebracht\s+€\s*[-−]?\s*[\d.]+,\d{2}/i.test(x) ||
     /\bWerkelijk verbruik\s+Enkel\s+[\d.]+\s+kWh\s+Enkel\s+[\d.]+\s+m³/i.test(x) ||
