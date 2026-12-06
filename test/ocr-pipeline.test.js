@@ -166,3 +166,16 @@ test('focused electricity OCR replaces incomplete table rows and retains invoice
  assert.equal(needsElectricityOcr(pageTexts[0]),false);
  assert.equal(pageTexts[0].split('Totaal elektriciteit').length,2);
 });
+
+
+test('focused electricity OCR must not discard an existing cost row',async()=>{
+ const original=partialElectric.replace('Totaal elektriciteit','Terugleverkosten € 12,00'+String.fromCharCode(10)+'Totaal elektriciteit');
+ const pageTexts=[''];const calls=[];
+ await recognizeMissingPages(['full'],pageTexts,{
+  createWorker:async()=>({recognize:async page=>{calls.push(page);return {data:{text:page==='full'?original:completeElectric}}},terminate:async()=>{}}),
+  filterText:lines=>lines.join(String.fromCharCode(10)),cropForRetry:async()=> 'crop'
+ });
+ assert.deepEqual(calls,['full','crop']);
+ assert.equal(pageTexts[0],original);
+ assert.ok(pageTexts[0].includes('Terugleverkosten € 12,00'));
+});
