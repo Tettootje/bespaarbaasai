@@ -10,9 +10,9 @@ export function readPeriodMeterData(text){
   if(periods.length!==1||!lines.some(x=>/^Telwerk\s+Beginstand\s+Eindstand\s+Verbruik$/i.test(x)))continue;
   // A single-rate meter has an explicit Enkel import and feed-in register.
   // Never treat a missing feed-in register or a missing dual-rate row as zero.
-  const meterRows=lines.map(x=>x.match(/^(Normaal|Dal|Enkel)(\s*\(teruglevering\))?\s+([\d.]+)\s+([\d.]+)\s+([−-]?[\d.]+)\s*kWh$/i)).filter(Boolean);
+  const meterRows=lines.map(x=>x.match(/^(Normaal|Dal|Laag|Enkel)(\s*\(teruglevering\))?\s+([\d.]+)\s+([\d.]+)\s+([−-]?[\d.]+)\s*kWh$/i)).filter(Boolean);
   const asInt=x=>Number(x.replace(/\./g,"").replace("−","-"));
-  const keys=new Set(meterRows.map(m=>m[1].toLowerCase()+Boolean(m[2])));
+  const keys=new Set(meterRows.map(m=>(m[1].toLowerCase()==="laag"?"dal":m[1].toLowerCase())+Boolean(m[2])));
   const dual=["normaalfalse","normaaltrue","dalfalse","daltrue"];
   const single=["enkelfalse","enkeltrue"];
   const complete=[dual,single].some(expected=>meterRows.length===expected.length&&keys.size===expected.length&&expected.every(k=>keys.has(k)));
