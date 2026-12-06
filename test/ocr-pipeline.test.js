@@ -179,3 +179,18 @@ test('focused electricity OCR must not discard an existing cost row',async()=>{
  assert.equal(pageTexts[0],original);
  assert.ok(pageTexts[0].includes('Terugleverkosten € 12,00'));
 });
+
+
+test('focused gas OCR cannot replace a table when a recognized gas charge disappears',async()=>{
+ const nl=String.fromCharCode(10);
+ const header='Omschrijving Aantal Prijs excl. btw Prijs incl. btw Bedrag excl. btw Bedrag incl. btw';
+ const original=[header,'Levering gas','Enkel 10 m3 € 10,00','Regiotoeslag € 2,00','Totaal gas € 12,00'].join(nl);
+ const crop=[header,'Levering gas','Enkel 10 m3 € 1,0000 € 1,2100 € 10,00 € 12,10','Totaal gas € 10,00 € 12,10'].join(nl);
+ const pageTexts=[''];const calls=[];
+ await recognizeMissingPages(['full'],pageTexts,{
+  createWorker:async()=>({recognize:async page=>{calls.push(page);return {data:{text:page==='full'?original:crop}}},terminate:async()=>{}}),
+  filterText:lines=>lines.join(nl),cropForRetry:async()=> 'crop'
+ });
+ assert.deepEqual(calls,['full','crop']);
+ assert.equal(pageTexts[0],original);
+});
