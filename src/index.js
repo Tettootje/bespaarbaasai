@@ -505,9 +505,19 @@ export function mergeSourceFields(pages) {
     };
     const validRanges=ranges.filter(r=>r&&typeof r.start==="string"&&typeof r.end==="string"&&Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>=toDate(r.start));
     if(validRanges.length) {
-      const first=validRanges.reduce((a,b)=>toDate(a.start)<=toDate(b.start)?a:b).start;
-      const last=validRanges.reduce((a,b)=>toDate(a.end)>=toDate(b.end)?a:b).end;
-      result.billing_period=first+" tot "+last;
+      const ordered=validRanges.slice().sort((a,b)=>toDate(a.start)-toDate(b.start));
+      const first=ordered[0].start;
+      let last=ordered[0].end;
+      let gap=false;
+      for(const range of ordered.slice(1)){
+        if(toDate(range.start)>toDate(last)+86400000){gap=true;break;}
+        if(toDate(range.end)>toDate(last))last=range.end;
+      }
+      if(gap||validRanges.length!==ranges.length){
+        result.observations.push("Meterperioden zijn onvolledig of ongeldig; rekeningperiode niet afgeleid.");
+      }else{
+        result.billing_period=first+" tot "+last;
+      }
     }
   }
   if(!result.billing_period) result.missing_data.push("billing_period");
