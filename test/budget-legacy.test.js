@@ -267,6 +267,7 @@ test('actual Budget Thuis EINDNOTA summary is parsed and its refund reconciles',
  assert.equal(summary.discount_eur,200);
  assert.equal(summary.refund_or_amount_due_eur,1145.21);
  assert.equal(summary.settlement_direction,'refund');
+ assert.equal(summary.pdf_settlement_verified,true);
  const merged=mergeSourceFields([summary]);
  assert.equal(merged.total_energy_costs_eur,1264.79);
  assert.equal(merged.refund_or_amount_due_eur,1145.21);
@@ -314,4 +315,5 @@ test('Worker reads the actual Budget Thuis EINDNOTA summary without invoking AI'
  assert.equal(page.discount_eur,200);
  assert.equal(page.refund_or_amount_due_eur,1145.21);
  assert.equal(page.settlement_direction,'refund');
+ assert.equal(page.pdf_settlement_verified,true);
 });
