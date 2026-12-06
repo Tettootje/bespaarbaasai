@@ -135,15 +135,21 @@ export function sumCoveredElectricityMeters(pages,billingPeriod){
  const toTime=s=>{const [d,m,y]=s.split('-').map(Number);return Date.UTC(y,m-1,d);};
  const [start,end]=period.split(' tot ').map(toTime),byPeriod=new Map();
  for(const p of pages){
-  const m=p?.period_meter;
-  if(p?.period_meter_verified!==true||!m)continue;
-  const range=normalizeInvoicePeriod(m.period);
-  if(!range||range!==p.period||![m.import_kwh,m.feed_kwh].every(v=>Number.isFinite(v)&&v>=0))return null;
-  const [a,b]=range.split(' tot ').map(toTime);
-  if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a)return null;
-  const value={a,b,imp:m.import_kwh,feed:m.feed_kwh};
-  if(byPeriod.has(range)&&JSON.stringify(byPeriod.get(range))!==JSON.stringify(value))return null;
-  byPeriod.set(range,value);
+  let records=[];
+  if(p?.period_meters_verified===true&&Array.isArray(p.period_meters)){
+   records=p.period_meters;
+  }else if(p?.period_meter_verified===true&&p.period_meter){
+   records=[p.period_meter];
+  }else continue;
+  for(const m of records){
+   const range=normalizeInvoicePeriod(m?.period);
+   if(!range||![m.import_kwh,m.feed_kwh].every(v=>Number.isFinite(v)&&v>=0))return null;
+   const [a,b]=range.split(' tot ').map(toTime);
+   if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a)return null;
+   const value={a,b,imp:m.import_kwh,feed:m.feed_kwh};
+   if(byPeriod.has(range)&&JSON.stringify(byPeriod.get(range))!==JSON.stringify(value))return null;
+   byPeriod.set(range,value);
+  }
  }
  const values=[...byPeriod.values()].sort((a,b)=>a.a-b.a);
  if(!values.length||values[0].a!==start||values.at(-1).b!==end||values.some((v,i)=>i>0&&v.a!==values[i-1].b))return null;
