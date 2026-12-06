@@ -220,3 +220,15 @@ test('focused OCR rejects changed amounts in an already complete cost row',async
  assert.deepEqual(calls,['full','crop']);
  assert.equal(pageTexts[0],original);
 });
+
+
+test('browser PDF evidence retains electricity tariff rows and dual-column totals',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ const nl=String.fromCharCode(10);
+ const rows=[electricHeader,'Levering elektriciteit','Normaal 100 kWh € 0,2000 € 0,2420 € 20,00 € 24,20','Dal 100 kWh € 0,1000 € 0,1210 € 10,00 € 12,10','Totaal stroom € 30,00 € 36,30'];
+ assert.equal(filter([...rows,'Klantnummer 123456','Normaal gesproken betaal je € 25,00']),rows.join(nl));
+ assert.equal(needsElectricityOcr(filter(rows)),false);
+ assert.equal(needsElectricityOcr(filter(rows.map(x=>x.startsWith('Dal ')?'Dal 100 kWh € 10,00':x))),true);
+});
