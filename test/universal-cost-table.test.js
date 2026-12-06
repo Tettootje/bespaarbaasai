@@ -27,3 +27,36 @@ test('universal verified PDF table bypasses the AI model',async()=>{
  const r=await worker.fetch(new Request('https://example.test/api/analyze-energy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:[bill]})}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>{throw Error('unexpected AI call')}}});
  assert.equal(r.status,200);assert.equal(JSON.parse((await r.json()).pageResult).pdf_cost_subtotal_eur,130);
 });
+
+
+test('universal table accepts explicit EUR amounts and alternative negative signs',()=>{
+ const variant=bill.replaceAll('€','EUR').replace('EUR -600,00','- EUR 600,00');
+ assert.equal(readUniversalCostTable(variant)?.pdf_cost_subtotal_eur,130);
+ assert.equal(readUniversalCostTable(bill.replace('€ -600,00','€ 600,00 −'))?.cost_rows.find(r=>r.kind==='reduction').amount,-600);
+ assert.equal(readUniversalCostTable(bill.replace('€ -600,00','- € -600,00')),null);
+ const large=bill.replace('€ 180,00','€ 1 180,00').replace('€ 130,00','€ 1 130,00');
+ assert.equal(readUniversalCostTable(large)?.pdf_cost_subtotal_eur,1130);
+});
+
+
+test('alternate explicit euro formats survive browser filtering and verified table parsing',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ const variant=bill.replaceAll('€','EUR').replace('EUR -600,00','- EUR 600,00').replace('EUR 180,00','EUR 1 180,00').replace('EUR 130,00','EUR 1 130,00');
+ const page=readUniversalCostTable(filter(variant.split(String.fromCharCode(10))));
+ assert.equal(page?.pdf_cost_subtotal_eur,1130);
+ assert.equal(page.cost_rows.find(r=>r.kind==='reduction').amount,-600);
+ const invalid=variant.replace('- EUR 600,00','- EUR -600,00');
+ assert.equal(readUniversalCostTable(filter(invalid.split(String.fromCharCode(10)))),null);
+});
+
+
+test('alternative cost table headings survive browser filtering with explicit inclusive VAT',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ for(const title of ['Kostenopbouw stroom','Kostendetails stroom']){
+  const variant=bill.replace('Kostenoverzicht stroom',title).replace('Omschrijving Bedrag incl. btw','Kostenpost Kosten inclusief btw');
+  assert.equal(readUniversalCostTable(filter(variant.split(String.fromCharCode(10))))?.pdf_cost_subtotal_eur,130);
+  assert.equal(readUniversalCostTable(variant.replace('inclusief btw','exclusief btw')),null);
+ }
+});

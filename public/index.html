@@ -196,7 +196,7 @@ function filterOcrEvidence(lines){
   const date=/\d{1,2}[./-]\d{1,2}[./-]\d{4}/;
   const kept=[];
   for(const raw of lines){
-    const line=String(raw||"").replace(/\s+/g," ").trim();
+    const line=String(raw||"").replace(/[\x00-\x1f\x7f]/g," ").replace(/\s+/g," ").trim();
     if(!line)continue;
     if(relevant.test(line)||amount.test(line)||date.test(line))kept.push(line);
   }
@@ -223,7 +223,10 @@ async function cropForTableOcr(dataUrl){
   }finally{bitmap?.close?.();}
 }
 function filterPdfEvidence(lines){
-  return lines.filter(x=>
+  return lines.map(x=>String(x||"").replace(/[\x00-\x1f\x7f]/g," ").replace(/\s+/g," ").trim()).filter(x=>
+    /^(?:Normaal|Dal|Laag|Enkel)(?:\s*\(teruglevering\))?\s+[\d.,]+\s*(?:kWh|m³|m3)\s+(?:(?:€|EUR)\s*[-−]?\s*[\d.]+,\d{2,6}\s*){1,4}$/i.test(x) ||
+    /^=?\s*Totaal (?:stroom|elektriciteit|gas)\s+(?:(?:€|EUR)\s*[-−]?\s*[\d.]+,\d{2}\s*){1,2}$/i.test(x) ||
+    /^(?:Vaste leveringskosten|Energiebelasting|Vermindering energiebelasting|Regiotoeslag|Terugleverkosten|Vaste terugleverings?kosten|\+?\s*Netbeheerkosten)\s+(?:[\d.,]+\s*(?:kWh|m³|m3|dagen)\s+)?(?:(?:€|EUR)\s*[-−]?\s*[\d.]+,\d{2,6}\s*){1,4}$/i.test(x) ||
     /^(?:In rekening gebracht|In rekening gebrachte termijnbedragen|Af:\s*In rekening gebrachte termijnbedragen)\s+€\s*[-−]?\s*[\d.]+,\d{2}$/i.test(x) ||
     /\bIn rekening gebracht\s+€\s*[-−]?\s*[\d.]+,\d{2}/i.test(x) ||
     /\bWerkelijk verbruik\s+Enkel\s+[\d.]+\s+kWh\s+Enkel\s+[\d.]+\s+m³/i.test(x) ||
@@ -232,10 +235,10 @@ function filterPdfEvidence(lines){
     /^(?:(?:Jan|Feb|Mrt|Apr|Mei|Jun|Jul|Aug|Sep|Okt|Nov|Dec)\s+\d{4}\s+€\s*[\d.]+,\d{2}\s*){1,3}$/i.test(x) ||
     /^Werkelijk verbruik\s+Enkel\s+[\d.]+\s+kWh\s+Enkel\s+[\d.]+\s+m³$/i.test(x) ||
     /^Gas\s+[\d.]+\s+[\d.]+\s+[\d.]+\s*m³(?:\s+[\d.,]+)?$/i.test(x) ||
-    /^(?:Kostenoverzicht|Kostenspecificatie|Specificatie|Kosten)\s+(?:elektriciteit|stroom|gas)$/i.test(x) ||
+    /^(?:Kostenoverzicht|Kostenspecificatie|Specificatie|Kosten|Kostenopbouw|Kostendetails)\s+(?:elektriciteit|stroom|gas)$/i.test(x) ||
     /^(?:Periode\s*:?\s*)?\d{1,2}-\d{1,2}-\d{4}\s+tot\s+\d{1,2}-\d{1,2}-\d{4}$/i.test(x) ||
-    /^Omschrijving\s+Bedrag\s+incl\.?\s+btw$/i.test(x) ||
-    /^(?:Netwerktarief|Capaciteitstarief|Vastrecht|Abonnementskosten levering|Beursprijs|Inkoopvergoeding|Teruggave energiebelasting|Heffingskorting|Terugleververgoeding|Leveringstarief|Leveringskosten|Energiebelasting|Vaste leveringskosten|Netbeheerkosten|Terugleverkosten|Vermindering energiebelasting|Totaal stroom)\s+€\s*[-−]?\d+(?:\.\d{3})*,\d{2}$/i.test(x) ||
+    /^(?:Omschrijving|Kostenpost)\s+(?:Bedrag|Kosten)\s+(?:incl\.?|inclusief)\s+btw$/i.test(x) ||
+    /^(?:Netwerktarief|Capaciteitstarief|Vastrecht|Abonnementskosten levering|Beursprijs|Inkoopvergoeding|Teruggave energiebelasting|Heffingskorting|Terugleververgoeding|Leveringstarief|Leveringskosten|Energiebelasting|Vaste leveringskosten|Netbeheerkosten|Terugleverkosten|Vermindering energiebelasting|Totaal stroom|Totaal gas|Totaal elektriciteit)\s+(?:[-−]\s*)?(?:€|EUR)\s*(?:[-−]\s*)?(?:\d{1,3}(?:[.\u00a0\u202f ]\d{3})+|\d+),\d{2}(?:\s*[-−])?$/i.test(x) ||
     /^(?:(?:Je|Uw) )?nieuw(?:e)? (?:termijnbedrag|voorschotbedrag)(?: per maand)?\s*:?\s*€\s*(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}(?:\s+per maand)?$/i.test(x) ||
     /^(?:(?:Je|Uw) )nieuw(?:e)? termijnbedrag\s*$/i.test(x) ||
     /\btermijnbedrag\b.{0,220}\bvastgesteld op\s*€\s*(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}/i.test(x) ||
@@ -254,7 +257,7 @@ function filterPdfEvidence(lines){
     /^Periode\s+\d+\s+\d{1,2}-\d{1,2}-\d{4}\s+tot\s+\d{1,2}-\d{1,2}-\d{4}$/i.test(x) ||
     /^Omschrijving\s+Aantal\s+Prijs\s*excl\.?\s*btw\s+Prijs\s*incl\.?\s*btw\s+Bedrag\s*excl\.?\s*btw\s+Bedrag\s*incl\.?\s*btw$/i.test(x) ||
     /^(?:Levering (?:elektriciteit|gas)|Teruglevering elektriciteit|Telwerk\s+Beginstand\s+Eindstand\s+Verbruik|Opslag Duurzame Energie en)$/i.test(x) ||
-    /^(?:Normaal|Dal)(?:\s*\(teruglevering\))?\s+[\d.]+\s+[\d.]+\s+[−-]?[\d.]+\s*kWh$/i.test(x) ||
+    /^(?:Normaal|Dal|Laag|Enkel)(?:\s*\(teruglevering\))?\s+[\d.]+\s+[\d.]+\s+[−-]?[\d.]+\s*kWh$/i.test(x) ||
     /^(?:Enkel|Vaste terugleverings?kosten|CO[\s,.;:₂2Ű\u0000-\u001f-]*investeringsbijdrage|Regiotoeslag|Opslag Duurzame Energie en Klimaattransitie|Klimaattransitie|\+?\s*(?:Netbeheerkosten|Totaal (?:levering|teruglevering|overheidsheffingen))|=?\s*Totaal (?:elektriciteit|gas))\b.*€/i.test(x) ||
     /^Eindafrekening periode\s+\d{1,2}(?:[-./]\d{1,2}[-./]|\s+[a-z]+\s+)\d{4}\s+tot\s+\d{1,2}(?:[-./]\d{1,2}[-./]|\s+[a-z]+\s+)\d{4}\s*$/i.test(x) ||
     /^Periode Datum Reden Totaal\s*incl\.?\s*btw\s*$/i.test(x) ||
@@ -278,9 +281,9 @@ function filterPdfEvidence(lines){
     /^(?:Af:\s*)?(?:In rekening gebrachte termijnbedragen|In mindering gebrachte termijnbedragen|Totaal betaalde voorschotten|Totaal betaalde termijnbedragen)\s*:?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:[.\u00a0 ]\d{3})+|\d+),(\d{2})\s*[-−]?\s*$/i.test(x) ||
     /^(?:Verbruiksoverzicht\s+gas|Meterstanden en verbruiken (?:gas|elektriciteit)|Gasverbruik|Gastarief)\b.*$/i.test(x) ||
     /^Specificatie\s+(?:Elektriciteit|Gas)\s*$/i.test(x) ||
-    /^Startdatum\s+\d{2}-\d{2}-\d{4}\b.*$/i.test(x) ||
-    /^Einddatum\s+\d{2}-\d{2}-\d{4}\b.*$/i.test(x) ||
-    /^Startdatum\s+\d{2}-\d{2}-\d{4}[\s\S]{0,180}?Einddatum\s+\d{2}-\d{2}-\d{4}\b.*$/i.test(x) ||
+    /^Startdatum\s*:?\s*\d{1,2}[-./]\d{1,2}[-./]\d{4}\b.*$/i.test(x) ||
+    /^Einddatum\s*:?\s*\d{1,2}[-./]\d{1,2}[-./]\d{4}\b.*$/i.test(x) ||
+    /^Startdatum\s*:?\s*\d{1,2}[-./]\d{1,2}[-./]\d{4}[\s\S]{0,180}?Einddatum\s*:?\s*\d{1,2}[-./]\d{1,2}[-./]\d{4}\b.*$/i.test(x) ||
     /^Kosten\s*\(\s*\d+\s*\/\s*\d+\s*\)(?:\s+\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4})?$/i.test(x) ||
     /^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/i.test(x) ||
     /^(?:Elektriciteit\s+(?:normaal\/enkel|normaal|enkel|dal)\s+tarief|Gastarief|Terugleverkosten|Distributiesysteembeheer(?:\s*\(transport\))?|Vermindering energiebelasting|Energiebelasting|Vaste leveringskosten)\b.*€/i.test(x) ||
@@ -369,7 +372,9 @@ function combinedVariableTariffs(rows){
  return [...groups.values()].filter(g=>!g.conflict&&g.supply!==null&&g.tax!==null&&typeof g.vat==='boolean').map(g=>({...g,total:Number((g.supply+g.tax).toFixed(6))}));
 }
 function periodCostProjection(data){
- const match=String(data.billing_period||data.period||'').match(/^(\d{2})-(\d{2})-(\d{4})\s+tot\s+(\d{2})-(\d{2})-(\d{4})$/);
+ // An explicitly unknown billing period must not fall back to a partial page period.
+ const period=Object.prototype.hasOwnProperty.call(data,'billing_period')?data.billing_period:data.period;
+ const match=String(period||'').match(/^(\d{2})-(\d{2})-(\d{4})\s+tot\s+(\d{2})-(\d{2})-(\d{4})$/);
  if(!match)return null;
  const [,d1,m1,y1,d2,m2,y2]=match;
  const start=new Date(Date.UTC(+y1,+m1-1,+d1)),end=new Date(Date.UTC(+y2,+m2-1,+d2));
@@ -418,13 +423,12 @@ function itemValue(data,key){return typeof data[key]==='number'&&Number.isFinite
 function renderAnalysis(data){
   data={...data};
   const num=value=>typeof value==="number"&&Number.isFinite(value)?value:null;
-  if(num(data.total_energy_costs_eur)===null && num(data.electricity_total_eur)!==null && num(data.gas_total_eur)!==null){
-    data.total_energy_costs_eur=Number((num(data.electricity_total_eur)+num(data.gas_total_eur)).toFixed(2));
-  }
+  // The backend reconciles totals. Never reconstruct a missing total in the UI:
+  // a null value may represent conflicting invoice evidence.
   const metrics=document.getElementById('metrics');metrics.replaceChildren();
   const values=[
     ['Leverancier',data.supplier||'Niet gevonden'],
-    ['Rekeningperiode',data.billing_period||data.period||'Niet gevonden'],
+    ['Rekeningperiode',periodCostProjection(data)?(data.billing_period||data.period):'Niet gevonden'],
     ['Stroom afgenomen',quantity(data.electricity_import_kwh,'kWh')],
     ['Stroom teruggeleverd',quantity(data.electricity_feed_in_kwh,'kWh')],
     ['Netto stroomverbruik',quantity(data.electricity_net_kwh,'kWh')],
@@ -473,7 +477,7 @@ function renderAnalysis(data){
     const caution=document.createElement('p');caution.className='analysis-note';caution.textContent='Let op: afzonderlijke factuurposten kunnen onderdeel zijn van de stroom-, gas- of totaalkosten. Tel deze regels daarom niet nogmaals bij de totaalkosten op. Voorschotten zijn betalingen en geen verbruikskosten.';observations.append(caution);
   }else if(projection){
     const note=document.createElement('p');note.className='analysis-note';note.textContent='Geen betrouwbare kostenbedragen beschikbaar voor het maand- en jaaroverzicht.';observations.append(note);
-  }else if(data.billing_period||data.period){
+  }else{
     const costTitle=document.createElement('h4');costTitle.textContent='Kosten per maand en per jaar';observations.append(costTitle);
     const costIntro=document.createElement('p');costIntro.className='analysis-note';costIntro.textContent='De kosten kunnen niet betrouwbaar naar maand- en jaarbedragen worden omgerekend omdat de factuurperiode ontbreekt of ongeldig is.';observations.append(costIntro);
   }
@@ -482,7 +486,7 @@ function renderAnalysis(data){
   const list=document.createElement('ul');list.className='analysis-list';
   const items=Array.isArray(data.observations)?[...data.observations]:[];
   if(data.electricity_only_invoice===true)items.unshift('Deze factuur bevat uitsluitend elektriciteit; gasvelden zijn daarom niet van toepassing.');
-  if(!data.billing_period&&!data.period)items.push('De rekeningperiode is niet betrouwbaar uitgelezen. Controleer de begin- en einddatum op de originele jaarafrekening.');
+  if(!periodCostProjection(data))items.push('De rekeningperiode is niet betrouwbaar uitgelezen. Controleer de begin- en einddatum op de originele jaarafrekening.');
   if(items.length===0){const li=document.createElement('li');li.textContent='Geen specifieke aandachtspunten uit de uitlezing beschikbaar.';list.append(li);}
   items.forEach(item=>{const li=document.createElement('li');li.textContent=String(item);list.append(li);});
   observations.append(list);
@@ -599,8 +603,8 @@ analyzeButton.addEventListener('click',async()=>{
     }
     // Only use OCR for pages without existing digital evidence.
     // Tesseract runs locally in a browser worker. Filtered text and page images are sent to the analysis endpoint.
-    const {needsGasOcr}=await import('/ocr-pipeline.js');
-    if(pages.some((_,i)=>!pageTexts[i]?.trim()||needsGasOcr(pageTexts[i]))){
+    const {needsInvoiceOcr}=await import('/ocr-pipeline.js');
+    if(pages.some((_,i)=>needsInvoiceOcr(pageTexts[i]))){
       try{
         statusBox.textContent='Tekstherkenning wordt geladen…';
         const [{createWorker},{recognizeMissingPages}]=await Promise.all([
@@ -667,7 +671,7 @@ analyzeButton.addEventListener('click',async()=>{
         const text=typeof pageTexts[i]==='string'?pageTexts[i]:'';
         const rows=Array.isArray(data.cost_rows)?data.cost_rows:[];
         const classifiedCost=['electricity_costs','gas_costs'].includes(data.page_type);
-        const heading=/(?:^|\n)(?:Kostenoverzicht|Kostenspecificatie|Specificatie|Kosten|Verbruiksoverzicht)\s+(?:elektriciteit|stroom|gas)\b/i.test(text);
+        const heading=/(?:^|\n)(?:Kostenoverzicht|Kostenspecificatie|Specificatie|Kosten|Kostenopbouw|Kostendetails|Verbruiksoverzicht)\s+(?:elektriciteit|stroom|gas)\b/i.test(text);
         const total=/(?:^|\n)(?:Subtotaal|Totaal|Totale verbruikskosten)\s+(?:elektriciteit|stroom|gas)\b[^\n]*€/i.test(text);
         const column=/(?:^|\n)(?:Omschrijving[^\n]*Bedrag|Kosten\s*\(\s*\d+\s*\/\s*\d+\s*\)|kWh\s+Tarief\s+Bedrag)/i.test(text);
         if(data.pdf_cost_rows_verified!==true&&(classifiedCost||(!['summary','meter_readings','advances'].includes(data.page_type)&&heading&&total&&column))){

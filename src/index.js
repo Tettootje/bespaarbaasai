@@ -8,6 +8,21 @@ import {readPeriodOverview,normalizeInvoicePeriod,verifiedOverview} from "./peri
 const MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
 const MAX_BODY_BYTES = 20 * 1024 * 1024;
 const MAX_PAGE_DATA_URL_CHARS = 2_500_000;
+const MAX_PAGE_TEXT_CHARS = 100_000;
+const MAX_PAGE_TEXT_TOTAL_CHARS = 500_000;
+
+export function validatePageTextEvidence(pageTexts,pageCount){
+  if(pageTexts===undefined)return true;
+  if(!Array.isArray(pageTexts)||pageTexts.length!==pageCount)return false;
+  let total=0;
+  for(const value of pageTexts){
+    if(typeof value!=="string"||value.length>MAX_PAGE_TEXT_CHARS)return false;
+    for(let i=0;i<value.length;i++){const code=value.charCodeAt(i);if(code<=8||code===11||code===12||(code>=14&&code<=31)||code===127)return false;}
+    total+=value.length;
+    if(total>MAX_PAGE_TEXT_TOTAL_CHARS)return false;
+  }
+  return true;
+}
 
 export async function readJsonBodyLimited(request, maxBytes) {
   if (!request.body) return { error: "empty" };
@@ -207,16 +222,29 @@ export function combineRetryFields(original,retry,kind){
    ["billing_period","period"].includes(field)?typeof value==="string"&&value.trim()!=="":
    field==="settlement_direction"?["refund","due"].includes(value):
    typeof value==="number"&&Number.isFinite(value);
-  if(valid){result[field]=value;found=true;}
+  if(valid){
+   const previous=result[field];
+   const existing=field==="meter_period_ranges"?Array.isArray(previous)&&previous.length>0:
+    ["billing_period","period","settlement_direction"].includes(field)?typeof previous==="string"&&previous.trim()!=="":
+    typeof previous==="number"&&Number.isFinite(previous);
+   const normalizeRanges=v=>JSON.stringify([...new Set(v.map(r=>JSON.stringify([r?.start,r?.end,r?.commodity||null])))].sort());
+   const same=!existing|| (field==="meter_period_ranges"?normalizeRanges(previous)===normalizeRanges(value):
+    ["billing_period","period"].includes(field)?(normalizeInvoicePeriod(previous)||previous)===(normalizeInvoicePeriod(value)||value):previous===value);
+   if(!same){
+    result.retry_conflict_fields=[...new Set([...(Array.isArray(result.retry_conflict_fields)?result.retry_conflict_fields:[]),field])];
+    result[field]=null;
+   }else if(!result.retry_conflict_fields?.includes(field))result[field]=value;
+   found=true;
+  }
  }
  if(!found)return original;
- if(kind==="meter"&&(Array.isArray(retry.meter_period_ranges)&&retry.meter_period_ranges.length)){
+ if(kind==="meter"&&(Array.isArray(result.meter_period_ranges)&&result.meter_period_ranges.length)&&!result.retry_conflict_fields?.some(f=>["meter_period_ranges","billing_period","period"].includes(f))){
   if(original.page_type!=="summary")result.page_type="meter_readings";
-  const target=normalizeInvoicePeriod(retry.billing_period||original.billing_period||retry.period||original.period);
+  const target=normalizeInvoicePeriod(result.billing_period||result.period);
   const targetParts=target?.split(" tot ")||[];
   const toDate=value=>{const m=String(value||"").match(/^(\d{2})-(\d{2})-(\d{4})$/);if(!m)return NaN;const [,d,mo,y]=m.map(Number);const t=Date.UTC(y,mo-1,d),dt=new Date(t);return dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d?t:NaN;};
-  const ranges=retry.meter_period_ranges.map(r=>({start:r?.start,end:r?.end})).filter(r=>Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>=toDate(r.start)).sort((a,b)=>toDate(a.start)-toDate(b.start));
-  const covers=targetParts.length===2&&ranges.length>0&&toDate(ranges[0].start)===toDate(targetParts[0])&&toDate(ranges.at(-1).end)===toDate(targetParts[1])&&ranges.every((r,i)=>i===0||toDate(r.start)===toDate(ranges[i-1].end));
+  const ranges=result.meter_period_ranges.map(r=>({start:r?.start,end:r?.end})).filter(r=>Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>=toDate(r.start)).sort((a,b)=>toDate(a.start)-toDate(b.start));
+  const covers=targetParts.length===2&&ranges.length===result.meter_period_ranges.length&&ranges.length>0&&toDate(ranges[0].start)===toDate(targetParts[0])&&toDate(ranges.at(-1).end)===toDate(targetParts[1])&&ranges.every((r,i)=>i===0||toDate(r.start)===toDate(ranges[i-1].end));
   if(covers){
    const meterFields=["electricity_import_kwh","electricity_feed_in_kwh","electricity_net_kwh","gas_m3"].filter(field=>typeof result[field]==="number"&&Number.isFinite(result[field]));
    result.annual_total_fields=[...new Set([...(Array.isArray(original.annual_total_fields)?original.annual_total_fields:[]),...meterFields])];
@@ -408,14 +436,30 @@ export function readBudgetPage(text) {
 
 export function extractMeterPeriodRanges(text) {
   if (typeof text !== "string" || !text.trim()) return [];
+  // Older extracted page text can contain literal escaped line breaks.
+  text=text.replaceAll(String.fromCharCode(92)+"n",String.fromCharCode(10));
   const validDate = value => {
     const [day,month,year] = value.split("-").map(Number);
     const date = new Date(Date.UTC(year,month-1,day));
     return date.getUTCFullYear()===year && date.getUTCMonth()===month-1 && date.getUTCDate()===day;
   };
-  return [...text.matchAll(/Startdatum\s+(\d{2}-\d{2}-\d{4})[\s\S]{0,240}?Einddatum\s+(\d{2}-\d{2}-\d{4})/gi)]
-    .map(match=>({start:match[1],end:match[2]}))
-    .filter(range=>validDate(range.start)&&validDate(range.end));
+  // Only explicit, standalone utility headings establish the commodity of a
+  // following meter section. A mixed heading resets the section to unknown.
+  const headings=[...text.matchAll(/^[ \t]*(?:(?:Meterstanden(?: en verbruiken)?|Verbruiksoverzicht|Specificatie)[ \t]+)?(elektriciteit|stroom|gas)(?:[ \t]+en[ \t]+(?:elektriciteit|stroom|gas))?[ \t]*:?[ \t]*$/gim)];
+  const types=new Set(headings.filter(h=>!/\ben\b/i.test(h[0].replace(/Meterstanden en verbruiken/i,""))).map(h=>/^gas$/i.test(h[1])?"gas":"electricity"));
+  const mixed=types.size>1;
+  return [...text.matchAll(/\bStartdatum\s*:?\s*(\d{1,2}[-./]\d{1,2}[-./]\d{4})(?!\d)(?:(?!\bStartdatum)[\s\S]){0,240}?\bEinddatum\s*:?\s*(\d{1,2}[-./]\d{1,2}[-./]\d{4})(?!\d)/gi)]
+    .map(match=>{
+      const canonical=value=>value.split(/[-./]/).map((part,i)=>i<2?part.padStart(2,"0"):part).join("-");
+      const range={start:canonical(match[1]),end:canonical(match[2])};
+      if(mixed){
+        const heading=headings.filter(h=>h.index<match.index).at(-1);
+        const crossed=headings.some(h=>h.index>match.index&&h.index<match.index+match[0].length);
+        if(heading&&!crossed&&!/\ben\b/i.test(heading[0].replace(/Meterstanden en verbruiken/i,"")))range.commodity=/^gas$/i.test(heading[1])?"gas":"electricity";
+      }
+      return range;
+    })
+    .filter(range=>validDate(range.start)&&validDate(range.end)&&new Date(range.start.split("-").reverse().join("-"))<=new Date(range.end.split("-").reverse().join("-")));
 }
 
 export function readNewMonthlyAdvance(text){
@@ -452,6 +496,12 @@ export function mergeSourceFields(pages) {
     // Explicit, deduplicated PDF evidence outranks conflicting page-level AI guesses.
     if(field==="advances_paid_eur"&&pdfAdvanceValues.length===1){result[field]=pdfAdvanceValues[0];continue;}
     if(overview&&["electricity_total_eur","gas_total_eur","total_energy_costs_eur"].includes(field)){result[field]=overview[field];continue;}
+    if(pages.some(p=>Array.isArray(p?.retry_conflict_fields)&&p.retry_conflict_fields.includes(field))){
+      result[field]=null;
+      result.observations.push("Tegenstrijdige bronwaarden voor "+field+".");
+      result.missing_data.push(field);
+      continue;
+    }
     const valid = v => ["supplier","settlement_direction"].includes(field) ? typeof v === "string" && v.trim() !== "" : typeof v === "number" && Number.isFinite(v);
     const explicit = pages.filter(p=>p && (p.page_type==="summary" || (Array.isArray(p.annual_total_fields) && p.annual_total_fields.includes(field))) && valid(p[field]));
     const candidates = explicit.length ? explicit : field==="supplier" ? pages.filter(p=>p && valid(p[field])) : [];
@@ -483,31 +533,67 @@ export function mergeSourceFields(pages) {
   if(result.advances_paid_eur===null&&!result.missing_data.includes("advances_paid_eur"))result.missing_data.push("advances_paid_eur");
   result.billing_period=null;
   const summaryPeriods=overview?[normalizeInvoicePeriod(overview.billing_period)]:[...new Set(pages.filter(p=>p?.page_type==="summary" && typeof p.billing_period==="string" && p.billing_period.trim()).map(p=>normalizeInvoicePeriod(p.billing_period)).filter(Boolean))];
-  if(summaryPeriods.length===1) {
+  if(pages.some(p=>p?.retry_conflict_fields?.some?.(f=>["billing_period","period","meter_period_ranges"].includes(f)))){
+    result.observations.push("Tegenstrijdige bronwaarden voor billing_period.");
+  } else if(summaryPeriods.length===1) {
     result.billing_period=summaryPeriods[0];
   } else if(summaryPeriods.length>1) {
     result.billing_period=null;
     result.observations.push("Tegenstrijdige bronwaarden voor billing_period.");
   } else {
-    const meterPages=pages.filter(p=>p && (p.page_type==="meter_readings" || Array.isArray(p.meter_period_ranges)));
-    const ranges=meterPages.flatMap(p=>[
-      ...(Array.isArray(p.meter_period_ranges)?p.meter_period_ranges:[]),
-      ...[p.billing_period,p.period].filter(v=>typeof v==="string").flatMap(v=>{
-        const match=v.match(/(\d{2}-\d{2}-\d{4})\s+(?:tot|to)\s+(\d{2}-\d{2}-\d{4})/i);
-        return match?[{start:match[1],end:match[2]}]:[];
-      })
-    ]);
+    const meterPages=pages.filter(p=>p && (p.page_type==="meter_readings" || (Array.isArray(p.meter_period_ranges)&&p.meter_period_ranges.length>0)));
+    const commodityOf=(r,p)=>["electricity","gas"].includes(r?.commodity)?r.commodity:
+      ["electricity","gas"].includes(p?.meter_commodity)?p.meter_commodity:
+      p?.page_type==="electricity_costs"?"electricity":p?.page_type==="gas_costs"?"gas":
+      p?.pdf_has_electricity_evidence===true&&p?.pdf_has_gas_evidence===false?"electricity":
+      p?.pdf_has_gas_evidence===true&&p?.pdf_has_electricity_evidence===false?"gas":"unknown";
+    const ranges=meterPages.flatMap(p=>{
+      if(Array.isArray(p.meter_period_ranges)&&p.meter_period_ranges.length)
+        return p.meter_period_ranges.map(r=>({...r,commodity:commodityOf(r,p)}));
+      // Only explicit meter-page periods may substitute for absent meter ranges.
+      if(p.page_type!=="meter_readings")return [];
+      return [p.billing_period,p.period].filter(v=>typeof v==="string").flatMap(v=>{
+        const match=v.match(/^(\d{2}-\d{2}-\d{4})\s+(?:tot|to)\s+(\d{2}-\d{2}-\d{4})$/i);
+        return match?[{start:match[1],end:match[2],commodity:commodityOf(null,p)}]:[];
+      });
+    });
     const toDate=value=>{
       if(typeof value!=="string"||!/^\d{2}-\d{2}-\d{4}$/.test(value))return NaN;
       const [d,m,y]=value.split("-").map(Number);
       const timestamp=Date.UTC(y,m-1,d),check=new Date(timestamp);
       return check.getUTCFullYear()===y&&check.getUTCMonth()===m-1&&check.getUTCDate()===d?timestamp:NaN;
     };
-    const validRanges=ranges.filter(r=>r&&typeof r.start==="string"&&typeof r.end==="string"&&Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>=toDate(r.start));
-    if(validRanges.length) {
-      const first=validRanges.reduce((a,b)=>toDate(a.start)<=toDate(b.start)?a:b).start;
-      const last=validRanges.reduce((a,b)=>toDate(a.end)>=toDate(b.end)?a:b).end;
-      result.billing_period=first+" tot "+last;
+    const validRanges=ranges.filter(r=>r&&Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>=toDate(r.start));
+    if(ranges.length) {
+      const groups=new Map();
+      for(const range of validRanges){
+        if(!groups.has(range.commodity))groups.set(range.commodity,new Map());
+        groups.get(range.commodity).set(range.start+"|"+range.end,range);
+      }
+      const spans=[];
+      let invalid=validRanges.length!==ranges.length;
+      for(const group of groups.values()){
+        const ordered=[...group.values()].sort((a,b)=>toDate(a.start)-toDate(b.start)||toDate(a.end)-toDate(b.end));
+        let last=ordered[0].end;
+        for(const range of ordered.slice(1)){
+          if(toDate(range.start)>toDate(last)+86400000||toDate(range.start)<toDate(last)){invalid=true;break;}
+          if(toDate(range.end)>toDate(last))last=range.end;
+        }
+        spans.push({start:ordered[0].start,end:last});
+      }
+      // Different utilities can overlap, but their combined coverage must be continuous.
+      // Unclassified evidence cannot safely establish an additional utility's period.
+      const ordered=spans.sort((a,b)=>toDate(a.start)-toDate(b.start));
+      if(groups.has("unknown")&&groups.size>1)invalid=true;
+      if(ordered.length){
+        let last=ordered[0].end;
+        for(const span of ordered.slice(1)){
+          if(toDate(span.start)>toDate(last)+86400000){invalid=true;break;}
+          if(toDate(span.end)>toDate(last))last=span.end;
+        }
+        if(!invalid)result.billing_period=ordered[0].start+" tot "+last;
+      }
+      if(invalid)result.observations.push("Meterperioden zijn onvolledig, overlappend of ongeldig; rekeningperiode niet afgeleid.");
     }
   }
   if(!result.billing_period) result.missing_data.push("billing_period");
@@ -548,6 +634,13 @@ export function mergeSourceFields(pages) {
       result.observations.push("Meterstanden en vermeld netto verbruik sluiten niet aan; controleer de factuur.");
     }else{
       Object.assign(result,coveredMeters);
+      // Complete, independently verified meter tables may resolve AI conflicts,
+      // but retain a record of the resolution and do not imply unverified agreement.
+      const resolved=Object.keys(coveredMeters).filter(field=>result.observations.includes("Tegenstrijdige bronwaarden voor "+field+"."));
+      if(resolved.length){
+        result.observations=result.observations.filter(note=>!resolved.some(field=>note==="Tegenstrijdige bronwaarden voor "+field+"."));
+        result.observations.push("Tegenstrijdige AI-verbruiksgegevens opgelost met gecontroleerde meterstanden: "+resolved.join(", ")+".");
+      }
       result.observations.push("Bruto afname, teruglevering en netto verbruik berekend uit aansluitende meterperioden.");
     }
   }
@@ -675,7 +768,7 @@ export function validateAnalysis(a) {
   // Recalculate only derived net usage. Never overwrite amounts read from the invoice.
   if (numeric(a.electricity_import_kwh) && numeric(a.electricity_feed_in_kwh)) {
     const expected = Math.round((a.electricity_import_kwh - a.electricity_feed_in_kwh) * 1000) / 1000;
-    if (!numeric(a.electricity_net_kwh)) {
+    if (!numeric(a.electricity_net_kwh) && !notes.some(n=>n==="Tegenstrijdige bronwaarden voor electricity_net_kwh.")) {
       a.electricity_net_kwh = expected;
       note("Netto stroomverbruik berekend uit afname min teruglevering.");
     } else if (Math.abs(expected - a.electricity_net_kwh) > 1) {
@@ -761,6 +854,7 @@ export default {
         }
       }
 
+      if (!validatePageTextEvidence(body.pageTexts,body.pages.length)) return json({error:"De uitgelezen paginatekst is ongeldig of te groot. Upload de factuur opnieuw."},400);
       if (pageOnly && body.pages.length !== 1) return json({error:"Verstuur één pagina."},400);
       }
       const prompt = `Analyseer alle bijgevoegde pagina's samen als één Nederlandse energierekening, ongeacht energieleverancier. Herken de leveranciersnaam uitsluitend wanneer die zichtbaar op de factuur staat; voorbeelden van Nederlandse leveranciers zijn Budget Energie, Budget Thuis, Eneco, Essent, Vattenfall, Greenchoice, Vandebron, Pure Energie, Oxxio, Energiedirect, ENGIE, DELTA Energie, UnitedConsumers, Mega en Frank Energie. Deze lijst is alleen een herkenningshulp: leid nooit een leverancier af uit tarieven, huisstijlvermoedens of andere leveranciersnamen in vergelijkende tekst. De pagina's kunnen delen van één jaarafrekening tonen, meterwisselingen bevatten en een korte tweede contractperiode bevatten. Zoek eerst expliciet naar de volledige rekeningperiode, bijvoorbeeld bij Periode, Afrekenperiode, Verbruiksperiode of Van/tot in de kop van de factuur. Neem beide datums letterlijk over in billing_period, bij voorkeur DD-MM-JJJJ tot DD-MM-JJJJ. Gebruik geen factuurdatum, contracteinddatum of tariefperiode als vervanging. Lees alleen gegevens die duidelijk zichtbaar zijn. Verzin nooit bedragen, eenheden, datums of tarieven. Als iets niet zichtbaar of onzeker is, gebruik null en zet het in missing_data. Tel deelperioden alleen op wanneer de factuur duidelijk maakt dat ze bij elkaar horen. Gebruik het expliciet vermelde totaal op de eindafrekening boven een zelf berekende som. Maak onderscheid tussen bruto stroomafname, teruglevering en netto stroomverbruik. Op een financieel overzicht kan Elektriciteit of Gas alleen de leveringskosten aangeven wanneer energiebelasting en netbeheerkosten apart staan. Zet zulke bedragen nooit in electricity_total_eur of gas_total_eur. Zoek de afzonderlijke jaartotalen inclusief btw op het meetperiodenoverzicht. Een gesaldeerd of afgerekend verbruik is niet de bruto afname: zet het uitsluitend in electricity_net_kwh wanneer saldering duidelijk blijkt. Lees bruto afname en teruglevering afzonderlijk uit meterstanden of expliciete verbruiksregels. Maak onderscheid tussen totaal gasverbruik en het verbruik waarop een kostenregel is gebaseerd; kleine verschillen kunnen door correctie- of calorische factoren ontstaan. Classificeer een pagina met zowel een kostentabel als meterstanden als electricity_costs of gas_costs; classificeer alleen een pagina zonder kostentabel met meterstanden en Startdatum/Einddatum als meter_readings en vul meter_period_ranges met ieder zichtbaar paar als {start:"DD-MM-JJJJ",end:"DD-MM-JJJJ"}; neem ook meerdere meterwisselperioden op en lees datums over als ze in verschillende tekstregels of kolommen staan. Gebruik nooit contract- of tariefperioden als meterperiode. Voor iedere kostentabel: neem de periode uit de kop exact over in elke cost_rows-regel, ook wanneer dezelfde datum niet naast de regel staat. Een zichtbaar bedrag van € 0,00 is een geldig bedrag: geef amount als het getal 0 en laat de regel niet weg. Zet bedragen nooit op null alleen omdat ze nul zijn. Vul tariff_rows voor iedere zichtbare leveringstarief- en energiebelastingregel met een expliciete eenheid per kWh of m³, inclusief meerdere tarieven uit verschillende perioden. Let op meterwisselingen, contractperioden, tariefwijzigingen, terugleverkosten, netbeheerkosten voor stroom én gas, energiebelasting voor stroom én gas, vermindering energiebelasting, vaste leveringskosten, voorschotten en specifiek de regel “In mindering gebrachte termijnbedragen”, korting en terugbetaling/bijbetaling. Neem voorschotten als positief betaald bedrag op in advances_paid_eur, ook als de factuur ze als negatief bedrag toont. Tel elektriciteitskosten en gaskosten op voor total_energy_costs_eur.

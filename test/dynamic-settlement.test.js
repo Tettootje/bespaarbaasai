@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readDynamicSettlement} from '../src/dynamic-settlement.js';
+import worker from '../src/index.js';
 import {readFileSync} from 'node:fs';
 test('dynamic settlement accepts only matching costs, advances and balance',()=>{
  const source=[
@@ -115,4 +116,87 @@ test('browser PDF evidence filter keeps the Pure Energie settlement and meter ro
  assert.equal(p?.total_energy_costs_eur,178.22);
  assert.equal(p?.advances_paid_eur,363);
  assert.equal(p?.refund_or_amount_due_eur,184.78);
+});
+
+
+test('Vandebron-style final statement summary extracts gas use, advances and refund only when amounts reconcile',()=>{
+ const source=[
+  'Eindafrekening periode 7 augustus 2024 tot 7 augustus 2025',
+  'In rekening gebracht € -2.040,00 Werkelijk verbruik Enkel 748 kWh Enkel 394 m³',
+  'Elektriciteit € 520,90',
+  'Gas € 262,33',
+  'Energiebelasting € 372,80',
+  'Vermindering energiebelasting € -632,96',
+  'Netbeheerkosten € 609,29',
+  'Totaal incl BTW € 1.132,36',
+  'Je ontvangt: € 907,64',
+  'www.vandebron.nl | vragen@vandebron.nl'
+ ].join('\n');
+ const result=readDynamicSettlement(source);
+ assert.equal(result?.page_type,'summary');
+ assert.equal(result?.supplier,'Vandebron');
+ assert.equal(result?.billing_period,'07-08-2024 tot 07-08-2025');
+ assert.equal(result?.gas_m3,394);
+ assert.equal(result?.total_energy_costs_eur,1132.36);
+ assert.equal(result?.advances_paid_eur,2040);
+ assert.equal(result?.refund_or_amount_due_eur,907.64);
+ assert.equal(result?.settlement_direction,'refund');
+});
+
+test('Vandebron-style final statement rejects conflicting settlement amounts and ambiguous periods',()=>{
+ const source=[
+  'Eindafrekening periode 7 augustus 2024 tot 7 augustus 2025',
+  'In rekening gebracht € -2.040,00 Werkelijk verbruik Enkel 748 kWh Enkel 394 m³',
+  'Totaal incl BTW € 1.132,36',
+  'Je ontvangt: € 907,70',
+  'www.vandebron.nl'
+ ].join('\n');
+ assert.equal(readDynamicSettlement(source),null);
+ assert.equal(readDynamicSettlement(source.replace('€ 907,70','€ 907,64')+'\nEindafrekening periode 1 januari 2025 tot 1 januari 2026'),null);
+});
+
+test('browser PDF evidence filter retains Vandebron summary fields for deterministic settlement parsing',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const start=html.indexOf('function filterPdfEvidence('),end=html.indexOf('async function pdfToDataUrls(',start);
+ const filter=Function(html.slice(start,end)+';return filterPdfEvidence;')();
+ const lines=[
+  'Eindafrekening periode 7 augustus 2024 tot 7 augustus 2025',
+  'In rekening gebracht € -2.040,00 Werkelijk verbruik Enkel 748 kWh Enkel 394 m³',
+  'Totaal incl BTW € 1.132,36',
+  'Je ontvangt: € 907,64',
+  'www.vandebron.nl | vragen@vandebron.nl'
+ ];
+ const filtered=filter(lines);
+ const result=readDynamicSettlement(filtered);
+ assert.equal(result?.supplier,'Vandebron');
+ assert.equal(result?.gas_m3,394);
+ assert.equal(result?.advances_paid_eur,2040);
+ assert.equal(result?.refund_or_amount_due_eur,907.64);
+});
+
+test('page API returns verified Vandebron summary without calling vision AI',async()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const start=html.indexOf('function filterPdfEvidence('),end=html.indexOf('async function pdfToDataUrls(',start);
+ const filter=Function(html.slice(start,end)+';return filterPdfEvidence;')();
+ const pageText=filter([
+  'Eindafrekening periode 7 augustus 2024 tot 7 augustus 2025',
+  'In rekening gebracht € -2.040,00 Werkelijk verbruik Enkel 748 kWh Enkel 394 m³',
+  'Totaal incl BTW € 1.132,36',
+  'Je ontvangt: € 907,64',
+  'www.vandebron.nl | vragen@vandebron.nl'
+ ]);
+ const env={
+  RATE_LIMITER:{limit:async()=>({success:true})},
+  AI:{run:async()=>{throw new Error('Vision AI should not run for verified summary evidence');}}
+ };
+ const response=await worker.fetch(new Request('https://example.test/api/analyze-energy',{
+  method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:[pageText]})
+ }),env);
+ assert.equal(response.status,200);
+ const result=JSON.parse((await response.json()).pageResult);
+ assert.equal(result.pdf_settlement_verified,true);
+ assert.equal(result.gas_m3,394);
+ assert.equal(result.advances_paid_eur,2040);
+ assert.equal(result.refund_or_amount_due_eur,907.64);
 });

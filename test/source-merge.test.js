@@ -2,7 +2,7 @@ import test from "node:test";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
-import worker,{mergeSourceFields,combineRetryRows,reconcileCostRows,extractMeterPeriodRanges,extractVerifiedCostRows,readAdvanceEvidence,mergeTariffEvidence,extractCostPageEvidence} from "../src/index.js";
+import worker,{mergeSourceFields,combineRetryFields,combineRetryRows,reconcileCostRows,extractMeterPeriodRanges,extractVerifiedCostRows,readAdvanceEvidence,mergeTariffEvidence,extractCostPageEvidence} from "../src/index.js";
 const summary={page_type:"summary",supplier:"Voorbeeld Energie",electricity_total_eur:120,gas_total_eur:80,advances_paid_eur:250,discount_eur:10,refund_or_amount_due_eur:60,settlement_direction:"refund"};
 const row=(commodity,kind,amount,label=kind,period="01-01-2025 tot 31-12-2025")=>({commodity,kind,amount,period,label});
 test("summary can be last; partial totals do not override it",()=>{const a=mergeSourceFields([{page_type:"gas_costs",gas_total_eur:30},summary]);assert.equal(a.gas_total_eur,80);assert.equal(a.total_energy_costs_eur,200);});
@@ -561,4 +561,57 @@ test("gas retry does not confuse distinct supply surcharges with the base tariff
  const page={page_type:"gas_costs",cost_rows:rows};
  assert.equal(combineRetryRows(page,{...page,cost_rows:[...rows].reverse()}).cost_conflict,false);
  assert.equal(combineRetryRows(page,{...page,cost_rows:[{...rows[0],label:"Gastarief",amount:101},...rows.slice(1)]}).cost_conflict,true);
+});
+
+
+test("retry fills missing invoice fields but does not silently replace conflicting readings",()=>{
+ const original={page_type:"summary",electricity_import_kwh:1000,gas_m3:300};
+ const retried=combineRetryFields(original,{electricity_import_kwh:1100,gas_m3:300,electricity_feed_in_kwh:200},"meter");
+ assert.equal(retried.electricity_import_kwh,null);
+ assert.equal(retried.gas_m3,300);
+ assert.equal(retried.electricity_feed_in_kwh,200);
+ const merged=mergeSourceFields([retried]);
+ assert.equal(merged.electricity_import_kwh,null);
+ assert.ok(merged.observations.includes("Tegenstrijdige bronwaarden voor electricity_import_kwh."));
+});
+test("conflicting retry settlement is unknown unless explicit PDF advance evidence resolves it",()=>{
+ const p=combineRetryFields({page_type:"summary",advances_paid_eur:1000},{advances_paid_eur:1200},"settlement");
+ assert.equal(mergeSourceFields([p]).advances_paid_eur,null);
+ assert.equal(mergeSourceFields([{...p,pdf_advance_amounts:[1000]}]).advances_paid_eur,1000);
+});
+
+
+test("mixed combined meter headings and unlabelled sections stay unclassified",()=>{
+ const combined=extractMeterPeriodRanges("Meterstanden elektriciteit en gas\nStartdatum 01-01-2024 Einddatum 31-12-2024");
+ assert.deepEqual(combined,[{start:"01-01-2024",end:"31-12-2024"}]);
+ const unlabelled=extractMeterPeriodRanges("Meterstanden\nStartdatum 01-01-2024 Einddatum 31-12-2024");
+ assert.deepEqual(unlabelled,[{start:"01-01-2024",end:"31-12-2024"}]);
+ assert.deepEqual(extractMeterPeriodRanges("Meterstanden gas\nStartdatum 31-12-2024 Einddatum 01-01-2024"),[]);
+});
+
+
+test("frontend never reconstructs an unknown invoice total from component totals",()=>{
+ const html=readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
+ const start=html.indexOf("function renderAnalysis(data)");
+ const end=html.indexOf("const metrics=",start);
+ assert.ok(start>=0&&end>start);
+ const prepare=Function("data",html.slice(start+"function renderAnalysis(data){".length,end)+";return data;");
+ const a=prepare({total_energy_costs_eur:null,electricity_total_eur:100,gas_total_eur:200,observations:["Tegenstrijdige bronwaarden voor total_energy_costs_eur."]});
+ assert.equal(a.total_energy_costs_eur,null);
+ assert.equal(prepare({total_energy_costs_eur:300}).total_energy_costs_eur,300);
+});
+
+
+test("cost projection does not fall back to a partial page period when billing period is unknown",()=>{
+ const html=readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
+ const start=html.indexOf("function periodCostProjection(data)");
+ const end=html.indexOf("function costProjectionRows(data)",start);
+ assert.ok(start>=0&&end>start);
+ const project=Function(html.slice(start,end)+";return periodCostProjection;")();
+ const period="01-01-2024 tot 01-01-2025";
+ assert.equal(project({billing_period:null,period}),null);
+ assert.equal(project({billing_period:"",period}),null);
+ assert.equal(project({billing_period:"31-02-2024 tot 01-01-2025",period}),null);
+ assert.equal(project({billing_period:period}).days,366);
+ assert.equal(project({period}).days,366);
 });

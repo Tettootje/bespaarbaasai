@@ -55,3 +55,11 @@ test('electricity-only comparison does not require or fabricate gas usage and pr
  assert.equal(r.annualSavings,22.14);
  assert.throws(()=>compareContracts({electricity:1107},electricityOnly,{...electricityOnly,electricityRate:.20}),/jaarverbruik/i);
 });
+
+test('annual usage suggestion blocks unresolved meter conflicts and preserves independent gas usage',()=>{
+ const base={billing_period:'01-01-2025 tot 01-01-2026',electricity_import_kwh:2000,electricity_feed_in_kwh:0,electricity_net_kwh:2000,gas_m3:500};
+ assert.deepEqual(suggestAnnualUsage({...base,electricity_net_kwh:1800}),{electricity:null,gas:500});
+ assert.deepEqual(suggestAnnualUsage({...base,invoice_checks:[{id:'meter',status:'conflict'}]}),{electricity:null,gas:500});
+ assert.deepEqual(suggestAnnualUsage({...base,observations:['Tegenstrijdige bronwaarden voor gas_m3.']}),{electricity:2000,gas:null});
+ assert.deepEqual(suggestAnnualUsage({...base,observations:['Tegenstrijdige bronwaarden voor billing_period.']}),{electricity:null,gas:null});
+});

@@ -1,6 +1,49 @@
 // Read explicit settlement totals only when all three amounts reconcile.
 import {normalizeInvoicePeriod} from './period-overview.js';
+
+function readExplicitEndSettlement(text){
+ if(typeof text!=='string'||text.length>30000)return null;
+ const rawLayouts=[...new Set(text.split('\n---PDF-LAYOUT---\n'))];
+ const lines=[...new Set(rawLayouts.flatMap(layout=>layout.split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean)))];
+ const periodValues=[...new Set(lines.map(x=>x.match(/^Eindafrekening periode (.+)$/i)).filter(Boolean).map(m=>normalizeInvoicePeriod(m[1])).filter(Boolean))];
+ if(periodValues.length!==1)return null;
+ const read=(regex)=>{
+  const values=[...new Set(lines.map(line=>line.match(regex)).filter(Boolean).map(m=>{
+   const raw=m[1].replace(/\s/g,'').replace(/−/g,'-');
+   return Number(raw.replace(/\./g,'').replace(',','.'));
+  }).filter(Number.isFinite))];
+  return values.length===1?values[0]:null;
+ };
+ const total=read(/^Totaal incl\.?\s*btw\s+€\s*([−-]?\s*(?:\d{1,3}(?:[.\s]\d{3})+|\d+),\d{2})$/i);
+ const advancesRaw=read(/^In rekening gebracht\s+€\s*([−-]?\s*(?:\d{1,3}(?:[.\s]\d{3})+|\d+),\d{2})/i);
+ const refund=read(/^(?:Je ontvangt:|Door je te ontvangen)\s+€\s*([−-]?\s*(?:\d{1,3}(?:[.\s]\d{3})+|\d+),\d{2})$/i);
+ const due=read(/^(?:Je betaalt:|Je dient te betalen:|Te betalen:|Door je te betalen)\s+€\s*([−-]?\s*(?:\d{1,3}(?:[.\s]\d{3})+|\d+),\d{2})$/i);
+ if(total===null||advancesRaw===null||(refund===null)===(due===null))return null;
+ const advances=Math.abs(advancesRaw),settlement=refund===null?due:refund;
+ if(settlement===null||settlement<0)return null;
+ const difference=refund===null?total-advances:advances-total;
+ if(Math.abs(difference-settlement)>0.02)return null;
+ const gasValues=[...new Set(lines.map(line=>line.match(/Werkelijk verbruik\b.*?\bEnkel\s+([\d.,]+)\s*m(?:³|3)(?:\s|$)/i)).filter(Boolean).map(m=>Number(m[1].replace(/\./g,'').replace(',','.'))).filter(Number.isFinite))];
+ if(gasValues.length>1)return null;
+ const supplier=lines.some(line=>/^(?:www\.)?vandebron(?:\s+energie(?:\s+b\.v\.)?)?(?:\.nl)?\b/i.test(line))?'Vandebron':null;
+ const result={
+  page_type:'summary',
+  ...(supplier?{supplier}:{}),
+  billing_period:periodValues[0],
+  total_energy_costs_eur:total,
+  advances_paid_eur:advances,
+  refund_or_amount_due_eur:settlement,
+  settlement_direction:due===null?'refund':'due',
+  annual_total_fields:['total_energy_costs_eur','advances_paid_eur','refund_or_amount_due_eur']
+ };
+ if(gasValues.length===1){result.gas_m3=gasValues[0];result.annual_total_fields.push('gas_m3');}
+ return result;
+}
+
 export function readDynamicSettlement(text){
+ const explicitEnd=readExplicitEndSettlement(text);
+ if(explicitEnd)return explicitEnd;
+
  if(typeof text!=='string'||text.length>30000)return null;
  const rawLayouts=[...new Set(text.split('\n---PDF-LAYOUT---\n'))];
  // PDF.js can place summary, meter-register and total lines in different
