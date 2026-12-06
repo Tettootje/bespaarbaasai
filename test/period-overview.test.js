@@ -103,3 +103,17 @@ test('electricity and gas meter periods may overlap without hiding gaps within e
  assert.equal(mergeSourceFields([electricity,make('gas','01-02-2024','30-06-2024'),make('gas','03-07-2024','31-12-2024')]).billing_period,null);
  assert.equal(mergeSourceFields([electricity,{page_type:'gas_costs',meter_period_ranges:[],period:'01-01-2020 tot 01-01-2025'}]).billing_period,'01-01-2024 tot 31-12-2024');
 });
+
+
+test('explicit PDF utility evidence identifies meter pages without a manually supplied commodity',async()=>{
+ const read=async text=>{
+   const response=await worker.fetch(new Request('https://example.test/api/analyze-energy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:[text]})}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>{throw Error('unexpected AI call')}}});
+   assert.equal(response.status,200);
+   return JSON.parse((await response.json()).pageResult);
+ };
+ const electricity=await read('Meterstanden elektriciteit\nStartdatum 01-01-2024 Einddatum 31-12-2024');
+ const gas=await read('Meterstanden gas\nStartdatum 01-02-2024 Einddatum 31-12-2024');
+ assert.equal(electricity.pdf_has_electricity_evidence,true);
+ assert.equal(gas.pdf_has_gas_evidence,true);
+ assert.equal(mergeSourceFields([electricity,gas]).billing_period,'01-01-2024 tot 31-12-2024');
+});
