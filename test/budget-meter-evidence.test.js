@@ -146,7 +146,14 @@ test('browser PDF filter preserves distributor D meter status and negative subpe
  const filter=Function(html.slice(start,end)+';return filterPdfEvidence;')();
  const lines=currentBudgetElectricity.split('\n');
  const filtered=filter(lines);
+ assert.ok(filtered.includes('Specificatie Elektriciteit'));
+ assert.ok(filtered.includes('Budget Thuis B.V.'));
+ assert.ok(filtered.includes('www.budgetthuis.nl'));
  assert.ok(filtered.includes('Meterstanden normaal 36.974 (K) 39.968 (D) 2.994'));
  assert.ok(filtered.includes('Meterstanden teruglevering normaal 0 (D) 1.083 (M) -1.083'));
  assert.ok(filtered.includes('Totaal verbruik -817'));
+ const parsed=readBudgetMeterData(filtered);
+ assert.equal(parsed?.electricity_import_kwh,3656);
+ assert.equal(parsed?.electricity_feed_in_kwh,2891);
+ assert.equal(parsed?.electricity_net_kwh,765);
 });
