@@ -117,3 +117,16 @@ test('explicit PDF utility evidence identifies meter pages without a manually su
  assert.equal(gas.pdf_has_gas_evidence,true);
  assert.equal(mergeSourceFields([electricity,gas]).billing_period,'01-01-2024 tot 31-12-2024');
 });
+
+
+test('mixed PDF meter sections retain the commodity of each date range',async()=>{
+ const text='Meterstanden elektriciteit\nStartdatum 01-01-2024 Einddatum 31-12-2024\nMeterstanden gas\nStartdatum 01-02-2024 Einddatum 31-12-2024';
+ const response=await worker.fetch(new Request('https://example.test/api/analyze-energy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:[text]})}),{RATE_LIMITER:{limit:async()=>({success:true})},AI:{run:async()=>{throw Error('unexpected AI call')}}});
+ assert.equal(response.status,200);
+ const page=JSON.parse((await response.json()).pageResult);
+ assert.deepEqual(page.meter_period_ranges,[
+  {start:'01-01-2024',end:'31-12-2024',commodity:'electricity'},
+  {start:'01-02-2024',end:'31-12-2024',commodity:'gas'}
+ ]);
+ assert.equal(mergeSourceFields([page]).billing_period,'01-01-2024 tot 31-12-2024');
+});
