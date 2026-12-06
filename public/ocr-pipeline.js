@@ -54,7 +54,7 @@ export async function recognizeMissingPages(pages,pageTexts,{
         const lines=String(data?.text||"").split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean);
         let filtered=filterText(lines);
         const costRows=value=>String(value||"").split(/\r?\n/).filter(line=>/^(?:Enkel\b|Vaste (?:terugleverings)?kosten\b|CO.{0,4}investeringsbijdrage\b|Regiotoeslag\b|Energiebelasting\b|Opslag Duurzame Energie\b|Vermindering energiebelasting\b|\+?\s*Netbeheerkosten\b)/i.test(line.trim())).length;
-        if(typeof cropForRetry==="function"&&/specificatie|omschrijving/i.test(filtered)&&/totaal\s+(?:gas|elektriciteit)/i.test(filtered)&&(costRows(filtered)<5||(/levering\s+gas/i.test(filtered)&&!completeDualVatGas(filtered)))){
+        if(typeof cropForRetry==="function"&&/specificatie|omschrijving/i.test(filtered)&&/totaal\s+(?:gas|elektriciteit)/i.test(filtered)&&(costRows(filtered)<5||(/levering\s+gas/i.test(filtered)&&!completeDualVatGas(filtered))||needsElectricityOcr(filtered))){
           try{
             const cropped=await cropForRetry(pages[index]);
             if(cropped){
@@ -63,8 +63,8 @@ export async function recognizeMissingPages(pages,pageTexts,{
               try{await worker.setParameters?.({tessedit_pageseg_mode:3});}catch{}
               const retryLines=String(retry?.data?.text||"").split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean);
               const retryFiltered=filterText(retryLines);
-              if(costRows(retryFiltered)>costRows(filtered)||(!completeDualVatGas(filtered)&&completeDualVatGas(retryFiltered))){
-                const tableLine=/^(?:specificatie|omschrijving|aantal\b|prijs\b|bedrag\b|levering\b|teruglevering\b|enkel\b|vaste\b|CO.{0,4}investeringsbijdrage\b|regiotoeslag\b|energiebelasting\b|opslag\b|klimaattransitie\b|vermindering energiebelasting\b|\+?\s*netbeheerkosten\b|[+=]?\s*totaal\b|waarvan btw\b)/i;
+              if(costRows(retryFiltered)>costRows(filtered)||(!completeDualVatGas(filtered)&&completeDualVatGas(retryFiltered))||(needsElectricityOcr(filtered)&&!needsElectricityOcr(retryFiltered)&&/Totaal (?:elektriciteit|stroom)/i.test(retryFiltered)&&/prijs\s*excl/i.test(retryFiltered))){
+                const tableLine=/^(?:specificatie|omschrijving|aantal\b|prijs\b|bedrag\b|levering\b|teruglevering\b|enkel\b|normaal\b|dal\b|terugleverkosten\b|vaste\b|CO.{0,4}investeringsbijdrage\b|regiotoeslag\b|energiebelasting\b|opslag\b|klimaattransitie\b|vermindering energiebelasting\b|\+?\s*netbeheerkosten\b|[+=]?\s*totaal\b|waarvan btw\b)/i;
                 filtered=filterText([...lines.filter(line=>!tableLine.test(String(line||"").trim())),...retryLines]);
               }
             }
