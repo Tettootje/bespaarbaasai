@@ -194,3 +194,15 @@ test('focused gas OCR cannot replace a table when a recognized gas charge disapp
  assert.deepEqual(calls,['full','crop']);
  assert.equal(pageTexts[0],original);
 });
+
+
+test('focused electricity OCR rejects a crop with a conflicting previously recognized total',async()=>{
+ const crop=completeElectric.replace('Totaal elektriciteit € 20,00 € 24,20','Totaal elektriciteit € 30,00 € 36,30');
+ const pageTexts=[''];const calls=[];
+ await recognizeMissingPages(['full'],pageTexts,{
+  createWorker:async()=>({recognize:async page=>{calls.push(page);return {data:{text:page==='full'?partialElectric:crop}}},terminate:async()=>{}}),
+  filterText:lines=>lines.join(String.fromCharCode(10)),cropForRetry:async()=> 'crop'
+ });
+ assert.deepEqual(calls,['full','crop']);
+ assert.equal(pageTexts[0],partialElectric);
+});
