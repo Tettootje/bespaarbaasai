@@ -49,3 +49,14 @@ test('alternate explicit euro formats survive browser filtering and verified tab
  const invalid=variant.replace('- EUR 600,00','- EUR -600,00');
  assert.equal(readUniversalCostTable(filter(invalid.split(String.fromCharCode(10)))),null);
 });
+
+
+test('alternative cost table headings survive browser filtering with explicit inclusive VAT',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ for(const title of ['Kostenopbouw stroom','Kostendetails stroom']){
+  const variant=bill.replace('Kostenoverzicht stroom',title).replace('Omschrijving Bedrag incl. btw','Kostenpost Kosten inclusief btw');
+  assert.equal(readUniversalCostTable(filter(variant.split(String.fromCharCode(10))))?.pdf_cost_subtotal_eur,130);
+  assert.equal(readUniversalCostTable(variant.replace('inclusief btw','exclusief btw')),null);
+ }
+});
