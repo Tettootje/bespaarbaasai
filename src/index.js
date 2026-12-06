@@ -901,9 +901,12 @@ Classificeer de pagina in page_type. Gebruik summary uitsluitend voor het factuu
           const budget=readBudgetPage(pageEvidence);
           if(budget)return json({pageResult:JSON.stringify(applyPdfEvidence(budget)),revision:"production-12"});
           const budgetMeters=readBudgetMeterData(pageEvidence);
-          if(budgetMeters)return json({pageResult:JSON.stringify(applyPdfEvidence(budgetMeters)),revision:"production-17"});
+          if(budgetMeters&&!/^\s*(?:Leveringskosten|Kosten)\b/im.test(pageEvidence))return json({pageResult:JSON.stringify(applyPdfEvidence(budgetMeters)),revision:"production-17"});
           const verified=extractVerifiedCostRows(pageEvidence)||readUniversalCostTable(pageEvidence);
-          if(verified) return json({pageResult:JSON.stringify(applyPdfEvidence(verified)),revision:"production-12"});
+          if(verified){
+            if(budgetMeters){for(const field of budgetMeters.annual_total_fields||[])verified[field]=budgetMeters[field];verified.annual_total_fields=[...new Set([...(Array.isArray(verified.annual_total_fields)?verified.annual_total_fields:[]),...(budgetMeters.annual_total_fields||[])])];if(budgetMeters.pdf_has_electricity_evidence)verified.pdf_has_electricity_evidence=true;if(budgetMeters.pdf_has_gas_evidence)verified.pdf_has_gas_evidence=true;verified.meter_period_ranges=budgetMeters.meter_period_ranges;verified.pdf_meter_data_verified=true;}
+            return json({pageResult:JSON.stringify(applyPdfEvidence(verified)),revision:"production-17"});
+          }
           const meterRanges=extractMeterPeriodRanges(pageEvidence);
           if(meterRanges.length && !/^\s*(?:Leveringskosten|Kosten)\b/im.test(pageEvidence)) return json({pageResult:JSON.stringify(applyPdfEvidence({page_type:"meter_readings",meter_period_ranges:meterRanges})),revision:"production-12"});
         }
