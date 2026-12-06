@@ -278,9 +278,9 @@ function filterPdfEvidence(lines){
     /^(?:Af:\s*)?(?:In rekening gebrachte termijnbedragen|In mindering gebrachte termijnbedragen|Totaal betaalde voorschotten|Totaal betaalde termijnbedragen)\s*:?\s*[−-]?\s*€?\s*[−-]?\s*(\d{1,3}(?:[.\u00a0 ]\d{3})+|\d+),(\d{2})\s*[-−]?\s*$/i.test(x) ||
     /^(?:Verbruiksoverzicht\s+gas|Meterstanden en verbruiken (?:gas|elektriciteit)|Gasverbruik|Gastarief)\b.*$/i.test(x) ||
     /^Specificatie\s+(?:Elektriciteit|Gas)\s*$/i.test(x) ||
-    /^Startdatum\s+\d{2}-\d{2}-\d{4}\b.*$/i.test(x) ||
-    /^Einddatum\s+\d{2}-\d{2}-\d{4}\b.*$/i.test(x) ||
-    /^Startdatum\s+\d{2}-\d{2}-\d{4}[\s\S]{0,180}?Einddatum\s+\d{2}-\d{2}-\d{4}\b.*$/i.test(x) ||
+    /^Startdatum\s*:?\s*\d{1,2}[-./]\d{1,2}[-./]\d{4}\b.*$/i.test(x) ||
+    /^Einddatum\s*:?\s*\d{1,2}[-./]\d{1,2}[-./]\d{4}\b.*$/i.test(x) ||
+    /^Startdatum\s*:?\s*\d{1,2}[-./]\d{1,2}[-./]\d{4}[\s\S]{0,180}?Einddatum\s*:?\s*\d{1,2}[-./]\d{1,2}[-./]\d{4}\b.*$/i.test(x) ||
     /^Kosten\s*\(\s*\d+\s*\/\s*\d+\s*\)(?:\s+\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4})?$/i.test(x) ||
     /^\d{2}-\d{2}-\d{4}\s+tot\s+\d{2}-\d{2}-\d{4}$/i.test(x) ||
     /^(?:Elektriciteit\s+(?:normaal\/enkel|normaal|enkel|dal)\s+tarief|Gastarief|Terugleverkosten|Distributiesysteembeheer(?:\s*\(transport\))?|Vermindering energiebelasting|Energiebelasting|Vaste leveringskosten)\b.*€/i.test(x) ||
