@@ -196,7 +196,7 @@ function filterOcrEvidence(lines){
   const date=/\d{1,2}[./-]\d{1,2}[./-]\d{4}/;
   const kept=[];
   for(const raw of lines){
-    const line=String(raw||"").replace(/\s+/g," ").trim();
+    const line=String(raw||"").replace(/[\x00-\x1f\x7f]/g," ").replace(/\s+/g," ").trim();
     if(!line)continue;
     if(relevant.test(line)||amount.test(line)||date.test(line))kept.push(line);
   }
@@ -223,7 +223,7 @@ async function cropForTableOcr(dataUrl){
   }finally{bitmap?.close?.();}
 }
 function filterPdfEvidence(lines){
-  return lines.filter(x=>
+  return lines.map(x=>String(x||"").replace(/[\x00-\x1f\x7f]/g," ").replace(/\s+/g," ").trim()).filter(x=>
     /^(?:Normaal|Dal|Laag|Enkel)(?:\s*\(teruglevering\))?\s+[\d.,]+\s*(?:kWh|m³|m3)\s+(?:(?:€|EUR)\s*[-−]?\s*[\d.]+,\d{2,6}\s*){1,4}$/i.test(x) ||
     /^=?\s*Totaal (?:stroom|elektriciteit|gas)\s+(?:(?:€|EUR)\s*[-−]?\s*[\d.]+,\d{2}\s*){1,2}$/i.test(x) ||
     /^(?:Vaste leveringskosten|Energiebelasting|Vermindering energiebelasting|Regiotoeslag|Terugleverkosten|Vaste terugleverings?kosten|\+?\s*Netbeheerkosten)\s+(?:[\d.,]+\s*(?:kWh|m³|m3|dagen)\s+)?(?:(?:€|EUR)\s*[-−]?\s*[\d.]+,\d{2,6}\s*){1,4}$/i.test(x) ||
