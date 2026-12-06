@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readDynamicSettlement} from '../src/dynamic-settlement.js';
+import {readDynamicSettlement,readGeneralSettlement} from '../src/dynamic-settlement.js';
+import worker from '../src/index.js';
 import {readFileSync} from 'node:fs';
 test('dynamic settlement accepts only matching costs, advances and balance',()=>{
  const source=[
@@ -115,4 +116,54 @@ test('browser PDF evidence filter keeps the Pure Energie settlement and meter ro
  assert.equal(p?.total_energy_costs_eur,178.22);
  assert.equal(p?.advances_paid_eur,363);
  assert.equal(p?.refund_or_amount_due_eur,184.78);
+});
+
+
+const vandebronSummary=[
+ 'Vandebron Energie B.V.','Financieel overzicht',
+ 'In rekening gebracht € -2.040,00',
+ 'Elektriciteit € 520,90','Gas € 262,33',
+ 'Energiebelasting € 372,80','Vermindering energiebelasting € -632,96',
+ 'Netbeheerkosten € 609,29','Totaal incl BTW € 1.132,36',
+ 'Je ontvangt: € 907,64'
+].join('\n');
+
+test('supplier-neutral settlement reader verifies the uploaded Vandebron financial summary',()=>{
+ const result=readGeneralSettlement(vandebronSummary);
+ assert.ok(result);
+ assert.equal(result.supplier,'Vandebron');
+ assert.equal(result.total_energy_costs_eur,1132.36);
+ assert.equal(result.advances_paid_eur,2040);
+ assert.equal(result.refund_or_amount_due_eur,907.64);
+ assert.equal(result.settlement_direction,'refund');
+ assert.equal(result.pdf_settlement_verified,true);
+});
+
+test('general settlement reader rejects an arithmetic mismatch or an incomplete summary',()=>{
+ assert.equal(readGeneralSettlement(vandebronSummary.replace('€ 907,64','€ 907,65')),null);
+ assert.equal(readGeneralSettlement(vandebronSummary.replace('Totaal incl BTW € 1.132,36','Totaal incl BTW € 1.132,35')),null);
+ assert.equal(readGeneralSettlement(vandebronSummary.replace('Je ontvangt: € 907,64','')),null);
+});
+
+test('browser PDF filter preserves Vandebron settlement evidence and Worker uses it without AI',async()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const start=html.indexOf('function filterPdfEvidence('),end=html.indexOf('async function pdfToDataUrls(',start);
+ const filter=Function(html.slice(start,end)+';return filterPdfEvidence;')();
+ const filtered=filter(vandebronSummary.split('\n'));
+ for(const line of ['In rekening gebracht € -2.040,00','Totaal incl BTW € 1.132,36','Je ontvangt: € 907,64'])assert.ok(filtered.includes(line),line);
+ assert.equal(readGeneralSettlement(filtered)?.refund_or_amount_due_eur,907.64);
+ const response=await worker.fetch(new Request('https://example.test/api/analyze-energy',{
+  method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:[filtered]})
+ }),{
+  RATE_LIMITER:{limit:async()=>({success:true})},
+  AI:{run:async()=>{throw Error('Verified Vandebron summary should not invoke AI');}}
+ });
+ assert.equal(response.status,200);
+ const page=JSON.parse((await response.json()).pageResult);
+ assert.equal(page.total_energy_costs_eur,1132.36);
+ assert.equal(page.advances_paid_eur,2040);
+ assert.equal(page.refund_or_amount_due_eur,907.64);
+ assert.equal(page.settlement_direction,'refund');
+ assert.equal(page.pdf_settlement_verified,true);
 });
