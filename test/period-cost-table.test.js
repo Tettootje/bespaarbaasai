@@ -354,3 +354,19 @@ test('Original PDF encoding of CO2 survives filtering and reconciles both gas pe
  assert.equal(analysis.cost_diagnostics.gas.difference_eur,0);
  assert.equal(analysis.observations.some(x=>x.includes('detailkosten voor gas')),false);
 });
+
+
+test('only complete verified meter evidence resolves conflicting AI consumption values',()=>{
+ const full='01-01-2024 tot 01-01-2025';
+ const summary={page_type:'summary',billing_period:full,retry_conflict_fields:['electricity_import_kwh'],electricity_import_kwh:null};
+ const p=readPeriodMeterData(electricity('1-1-2024 tot 1-7-2024'));
+ const q=readPeriodMeterData(electricity('1-7-2024 tot 1-1-2025'));
+ const partial=mergeSourceFields([summary,p]);
+ assert.equal(partial.electricity_import_kwh,null);
+ assert.ok(partial.observations.includes('Tegenstrijdige bronwaarden voor electricity_import_kwh.'));
+ const complete=mergeSourceFields([summary,p,q]);
+ assert.equal(complete.electricity_import_kwh,1000);
+ assert.equal(complete.electricity_net_kwh,800);
+ assert.ok(!complete.observations.includes('Tegenstrijdige bronwaarden voor electricity_import_kwh.'));
+ assert.ok(complete.observations.some(x=>x.startsWith('Tegenstrijdige AI-verbruiksgegevens opgelost met gecontroleerde meterstanden:')));
+});
