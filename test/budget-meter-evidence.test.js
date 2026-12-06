@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readBudgetMeterData,mergeSourceFields} from '../src/index.js';
+import worker,{readBudgetMeterData,mergeSourceFields} from '../src/index.js';
 import {sumCoveredElectricityMeters} from '../src/period-cost-table.js';
 import {readFileSync} from 'node:fs';
 
@@ -161,4 +161,24 @@ test('browser PDF filter preserves distributor D meter status and negative subpe
  assert.ok(gasFiltered.includes('Budget Thuis B.V.'));
  const gasParsed=readBudgetMeterData(gasFiltered);
  assert.equal(gasParsed?.gas_m3,435.31);
+});
+
+
+test('Worker page shortcut returns actual Budget Thuis meter replacement evidence without an AI call',async()=>{
+ for(const [text,expected] of [
+  [currentBudgetElectricity,{electricity_import_kwh:3656,electricity_feed_in_kwh:2891,electricity_net_kwh:765}],
+  [currentBudgetGas,{gas_m3:435.31}]
+ ]){
+  const response=await worker.fetch(new Request('https://example.test/api/analyze-energy',{
+   method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:[text]})
+  }),{
+   RATE_LIMITER:{limit:async()=>({success:true})},
+   AI:{run:async()=>{throw Error('Verified Budget meter page should not invoke AI');}}
+  });
+  assert.equal(response.status,200);
+  const page=JSON.parse((await response.json()).pageResult);
+  for(const [key,value] of Object.entries(expected))assert.equal(page[key],value);
+  assert.equal(page.pdf_meter_data_verified,true);
+ }
 });
