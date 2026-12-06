@@ -313,3 +313,15 @@ test('focused electricity OCR preserves original meter readings and avoids dupli
   assert.equal(needsInvoiceOcr(pageTexts[0]),false);
  }
 });
+
+
+test('browser removes disallowed PDF and OCR control characters without losing cost evidence',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const pdf=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
+ const ocr=Function(html.slice(html.indexOf('function filterOcrEvidence('),html.indexOf('async function cropForTableOcr('))+';return filterOcrEvidence;')();
+ const row='CO2'+String.fromCharCode(3)+'investeringsbijdrage 10 m3 € 0,0100 € 0,0121 € 0,10 € 0,12';
+ const expected='CO2 investeringsbijdrage 10 m3 € 0,0100 € 0,0121 € 0,10 € 0,12';
+ assert.equal(pdf([row]),expected);
+ assert.equal(ocr([row]),expected);
+});
