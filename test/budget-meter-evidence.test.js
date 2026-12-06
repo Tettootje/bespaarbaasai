@@ -65,7 +65,7 @@ test('independent Budget meter evidence survives merge with the financial summar
 // The two periods are split by a meter replacement. Distributor readings use
 // status D, and the second electricity period is a net export.
 const currentBudgetElectricity=[
- 'Budget Energie','Verbruik Elektriciteit','Verbruik vorige meter',
+ 'Specificatie Elektriciteit','Verbruik vorige meter',
  'Startdatum 07-08-2025 Einddatum 10-04-2026 Verbruik in kWh',
  'Meterstanden normaal 36.974 (K) 39.968 (D) 2.994',
  'Meterstanden teruglevering normaal 16.937 (K) 18.349 (D) -1.412',
@@ -76,17 +76,17 @@ const currentBudgetElectricity=[
  'Meterstanden dal 0 (D) 377 (M) 377',
  'Meterstanden teruglevering normaal 0 (D) 1.083 (M) -1.083',
  'Meterstanden teruglevering dal 0 (D) 396 (M) -396',
- 'Aantal dagen 120','Totaal verbruik -817'
+ 'Aantal dagen 120','Totaal verbruik -817','Budget Thuis B.V.','www.budgetthuis.nl'
 ].join('\n');
 const currentBudgetGas=[
- 'Budget Energie','Verbruik Gas','Verbruik vorige meter',
+ 'Specificatie Gas','Verbruik vorige meter',
  'Startdatum 07-08-2025 Einddatum 10-04-2026 Verbruik in m³',
  'Meterstanden 68.698 (K) 69.069 (D) 371',
  'Aantal dagen 246','Totaal verbruik * 370,55',
  'Verbruik nieuwe meter',
  'Startdatum 10-04-2026 Einddatum 08-08-2026 Verbruik in m³',
  'Meterstanden 0 (D) 63 (M) 63',
- 'Aantal dagen 120','Totaal verbruik * 64,76'
+ 'Aantal dagen 120','Totaal verbruik * 64,76','Budget Thuis B.V.','www.budgetthuis.nl'
 ].join('\n');
 
 test('current Budget invoice sums both electricity meter periods including a net-export period',()=>{
