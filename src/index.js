@@ -16,7 +16,8 @@ export function validatePageTextEvidence(pageTexts,pageCount){
   if(!Array.isArray(pageTexts)||pageTexts.length!==pageCount)return false;
   let total=0;
   for(const value of pageTexts){
-    if(typeof value!=="string"||value.length>MAX_PAGE_TEXT_CHARS||/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(value))return false;
+    if(typeof value!=="string"||value.length>MAX_PAGE_TEXT_CHARS)return false;
+    for(let i=0;i<value.length;i++){const code=value.charCodeAt(i);if(code<=8||code===11||code===12||(code>=14&&code<=31)||code===127)return false;}
     total+=value.length;
     if(total>MAX_PAGE_TEXT_TOTAL_CHARS)return false;
   }
