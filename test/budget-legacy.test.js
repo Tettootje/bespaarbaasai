@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {readBudgetPage,extractVerifiedCostRows,mergeSourceFields,reconcileCostRows} from '../src/index.js';
+import worker,{readBudgetPage,extractVerifiedCostRows,mergeSourceFields,reconcileCostRows} from '../src/index.js';
 const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
 const filter=Function(html.slice(html.indexOf('function filterPdfEvidence('),html.indexOf('async function pdfToDataUrls('))+';return filterPdfEvidence;')();
 const ocrFilter=Function(html.slice(html.indexOf('function filterOcrEvidence('),html.indexOf('function filterPdfEvidence('))+';return filterOcrEvidence;')();
@@ -284,4 +284,34 @@ test('Budget Thuis summary rejects a refund that does not match the visible tota
   'www.budgetthuis.nl'
  ].join('\n'));
  assert.equal(summary,null);
+});
+
+
+test('Worker reads the actual Budget Thuis EINDNOTA summary without invoking AI',async()=>{
+ const text=[
+  'EINDNOTA',
+  'Totale kosten elektriciteit € 451,31',
+  'Totale kosten gas € 813,48',
+  'In mindering gebrachte termijnbedragen € -2.210,00',
+  'Budget korting € -200,00',
+  'Totaal door u te ontvangen € 1.145,21',
+  'Budget Thuis B.V.','www.budgetthuis.nl'
+ ].join('\n');
+ const response=await worker.fetch(new Request('https://example.test/api/analyze-energy',{
+  method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify({mode:'page',pages:['data:image/png;base64,AAAA'],pageTexts:[filter(text.split('\n'))]})
+ }),{
+  RATE_LIMITER:{limit:async()=>({success:true})},
+  AI:{run:async()=>{throw Error('Verified Budget Thuis summary should not invoke AI');}}
+ });
+ assert.equal(response.status,200);
+ const page=JSON.parse((await response.json()).pageResult);
+ assert.equal(page.supplier,'Budget Thuis');
+ assert.equal(page.electricity_total_eur,451.31);
+ assert.equal(page.gas_total_eur,813.48);
+ assert.equal(page.total_energy_costs_eur,undefined);
+ assert.equal(page.advances_paid_eur,2210);
+ assert.equal(page.discount_eur,200);
+ assert.equal(page.refund_or_amount_due_eur,1145.21);
+ assert.equal(page.settlement_direction,'refund');
 });
