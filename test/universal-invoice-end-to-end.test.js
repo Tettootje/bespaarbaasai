@@ -42,3 +42,14 @@ test('electricity-only invoice through same pipeline preserves unknown gas and d
  assert.equal(a.tax_reduction_eur,-600);
  assert.deepEqual(a.invoice_checks.map(x=>x.status),['consistent','consistent','consistent']);
 });
+
+
+test('solar invoice keeps feed-in fees and credits separate through the full analysis pipeline',async()=>{
+ const solar=table('Kostenoverzicht stroom',['Leveringstarief € 180,00','Vastrecht € 60,00','Netwerktarief € 350,00','Energiebelasting € 100,00','Heffingskorting € -600,00','Terugleverkosten € 240,00','Terugleververgoeding € -30,00'],'Totaal stroom € 300,00');
+ const a=await run({page_type:'summary',supplier:'Fictieve leverancier',billing_period:period,electricity_import_kwh:3500,electricity_feed_in_kwh:2500,electricity_net_kwh:1000,gas_m3:400,electricity_total_eur:300,gas_total_eur:660,total_energy_costs_eur:960,advances_paid_eur:1200,refund_or_amount_due_eur:240,settlement_direction:'refund'},[solar,gas]);
+ assert.equal(a.feed_in_costs_eur,240);
+ assert.equal(a.feed_in_credit_eur,-30);
+ assert.equal(a.electricity_total_eur,300);
+ assert.equal(a.total_energy_costs_eur,960);
+ assert.deepEqual(a.invoice_checks.map(x=>x.status),['consistent','consistent','consistent']);
+});
