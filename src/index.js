@@ -489,37 +489,57 @@ export function mergeSourceFields(pages) {
     result.billing_period=null;
     result.observations.push("Tegenstrijdige bronwaarden voor billing_period.");
   } else {
-    const meterPages=pages.filter(p=>p && (p.page_type==="meter_readings" || Array.isArray(p.meter_period_ranges)));
-    const ranges=meterPages.flatMap(p=>[
-      ...(Array.isArray(p.meter_period_ranges)?p.meter_period_ranges:[]),
-      ...[p.billing_period,p.period].filter(v=>typeof v==="string").flatMap(v=>{
-        const match=v.match(/(\d{2}-\d{2}-\d{4})\s+(?:tot|to)\s+(\d{2}-\d{2}-\d{4})/i);
-        return match?[{start:match[1],end:match[2]}]:[];
-      })
-    ]);
+    const meterPages=pages.filter(p=>p && (p.page_type==="meter_readings" || (Array.isArray(p.meter_period_ranges)&&p.meter_period_ranges.length>0)));
+    const commodityOf=(r,p)=>["electricity","gas"].includes(r?.commodity)?r.commodity:
+      ["electricity","gas"].includes(p?.meter_commodity)?p.meter_commodity:
+      p?.page_type==="electricity_costs"?"electricity":p?.page_type==="gas_costs"?"gas":"unknown";
+    const ranges=meterPages.flatMap(p=>{
+      if(Array.isArray(p.meter_period_ranges)&&p.meter_period_ranges.length)
+        return p.meter_period_ranges.map(r=>({...r,commodity:commodityOf(r,p)}));
+      // Only explicit meter-page periods may substitute for absent meter ranges.
+      if(p.page_type!=="meter_readings")return [];
+      return [p.billing_period,p.period].filter(v=>typeof v==="string").flatMap(v=>{
+        const match=v.match(/^(\d{2}-\d{2}-\d{4})\s+(?:tot|to)\s+(\d{2}-\d{2}-\d{4})$/i);
+        return match?[{start:match[1],end:match[2],commodity:commodityOf(null,p)}]:[];
+      });
+    });
     const toDate=value=>{
       if(typeof value!=="string"||!/^\d{2}-\d{2}-\d{4}$/.test(value))return NaN;
       const [d,m,y]=value.split("-").map(Number);
       const timestamp=Date.UTC(y,m-1,d),check=new Date(timestamp);
       return check.getUTCFullYear()===y&&check.getUTCMonth()===m-1&&check.getUTCDate()===d?timestamp:NaN;
     };
-    const validRanges=ranges.filter(r=>r&&typeof r.start==="string"&&typeof r.end==="string"&&Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>=toDate(r.start));
-    if(validRanges.length) {
-      const uniqueRanges=[...new Map(validRanges.map(r=>[r.start+"|"+r.end,r])).values()];
-      const ordered=uniqueRanges.slice().sort((a,b)=>toDate(a.start)-toDate(b.start)||toDate(a.end)-toDate(b.end));
-      const first=ordered[0].start;
-      let last=ordered[0].end;
-      let gap=false,overlap=false;
-      for(const range of ordered.slice(1)){
-        if(toDate(range.start)>toDate(last)+86400000){gap=true;break;}
-        if(toDate(range.start)<toDate(last)){overlap=true;break;}
-        if(toDate(range.end)>toDate(last))last=range.end;
+    const validRanges=ranges.filter(r=>r&&Number.isFinite(toDate(r.start))&&Number.isFinite(toDate(r.end))&&toDate(r.end)>=toDate(r.start));
+    if(ranges.length) {
+      const groups=new Map();
+      for(const range of validRanges){
+        if(!groups.has(range.commodity))groups.set(range.commodity,new Map());
+        groups.get(range.commodity).set(range.start+"|"+range.end,range);
       }
-      if(gap||overlap||validRanges.length!==ranges.length){
-        result.observations.push("Meterperioden zijn onvolledig, overlappend of ongeldig; rekeningperiode niet afgeleid.");
-      }else{
-        result.billing_period=first+" tot "+last;
+      const spans=[];
+      let invalid=validRanges.length!==ranges.length;
+      for(const group of groups.values()){
+        const ordered=[...group.values()].sort((a,b)=>toDate(a.start)-toDate(b.start)||toDate(a.end)-toDate(b.end));
+        let last=ordered[0].end;
+        for(const range of ordered.slice(1)){
+          if(toDate(range.start)>toDate(last)+86400000||toDate(range.start)<toDate(last)){invalid=true;break;}
+          if(toDate(range.end)>toDate(last))last=range.end;
+        }
+        spans.push({start:ordered[0].start,end:last});
       }
+      // Different utilities can overlap, but their combined coverage must be continuous.
+      // Unclassified evidence cannot safely establish an additional utility's period.
+      const ordered=spans.sort((a,b)=>toDate(a.start)-toDate(b.start));
+      if(groups.has("unknown")&&groups.size>1)invalid=true;
+      if(ordered.length){
+        let last=ordered[0].end;
+        for(const span of ordered.slice(1)){
+          if(toDate(span.start)>toDate(last)+86400000){invalid=true;break;}
+          if(toDate(span.end)>toDate(last))last=span.end;
+        }
+        if(!invalid)result.billing_period=ordered[0].start+" tot "+last;
+      }
+      if(invalid)result.observations.push("Meterperioden zijn onvolledig, overlappend of ongeldig; rekeningperiode niet afgeleid.");
     }
   }
   if(!result.billing_period) result.missing_data.push("billing_period");
